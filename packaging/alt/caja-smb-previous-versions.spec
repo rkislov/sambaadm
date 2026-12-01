@@ -1,5 +1,5 @@
 Name: caja-smb-previous-versions
-Version: 0.1.1
+Version: 0.1.4
 Release: alt1
 Summary: Previous versions of SMB files and directories in Caja
 License: Apache-2.0
@@ -37,6 +37,20 @@ install -Dpm644 %SOURCE2 %buildroot%_docdir/%name/LICENSE
 %_docdir/%name
 
 %changelog
+* Mon Nov 30 2026 SambaADM contributors <https://github.com/rkislov/sambaadm> 0.1.4-alt1
+- Connect the GVfs SMB volume before opening or copying a snapshot.
+- Restore next to the original CIFS path and open files by MIME type.
+- Support asynchronous copy callbacks in older and newer GLib versions.
+
+* Mon Nov 30 2026 SambaADM contributors <https://github.com/rkislov/sambaadm> 0.1.3-alt1
+- Use native Gio asynchronous subprocesses in Caja instead of Python workers.
+- Log process startup, PID, output, cancellation and timeout on the main loop.
+
+* Mon Nov 30 2026 SambaADM contributors <https://github.com/rkislov/sambaadm> 0.1.2-alt1
+- Recognize local CIFS/SMB3 paths mounted by group policy.
+- Log SMB output and exceptions with rotation in the user cache directory.
+- Cancel running queries on dialog close and bound the dialog wait time.
+
 * Thu Nov 19 2026 SambaADM contributors <https://github.com/rkislov/sambaadm> 0.1.1-alt1
 - Detect SMB snapshot query failures for Windows VSS and Samba ZFS/LVM shares.
 - Document automatic protocol selection and server prerequisites.
