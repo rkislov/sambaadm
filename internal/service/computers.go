@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/go-ldap/ldap/v3"
@@ -17,6 +18,7 @@ type Computer struct {
 	SAMAccountName string `json:"samAccountName"`
 	DNSHostName    string `json:"dnsHostName,omitempty"`
 	OS             string `json:"operatingSystem,omitempty"`
+	Enabled        *bool  `json:"enabled,omitempty"`
 	Description    string `json:"description,omitempty"`
 	WhenCreated    string `json:"whenCreated,omitempty"`
 }
@@ -105,11 +107,17 @@ func (s *ComputerService) find(ctx context.Context, name string) (*ldap.Entry, e
 }
 
 func entryToComputer(e *ldap.Entry) Computer {
+	var enabled *bool
+	if flags, err := strconv.ParseUint(e.GetEqualFoldAttributeValue(ldapproto.AttrUserAccountCtrl), 10, 32); err == nil {
+		value := flags&ldapproto.UACAccountDisable == 0
+		enabled = &value
+	}
 	return Computer{
 		DN:             e.DN,
 		SAMAccountName: e.GetAttributeValue(ldapproto.AttrSAMAccountName),
 		DNSHostName:    e.GetAttributeValue(ldapproto.AttrDNSHostName),
 		OS:             e.GetAttributeValue(ldapproto.AttrOperatingSystem),
+		Enabled:        enabled,
 		Description:    e.GetAttributeValue(ldapproto.AttrDescription),
 		WhenCreated:    e.GetAttributeValue(ldapproto.AttrWhenCreated),
 	}

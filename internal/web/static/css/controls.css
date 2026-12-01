@@ -23,3 +23,20 @@
 
 /* DNS routing keeps changes and multi-server reports in one compact card. */
 .dns-routing{max-width:1120px}.dns-routing .self-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}.dns-routing [role=tab][aria-selected=true]{color:#0f766e;border-color:#0f766e;background:#f0fdfa}.dns-routing .card{padding:24px}.dns-routing-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:16px 0;align-items:end}.dns-routing-fields label{display:flex;flex-direction:column;gap:6px;min-width:0}.dns-routing-fields textarea{min-height:90px}.dns-routing-fields button{justify-self:start}.dns-routing-row{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #e2e8f0}.dns-routing-row>span{flex:1;min-width:0;overflow-wrap:anywhere}.dns-routing-row small{display:block;color:#64748b;margin-top:4px}.dns-routing-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;padding:14px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:8px;font-size:12px;line-height:1.6}.dns-routing .dns-routing-check{display:flex;flex-direction:row;gap:8px;align-items:center;margin:12px 0;font-size:13px}.dns-routing-check input{width:16px;min-height:16px;flex-shrink:0}.dns-routing-targets{display:flex;flex-wrap:wrap;gap:8px 18px;margin:16px 0}.dns-routing-targets>strong{flex-basis:100%}.dns-routing-targets button{font-size:12px}.dns-routing details{margin:12px 0}.dns-routing p{overflow-wrap:anywhere}@media(max-width:650px){.dns-routing-fields{grid-template-columns:minmax(0,1fr)}.dns-routing .card{padding:16px}.dns-routing-row{flex-wrap:wrap}.dns-routing-row>span{flex-basis:100%}}
+
+/* Account state is distinct from the user selection checkbox and host reachability. */
+.directory-account-status {
+  display:inline-grid;
+  place-items:center;
+  inline-size:1em;
+  block-size:1em;
+  margin-inline-end:.4em;
+  border-radius:50%;
+  font-size:.875em;
+  font-weight:700;
+  line-height:1;
+  background:#e2e8f0;
+  color:#334155;
+}
+.directory-account-status[data-state=enabled] {background:#dcfce7;color:#166534}
+.directory-account-status[data-state=disabled] {background:#fee2e2;color:#991b1b}

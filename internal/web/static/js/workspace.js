@@ -57,7 +57,7 @@
       create:action(t('Создать группу','Create group'),'POST','/groups',[name(),ou(),description(),text('scope','Область группы','Scope',{choices:[{value:'global',label:'Глобальная'},{value:'domain-local',label:'Локальная в домене'},{value:'universal',label:'Универсальная'}],value:'global'}),text('category','Тип группы','Category',{choices:[{value:'security',label:'Безопасность'},{value:'distribution',label:'Распространение'}],value:'security'})]),
       actions:[{...view(t('Свойства','Properties'),r=>'/groups/'+enc(r.samAccountName)),groupCard:true},{...view(t('Участники','Members'),r=>'/groups/'+enc(r.samAccountName)+'/members'),groupMembers:true},remove(r=>'/groups/'+enc(r.samAccountName))]},
     '/computers':{title:t('Компьютеры','Computers'),endpoint:'/computers',directory:'computers',id:r=>r.samAccountName,
-      columns:[['samAccountName',t('Имя','Name')],['dnsHostName','DNS'],['operatingSystem',t('ОС','OS')],['whenCreated',t('Дата создания','Created')],['dn','DN']],
+      columns:[['samAccountName',t('Имя','Name')],['enabled',t('Состояние','Status')],['dnsHostName','DNS'],['operatingSystem',t('ОС','OS')],['whenCreated',t('Дата создания','Created')],['dn','DN']],
       actions:[view(t('Свойства','Properties'),r=>'/computers/'+enc(r.samAccountName)),move(r=>'/computers/'+enc(r.samAccountName)+'/move'),remove(r=>'/computers/'+enc(r.samAccountName))]},
     '/ou':{title:t('Подразделения','Organizational units'),endpoint:'/ou',directory:'ou',id:r=>r.dn,
       columns:[['name',t('Имя','Name')],['description',t('Описание','Description')],['dn','DN']],
@@ -197,7 +197,7 @@
   const selection=el('p','workspace-selection');listPanel.append(selection);
   const tableWrap=el('div','workspace-table');const table=el('table');const thead=el('thead');const tr=el('tr');cfg.columns.forEach(c=>{const th=el('th','',c[1]);th.dataset.column=c[0];tr.append(th);});tr.append(el('th','',t('Операции','Actions')));thead.append(tr);table.append(thead);const tbody=el('tbody');table.append(tbody);tableWrap.append(table);listPanel.append(tableWrap);
   let tableTools;
-  if(!specialized){const controls=el('div');listPanel.insertBefore(controls,selection);tableTools=window.sambaadmTableTools({container:controls,table,columns:cfg.columns.map(([key,label])=>({key,label,defaultVisible:!cfg.defaultColumns||cfg.defaultColumns.includes(key),...(key==='enabled'?{choices:[['true',t('Включена','Enabled')],['false',t('Отключена','Disabled')]]}:{})})),key:location.pathname,onChange:renderRows,onReset:()=>{search='';searchInput.value='';}});}
+  if(!specialized){const controls=el('div');listPanel.insertBefore(controls,selection);tableTools=window.sambaadmTableTools({container:controls,table,columns:cfg.columns.map(([key,label])=>({key,label,defaultVisible:!cfg.defaultColumns||cfg.defaultColumns.includes(key),...(key==='enabled'?{choices:[['true',t('Включён','Enabled')],['false',t('Отключён','Disabled')]]}:{})})),key:location.pathname,onChange:renderRows,onReset:()=>{search='';searchInput.value='';}});}
   const detail=el('section','workspace-detail');detail.setAttribute('aria-live','polite');root.append(detail);
   const dialog=el('dialog','workspace-dialog');dialog.setAttribute('aria-labelledby','operation-title');root.append(dialog);
   const choices=el('datalist');choices.id='directory-dns';root.append(choices);
@@ -279,9 +279,24 @@
    function report(){body.replaceChildren(el('p','',({enable:'Включение',disable:'Отключение',unlock:'Разблокировка'})[plan.action]+' · Пользователей: '+plan.items.length));for(const item of plan.items){const row=el('div','bulk-result');row.append(el('strong','',item.login),el('span','',labels[item.state]||item.state),el('p','muted',item.message));body.append(row);}if(plan.state==='ready'){const form=el('form','workspace-form'),label=el('label','','Подтверждаю перечисленные изменения'),check=el('input');check.type='checkbox';check.required=true;label.prepend(check);const submit=el('button','btn-primary','Применить изменения');submit.type='submit';form.append(label,submit);form.addEventListener('submit',async event=>{event.preventDefault();if(!form.reportValidity())return;submit.disabled=true;message(notice,'Выполняем и проверяем результат каждого пользователя…');try{plan=await request('/users/bulk/'+plan.id+'/apply','POST',{revision:plan.revision,confirm:true});if(generation!==dialogGeneration)return;report();bulkSelection.clear();load();message(notice,'Операция завершена. Проверьте результаты ниже.');}catch(error){if(generation!==dialogGeneration)return;message(notice,error.message,true);body.append(button('Перечитать результат',async()=>{try{plan=await request('/users/bulk/'+plan.id);if(generation===dialogGeneration)report();}catch(e){message(notice,e.message,true);}}));}});body.append(form);}else{body.append(button('Скачать отчёт JSON',()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:'application/json'}));const a=el('a');a.href=url;a.download='пользователи-'+plan.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}));const retry=plan.items.filter(i=>['failed','unknown','running','ready'].includes(i.state));if(retry.length)body.append(button('Новый предпросмотр оставшихся',()=>{bulkSelection.clear();retry.forEach(i=>bulkSelection.add(i.login));openBulk(plan.action);}));}}
    message(notice,'Подготавливаем предпросмотр…');request('/users/bulk','POST',{action,logins:[...bulkSelection]}).then(result=>{if(generation!==dialogGeneration)return;plan=result;report();message(notice,'Срок плана — 15 минут. Изменения проверяются отдельно для каждого пользователя.');}).catch(error=>{if(generation===dialogGeneration)message(notice,error.message,true);});
   }
+  function accountStatus(value) {
+    if(value===true)return {kind:'enabled',symbol:'✓',label:t('Включён','Enabled')};
+    if(value===false)return {kind:'disabled',symbol:'−',label:t('Отключён','Disabled')};
+    return {kind:'unknown',symbol:'?',label:t('Неизвестно','Unknown')};
+  }
+  function accountStatusMarker(status) {
+    const marker=el('span','directory-account-status',status.symbol);
+    marker.dataset.state=status.kind;
+    marker.setAttribute('role','img');
+    marker.title=t('Состояние учётной записи: ','Account status: ')+status.label;
+    marker.setAttribute('aria-label',marker.title);
+    return marker;
+  }
   function renderRows() {
     if(cfg===configs['/dns']){dnsConsole.setZones(rows);return;}
     tbody.replaceChildren();visibleBulk=[];let count=0;
+    const accounts=cfg===configs['/users']||cfg===configs['/computers'];
+    const statusColumn=cfg===configs['/users']&&tableTools?.isVisible('displayName')?'displayName':'samAccountName';
     for(const row of rows) {
       if(selectedIDs && !selectedIDs.has((row.dn||'').toLowerCase()))continue;
       if(selectedObject && cfg.id(row)!==selectedObject)continue;
@@ -289,7 +304,14 @@
       if(tableTools&&!tableTools.matches(row,attributeValue))continue;
       count++;const r=el('tr');
       if(cfg===configs['/users']&&admin){visibleBulk.push(row.samAccountName);const cell=el('td'),check=el('input');check.type='checkbox';check.checked=bulkSelection.has(row.samAccountName);check.setAttribute('aria-label','Выбрать пользователя '+row.samAccountName);check.addEventListener('change',()=>{if(check.checked&&bulkSelection.size<100)bulkSelection.add(row.samAccountName);else{bulkSelection.delete(row.samAccountName);check.checked=false;}bulkBar.hidden=!bulkSelection.size;bulkCount.textContent='Выбрано: '+bulkSelection.size+' (не более 100)';});cell.append(check);r.append(cell);}
-      cfg.columns.forEach(([key])=>{const cell=el('td',key==='dn'?'mono':'',attributeValue(key,row[key])??value(key==='displayName'?(row[key]||row.name):row[key]));cell.dataset.column=key;r.append(cell);});
+      const status=accounts?accountStatus(row.enabled):null;
+      for(const [key] of cfg.columns){
+        const label=key==='displayName'?(row.displayName||row.name||row.samAccountName):row[key];
+        const cell=el('td',key==='dn'?'mono':'',key==='enabled'&&status?status.label:(attributeValue(key,label)??value(label)));
+        if(status&&key===statusColumn)cell.prepend(accountStatusMarker(status));
+        cell.dataset.column=key;
+        r.append(cell);
+      }
       const cell=el('td','workspace-actions');
       const actions=(cfg.actions||[]).filter(a=>allowed(a)&&(!a.when||a.when(row)));
       if(actions.length)addAction(cell,actions[0],row);
@@ -1709,7 +1731,11 @@
     if(row&&a.method==='GET'&&a===cfg.actions?.[0]&&['/groups','/computers'].includes(location.pathname)&&result&&typeof result==='object'&&!Array.isArray(result)){
       const general=el('section','object-card');general.append(el('h3','',t('Основные сведения','General')));
       const fields={};
-      for(const [key,label] of cfg.columns){const val=result[key]??row[key];if(val!==undefined)fields[label]=attributeValue(key,val)??val;}
+      for(const [key,label] of cfg.columns){
+        const val=result[key]??row[key];
+        if(key==='enabled')fields[label]=accountStatus(val).label;
+        else if(val!==undefined)fields[label]=attributeValue(key,val)??val;
+      }
       describe(fields,general);parent.append(general);
       const raw=el('details','object-card');raw.append(el('summary','',t('Все атрибуты','All attributes')));describe(result,raw);parent.append(raw);return;
     }

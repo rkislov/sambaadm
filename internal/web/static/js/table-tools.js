@@ -28,6 +28,7 @@
   return {
    matches(row,display=(_key,value)=>value){for(const column of columns){const needle=filters.get(column.key);if(!needle)continue;const value=row[column.key];if(column.choices){if(String(value)!==needle)return false;}else if(!normalize((Array.isArray(value)?value.join('; '):value)+' '+display(column.key,value)).includes(normalize(needle)))return false;}return true;},
    apply(){for(const cell of table.querySelectorAll('[data-column]'))cell.hidden=!visible.has(cell.dataset.column);},
+   isVisible(key){return visible.has(key);},
    count(){return visible.size;}
   };
  };
