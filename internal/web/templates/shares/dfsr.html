@@ -1,0 +1,16 @@
+{{define "shares/dfsr.html"}}
+<!doctype html><html lang="ru"><head>{{template "head" .}}<script src="/static/js/dfsr.js" defer></script></head>
+<body>{{template "nav" .}}<main class="container" id="dfsr" data-admin="{{canAdmin .Role}}">
+<a href="/shares">← Файловые ресурсы</a><h1>Репликация DFS-R</h1>
+<p>Входящая репликация MS-FRS2 с партнёров Samba и Windows Server. Подписки, папки, соединения и расписания определяются конфигурацией DFS-R в Active Directory.</p>
+<p>Требуется Samba с командой <code>samba-tool domain dfsr sync</code>, локальной базой AD <code>sam.ldb</code> и настроенной машинной учётной записью. Обычный файловый сервер — участник домена этой командой пока не поддерживается. Штатная Samba без расширения DFS-R будет отмечена как неподдерживаемая.</p>
+<label>Сервер<select id="dfsr-node">{{range .Content.Nodes}}<option>{{.}}</option>{{end}}</select></label>
+<button type="button" id="dfsr-refresh">Обновить</button><p id="dfsr-message" role="status" aria-live="polite"></p>
+<section><h2>Состояние</h2><p id="dfsr-support">Выберите сервер и обновите состояние.</p><p>База состояния: <code id="dfsr-state"></code></p><h3>Периодическая служба</h3><pre id="dfsr-periodic"></pre><h3>Разовый запуск</h3><pre id="dfsr-once"></pre><h3>Сохранённые настройки</h3><pre id="dfsr-settings"></pre></section>
+{{if canAdmin .Role}}<section><h2>Управление синхронизацией</h2>
+<p>Синхронизация может изменять содержимое и права реплицируемых каталогов. Перед первым запуском проверьте подписки и резервную копию данных. Разовый и периодический запуск используют одну базу состояния и исключают параллельную запись.</p>
+<form id="dfsr-config"><label>Интервал, секунд<input name="interval" type="number" min="1" max="86400" value="60" required></label><label>Первый повтор, секунд<input name="retryMin" type="number" min="1" max="86400" value="5" required></label><label>Максимальная задержка повтора, секунд<input name="retryMax" type="number" min="1" max="86400" value="300" required></label><button type="submit" data-dfsr-mutate>Сохранить и включить</button></form>
+<button type="button" id="dfsr-run" data-dfsr-mutate>Синхронизировать один раз</button> <button type="button" id="dfsr-stop">Остановить и отключить автозапуск</button>
+<p>Периодическая служба продолжает работу после закрытия панели и запускается после перезагрузки. «Остановить» сохраняет базу состояния. Служба использует машинную учётную запись; пароль в браузер и командную строку не передаётся.</p></section>{{end}}
+<section><h2>Журнал Samba</h2><p>Результаты, число применённых обновлений, закрытые окна расписания и ошибки показываются по фактическому выводу Samba. Работающая служба сама по себе не означает успешную репликацию.</p><pre id="dfsr-journal" aria-live="off"></pre></section>
+</main>{{template "footer" .}}</body></html>{{end}}

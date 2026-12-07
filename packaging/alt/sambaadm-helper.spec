@@ -10,7 +10,7 @@ License: Apache-2.0
 Group: System/Servers
 URL: https://github.com/rkislov/sambaadm
 ExclusiveArch: x86_64 aarch64
-Requires: coreutils systemd python3
+Requires: coreutils systemd python3 util-linux
 Requires(pre): shadow-utils
 AutoReqProv: no
 
@@ -32,6 +32,7 @@ mkdir -p %buildroot/srv/samba
 install -m755 %{payload_dir}/sambaadm-helper %buildroot/usr/bin/sambaadm-helper
 install -m700 %{payload_dir}/sambaadm-filecluster-secret %buildroot/usr/libexec/sambaadm-filecluster-secret
 install -m644 %{payload_dir}/sambaadm-helper.service %buildroot/lib/systemd/system/sambaadm-helper.service
+install -m644 %{payload_dir}/sambaadm-dfsr.service %buildroot/lib/systemd/system/sambaadm-dfsr.service
 install -m600 %{payload_dir}/helper-config.yaml %buildroot/etc/sambaadm-helper/config.yaml
 install -m644 %{payload_dir}/helper.md %{payload_dir}/LICENSE %{payload_dir}/NOTICE %buildroot/usr/share/doc/sambaadm-helper/
 
@@ -47,6 +48,9 @@ if [ -d /run/systemd/system ]; then systemctl daemon-reload || :; fi
 
 %preun
 if [ "$1" -eq 0 ] && [ -d /run/systemd/system ]; then
+ systemctl stop sambaadm-dfsr.service || :
+ systemctl stop sambaadm-dfsr-once.service || :
+ systemctl disable sambaadm-dfsr.service || :
  systemctl stop sambaadm-helper.service || :
  systemctl disable sambaadm-helper.service || :
 fi
@@ -58,6 +62,7 @@ if [ -d /run/systemd/system ]; then systemctl daemon-reload || :; fi
 /usr/bin/sambaadm-helper
 %attr(0700,root,root) /usr/libexec/sambaadm-filecluster-secret
 /lib/systemd/system/sambaadm-helper.service
+/lib/systemd/system/sambaadm-dfsr.service
 %dir %attr(0700,root,root) /etc/sambaadm-helper
 %config(noreplace) %attr(0600,root,root) /etc/sambaadm-helper/config.yaml
 %dir %attr(0700,root,root) /var/lib/sambaadm-helper

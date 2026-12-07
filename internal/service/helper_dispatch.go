@@ -133,6 +133,9 @@ func (s *Services) HelperDispatch(ctx context.Context, cfg *config.Config, metho
 			return filecluster.Probe(ctx, "cluster-monitor", request, cfg.Helper.StateDir)
 		}
 	}
+	if method == "dfsr.inspect" {
+		return helperDFSR(ctx, cfg, "inspect", DFSRInput{})
+	}
 	unlock, e := lockHelper(ctx, cfg.Helper.StateDir)
 	if e != nil {
 		return nil, e
@@ -156,6 +159,17 @@ func (s *Services) HelperDispatch(ctx context.Context, cfg *config.Config, metho
 			return nil, e
 		}
 		return s.helperPrinting(ctx, cfg, method, in)
+	}
+	if strings.HasPrefix(method, "dfsr.") {
+		var in HostOperation
+		if e := decodeHost(raw, &in); e != nil {
+			return nil, e
+		}
+		var input DFSRInput
+		if e := decodeHost(in.Input, &input); e != nil {
+			return nil, e
+		}
+		return helperDFSR(ctx, cfg, strings.TrimPrefix(method, "dfsr."), input)
 	}
 	if strings.HasPrefix(method, "sysvol.") {
 		return s.helperSYSVOL(ctx, cfg, strings.TrimPrefix(method, "sysvol."), raw)
