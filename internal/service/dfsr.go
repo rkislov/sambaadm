@@ -18,6 +18,8 @@ const dfsrUnit = "sambaadm-dfsr.service"
 const dfsrOnce = "sambaadm-dfsr-once.service"
 const dfsrState = "/var/lib/samba/sambaadm-dfsr"
 const dfsrEnvironment = "/etc/samba/sambaadm-dfsr.env"
+const dfsrForkTool = "/usr/bin/samba-tool-dfsr"
+const dfsrSystemTool = "/usr/bin/samba-tool"
 
 type DFSRInput struct {
 	Interval int  `json:"interval"`
@@ -41,6 +43,7 @@ type DFSRStatus struct {
 	Journal   string `json:"journal"`
 	StateFile string `json:"stateFile"`
 	Settings  string `json:"settings,omitempty"`
+	tool      string
 }
 
 func DFSROperationAllowed(op string) bool {
@@ -61,7 +64,7 @@ func dfsrQuote(v string) (string, error) {
 	}
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`).Replace(v) + `"`, nil
 }
-func dfsrEnvironmentData(conf string, in DFSRInput) ([]byte, error) {
+func dfsrEnvironmentData(tool, conf string, in DFSRInput) ([]byte, error) {
 	if e := in.Validate(); e != nil {
 		return nil, e
 	}
@@ -69,12 +72,22 @@ func dfsrEnvironmentData(conf string, in DFSRInput) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	return []byte(fmt.Sprintf("SMB_CONF=%s\nINTERVAL=%d\nRETRY_MIN=%d\nRETRY_MAX=%d\n", q, in.Interval, in.RetryMin, in.RetryMax)), nil
+	if tool != dfsrForkTool && tool != dfsrSystemTool {
+		return nil, fmt.Errorf("неподдерживаемый путь команды DFS-R")
+	}
+	return []byte(fmt.Sprintf("SAMBA_TOOL=%s\nSMB_CONF=%s\nINTERVAL=%d\nRETRY_MIN=%d\nRETRY_MAX=%d\n", tool, q, in.Interval, in.RetryMin, in.RetryMax)), nil
 }
 func dfsrInspect(ctx context.Context, run dfsrRunner) DFSRStatus {
 	out := DFSRStatus{StateFile: dfsrState + "/state.sqlite"}
-	help, e := run(ctx, "samba-tool", "domain", "dfsr", "sync", "--help")
-	out.Supported = e == nil && strings.Contains(help, "--state-file") && strings.Contains(help, "--interval") && strings.Contains(help, "--retry-min") && strings.Contains(help, "--retry-max")
+	// Only probe trusted package paths. The selected path is reused by both units.
+	for _, tool := range []string{dfsrForkTool, dfsrSystemTool} {
+		help, err := run(ctx, tool, "domain", "dfsr", "sync", "--help")
+		if err == nil && strings.Contains(help, "--state-file") && strings.Contains(help, "--interval") && strings.Contains(help, "--retry-min") && strings.Contains(help, "--retry-max") {
+			out.tool = tool
+			break
+		}
+	}
+	out.Supported = out.tool != ""
 	if !out.Supported {
 		out.Reason = "Установленная Samba не поддерживает samba-tool domain dfsr sync с управлением состоянием и повторами."
 	}
@@ -162,14 +175,14 @@ func executeDFSR(ctx context.Context, cfg *config.Config, op string, in DFSRInpu
 			return nil, fmt.Errorf("периодическая служба уже выполняет синхронизацию")
 		}
 		// A transient unit survives HTTP timeouts; the fixed name and flock prevent overlap.
-		args := []string{"--no-block", "--unit=" + dfsrOnce, "--property=Type=oneshot", "--property=UMask=0077", "--property=StateDirectory=samba/sambaadm-dfsr", "--property=StateDirectoryMode=0700", "--property=TimeoutStartSec=infinity", "--property=Environment=PYTHONUNBUFFERED=1", "--", "/usr/bin/flock", "--nonblock", dfsrState + "/sync.lock", "/usr/bin/samba-tool", "domain", "dfsr", "sync", "-P", "--configfile=" + conf, "--state-file=" + dfsrState + "/state.sqlite"}
+		args := []string{"--no-block", "--unit=" + dfsrOnce, "--property=Type=oneshot", "--property=UMask=0077", "--property=StateDirectory=samba/sambaadm-dfsr", "--property=StateDirectoryMode=0700", "--property=TimeoutStartSec=infinity", "--property=Environment=PYTHONUNBUFFERED=1", "--", "/usr/bin/flock", "--nonblock", dfsrState + "/sync.lock", status.tool, "domain", "dfsr", "sync", "-P", "--configfile=" + conf, "--state-file=" + dfsrState + "/state.sqlite"}
 		// A completed transient unit remains visible until the next run.
 		_, _ = run(ctx, "systemctl", "reset-failed", dfsrOnce)
 		if _, e := run(ctx, "systemd-run", args...); e != nil {
 			return nil, e
 		}
 	} else {
-		data, e := dfsrEnvironmentData(conf, in)
+		data, e := dfsrEnvironmentData(status.tool, conf, in)
 		if e != nil {
 			return nil, e
 		}

@@ -19,12 +19,12 @@ func TestDFSRValidationAndEnvironment(t *testing.T) {
 		}
 	}
 	for _, p := range []string{"relative", "/etc/bad\nINJECT=yes", "/etc/%n", "/etc/\x00"} {
-		if _, e := dfsrEnvironmentData(p, good); e == nil {
+		if _, e := dfsrEnvironmentData(dfsrForkTool, p, good); e == nil {
 			t.Fatalf("accepted %q", p)
 		}
 	}
-	data, e := dfsrEnvironmentData(`/etc/samba/test "conf".conf`, good)
-	if e != nil || !strings.Contains(string(data), `SMB_CONF="/etc/samba/test \"conf\".conf"`) || !strings.Contains(string(data), "INTERVAL=60\n") {
+	data, e := dfsrEnvironmentData(dfsrForkTool, `/etc/samba/test "conf".conf`, good)
+	if e != nil || !strings.Contains(string(data), "SAMBA_TOOL="+dfsrForkTool+"\n") || !strings.Contains(string(data), `SMB_CONF="/etc/samba/test \"conf\".conf"`) || !strings.Contains(string(data), "INTERVAL=60\n") {
 		t.Fatalf("%s %v", data, e)
 	}
 }
@@ -37,7 +37,10 @@ func TestDFSRCommandAllowlistAndConcurrency(t *testing.T) {
 	run := func(_ context.Context, name string, args ...string) (string, error) {
 		cmd := name + " " + strings.Join(args, " ")
 		commands = append(commands, cmd)
-		if name == "samba-tool" {
+		if name == dfsrForkTool {
+			return "", os.ErrNotExist
+		}
+		if name == dfsrSystemTool {
 			if !support {
 				return "", fmt.Errorf("not supported")
 			}
@@ -76,7 +79,7 @@ func TestDFSRCommandAllowlistAndConcurrency(t *testing.T) {
 		t.Fatal(e)
 	}
 	all := strings.Join(commands, "\n")
-	for _, want := range []string{"systemd-run --no-block", "/usr/bin/flock --nonblock", "domain dfsr sync -P", "--state-file=" + dfsrState + "/state.sqlite"} {
+	for _, want := range []string{"systemd-run --no-block", "/usr/bin/flock --nonblock", dfsrSystemTool + " domain dfsr sync -P", "--state-file=" + dfsrState + "/state.sqlite"} {
 		if !strings.Contains(all, want) {
 			t.Fatalf("missing %s: %s", want, all)
 		}
@@ -112,5 +115,37 @@ func TestDFSRPublicSettingsExcludeSecretsAndSymlinks(t *testing.T) {
 	os.Chmod(path, 0644)
 	if dfsrPublicSettings(path) != "" {
 		t.Fatal("accepted public environment file")
+	}
+}
+
+func TestDFSRForkProbeAndTransientUnitUseSameExecutable(t *testing.T) {
+	cfg := &config.Config{}
+	cfg.Samba.SMBConf = "/opt/samba-dfsr/etc/smb.conf"
+	var seen []string
+	run := func(_ context.Context, name string, args ...string) (string, error) {
+		seen = append(seen, name+" "+strings.Join(args, " "))
+		switch name {
+		case dfsrForkTool:
+			return "--interval --state-file --retry-min --retry-max", nil
+		case dfsrSystemTool, "samba-tool":
+			t.Fatalf("unexpected probe %q after a supported package tool", name)
+		}
+		return "", nil
+	}
+	if _, err := executeDFSR(context.Background(), cfg, "run", DFSRInput{Confirm: true}, run); err != nil {
+		t.Fatal(err)
+	}
+	if seen[0] != dfsrForkTool+" domain dfsr sync --help" {
+		t.Fatalf("unexpected probe: %v", seen)
+	}
+	if !strings.Contains(strings.Join(seen, "\n"), dfsrForkTool+" domain dfsr sync -P --configfile="+cfg.Samba.SMBConf) {
+		t.Fatalf("transient unit did not reuse the probe path: %v", seen)
+	}
+}
+
+func TestDFSRRejectsUnlistedExecutableInEnvironment(t *testing.T) {
+	in := DFSRInput{Interval: 60, RetryMin: 5, RetryMax: 300, Confirm: true}
+	if _, err := dfsrEnvironmentData("/tmp/samba-tool", "/etc/samba/smb.conf", in); err == nil {
+		t.Fatal("accepted a path that was not an allowlisted executable")
 	}
 }

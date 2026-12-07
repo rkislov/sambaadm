@@ -19,9 +19,19 @@ func TestDFSRSystemdIntegration(t *testing.T) {
 	if _, e := os.Stat("/.dockerenv"); e != nil {
 		t.Fatal("container required")
 	}
-	if _, e := os.Stat("/usr/bin/samba-tool"); !os.IsNotExist(e) {
-		t.Fatal("refusing to overwrite an installed Samba")
+	const forkRoot = "/opt/samba-dfsr"
+	forkBinary := forkRoot + "/bin/samba-tool"
+	for _, path := range []string{forkRoot, dfsrForkTool, dfsrSystemTool} {
+		if _, e := os.Lstat(path); !os.IsNotExist(e) {
+			t.Fatalf("refusing to overwrite an installed Samba path %s: %v", path, e)
+		}
 	}
+	// Match the ALT p11 fork RPM: an /opt executable and a /usr/bin symlink.
+	// In particular, do not install a stub at the system Samba entry point.
+	if e := os.MkdirAll(forkRoot+"/bin", 0755); e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(forkRoot) })
 	fixture := `#!/bin/bash
 set -eu
 if [[ "$*" == *--help* ]]; then echo '--interval --state-file --retry-min --retry-max'; exit 0; fi
@@ -31,15 +41,22 @@ echo 'peer.example: applied 4 updates to /srv/samba/replica'
 touch /var/lib/samba/sambaadm-dfsr/state.sqlite
 if [[ "$*" == *--interval=* ]]; then while true; do sleep 1; done; fi
 `
-	if e := os.WriteFile("/usr/bin/samba-tool", []byte(fixture), 0755); e != nil {
+	if e := os.WriteFile(forkBinary, []byte(fixture), 0755); e != nil {
 		t.Fatal(e)
 	}
-	defer os.Remove("/usr/bin/samba-tool")
+	if e := os.Symlink(forkBinary, dfsrForkTool); e != nil {
+		t.Fatal(e)
+	}
+	t.Cleanup(func() { _ = os.Remove(dfsrForkTool) })
+	t.Cleanup(func() { _, _ = runTimeCommand(context.Background(), "systemctl", "stop", dfsrUnit, dfsrOnce) })
 	os.MkdirAll("/etc/samba", 0755)
 	cfg := &config.Config{}
-	cfg.Samba.SMBConf = "/etc/samba/dfsr test.conf"
+	cfg.Samba.SMBConf = "/opt/samba-dfsr/etc/dfsr test.conf"
 	ctx := context.Background()
 	confirmed := DFSRInput{Confirm: true}
+	if status := dfsrInspect(ctx, runTimeCommand); !status.Supported || status.tool != dfsrForkTool {
+		t.Fatalf("packaged fork not detected: %+v", status)
+	}
 	call := func(op string, in DFSRInput) {
 		t.Helper()
 		if _, e := helperDFSR(ctx, cfg, op, in); e != nil {
@@ -50,7 +67,7 @@ if [[ "$*" == *--interval=* ]]; then while true; do sleep 1; done; fi
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		b, _ := os.ReadFile(dfsrState + "/argv")
-		if strings.Contains(string(b), "--configfile=/etc/samba/dfsr test.conf") {
+		if strings.Contains(string(b), "--configfile=/opt/samba-dfsr/etc/dfsr test.conf") {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -67,7 +84,7 @@ if [[ "$*" == *--interval=* ]]; then while true; do sleep 1; done; fi
 		t.Fatalf("periodic not enabled/active: %+v", status)
 	}
 	argv, _ := os.ReadFile(dfsrState + "/argv")
-	for _, s := range []string{"--configfile=/etc/samba/dfsr test.conf", "--interval=60", "--retry-min=5", "--retry-max=300"} {
+	for _, s := range []string{"--configfile=/opt/samba-dfsr/etc/dfsr test.conf", "--interval=60", "--retry-min=5", "--retry-max=300"} {
 		if !strings.Contains(string(argv), s) {
 			t.Fatalf("missing %s: %s", s, argv)
 		}
@@ -82,7 +99,10 @@ if [[ "$*" == *--interval=* ]]; then while true; do sleep 1; done; fi
 	if _, e := helperDFSR(ctx, cfg, "configure", DFSRInput{Confirm: true, Interval: -1}); e == nil {
 		t.Fatal("invalid config accepted")
 	}
-	previous, _ := os.ReadFile(dfsrEnvironment)
+	previous, e := os.ReadFile(dfsrEnvironment)
+	if e != nil || !strings.Contains(string(previous), "SAMBA_TOOL="+dfsrForkTool+"\n") {
+		t.Fatalf("periodic configuration lost selected tool: %q, %v", previous, e)
+	}
 	injected := false
 	failing := func(c context.Context, name string, args ...string) (string, error) {
 		if name == "systemctl" && len(args) > 0 && args[0] == "enable" && !injected {

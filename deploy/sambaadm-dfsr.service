@@ -9,10 +9,12 @@ Type=exec
 User=root
 EnvironmentFile=/etc/samba/sambaadm-dfsr.env
 Environment=PYTHONUNBUFFERED=1
+# Existing settings from 0.57.0 may not have SAMBA_TOOL until reconfigured.
+Environment=SAMBA_TOOL=/usr/bin/samba-tool
 StateDirectory=samba/sambaadm-dfsr
 StateDirectoryMode=0700
 UMask=0077
-ExecStart=/usr/bin/flock --nonblock /var/lib/samba/sambaadm-dfsr/sync.lock /usr/bin/samba-tool domain dfsr sync -P --configfile=${SMB_CONF} --state-file=/var/lib/samba/sambaadm-dfsr/state.sqlite --interval=${INTERVAL} --retry-min=${RETRY_MIN} --retry-max=${RETRY_MAX}
+ExecStart=/usr/bin/flock --nonblock /var/lib/samba/sambaadm-dfsr/sync.lock ${SAMBA_TOOL} domain dfsr sync -P --configfile=${SMB_CONF} --state-file=/var/lib/samba/sambaadm-dfsr/state.sqlite --interval=${INTERVAL} --retry-min=${RETRY_MIN} --retry-max=${RETRY_MAX}
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=30
