@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -79,14 +81,42 @@ func dfsrInspect(ctx context.Context, run dfsrRunner) DFSRStatus {
 	out.Periodic, _ = run(ctx, "systemctl", "show", dfsrUnit, "--property=LoadState,ActiveState,SubState,UnitFileState,Result,ExecMainStatus")
 	out.Once, _ = run(ctx, "systemctl", "show", dfsrOnce, "--property=LoadState,ActiveState,SubState,Result,ExecMainStatus")
 	out.Journal, _ = run(ctx, "journalctl", "--no-pager", "--output=short-iso", "--lines=100", "--unit="+dfsrUnit, "--unit="+dfsrOnce)
-	if b, e := os.ReadFile(dfsrEnvironment); e == nil {
-		out.Settings = string(b)
-	}
+	out.Settings = dfsrPublicSettings(dfsrEnvironment)
 	return out
 }
-func dfsrBusy(raw string) bool {
-	return strings.Contains(raw, "ActiveState=active\n") || strings.Contains(raw, "ActiveState=activating\n") || strings.Contains(raw, "ActiveState=deactivating\n")
+
+// Only numeric scheduling settings may reach the browser, never arbitrary file contents.
+func dfsrPublicSettings(path string) string {
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Size() > 4096 || st.Mode().Perm()&0077 != 0 {
+		return ""
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	var lines []string
+	for _, line := range strings.Split(string(b), "\n") {
+		key, value, ok := strings.Cut(line, "=")
+		if !ok || (key != "INTERVAL" && key != "RETRY_MIN" && key != "RETRY_MAX") {
+			continue
+		}
+		if n, err := strconv.Atoi(value); err == nil && n >= 1 && n <= 86400 {
+			lines = append(lines, key+"="+strconv.Itoa(n))
+		}
+	}
+	return strings.Join(lines, "\n")
 }
+func dfsrBusy(raw string) bool {
+	for _, line := range strings.Split(raw, "\n") {
+		switch strings.TrimSpace(line) {
+		case "ActiveState=active", "ActiveState=activating", "ActiveState=deactivating":
+			return true
+		}
+	}
+	return false
+}
+
 func helperDFSR(ctx context.Context, cfg *config.Config, op string, in DFSRInput) (any, error) {
 	return executeDFSR(ctx, cfg, op, in, runTimeCommand)
 }
@@ -132,7 +162,7 @@ func executeDFSR(ctx context.Context, cfg *config.Config, op string, in DFSRInpu
 			return nil, fmt.Errorf("периодическая служба уже выполняет синхронизацию")
 		}
 		// A transient unit survives HTTP timeouts; the fixed name and flock prevent overlap.
-		args := []string{"--no-block", "--unit=" + dfsrOnce, "--property=Type=oneshot", "--property=UMask=0077", "--property=StateDirectory=samba/sambaadm-dfsr", "--property=StateDirectoryMode=0700", "--property=TimeoutStartSec=0", "--property=Environment=PYTHONUNBUFFERED=1", "--", "/usr/bin/flock", "--nonblock", dfsrState + "/sync.lock", "/usr/bin/samba-tool", "domain", "dfsr", "sync", "-P", "--configfile=" + conf, "--state-file=" + dfsrState + "/state.sqlite"}
+		args := []string{"--no-block", "--unit=" + dfsrOnce, "--property=Type=oneshot", "--property=UMask=0077", "--property=StateDirectory=samba/sambaadm-dfsr", "--property=StateDirectoryMode=0700", "--property=TimeoutStartSec=infinity", "--property=Environment=PYTHONUNBUFFERED=1", "--", "/usr/bin/flock", "--nonblock", dfsrState + "/sync.lock", "/usr/bin/samba-tool", "domain", "dfsr", "sync", "-P", "--configfile=" + conf, "--state-file=" + dfsrState + "/state.sqlite"}
 		// A completed transient unit remains visible until the next run.
 		_, _ = run(ctx, "systemctl", "reset-failed", dfsrOnce)
 		if _, e := run(ctx, "systemd-run", args...); e != nil {
@@ -174,20 +204,52 @@ func executeDFSR(ctx context.Context, cfg *config.Config, op string, in DFSRInpu
 		}
 		_, e = run(ctx, "systemctl", "restart", dfsrUnit)
 		if e == nil {
+			timer := time.NewTimer(500 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				e = ctx.Err()
+			case <-timer.C:
+			}
+			timer.Stop()
+			if e == nil {
+				var state string
+				state, e = run(ctx, "systemctl", "show", dfsrUnit, "--property=ActiveState,SubState,ExecMainStatus")
+				if e == nil && !strings.Contains("\n"+state+"\n", "\nActiveState=active\n") {
+					e = fmt.Errorf("служба DFS-R не работает: %s", state)
+				}
+			}
+		}
+		if e == nil {
 			_, e = run(ctx, "systemctl", "enable", dfsrUnit)
 		}
 		if e != nil {
+			recoveryCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			var recovery error
 			if readErr == nil {
-				_ = write(old)
+				recovery = write(old)
 			} else {
-				_ = os.Remove(dfsrEnvironment)
+				recovery = os.Remove(dfsrEnvironment)
+				if os.IsNotExist(recovery) {
+					recovery = nil
+				}
 			}
-			if dfsrBusy(status.Periodic) {
-				_, _ = run(ctx, "systemctl", "restart", dfsrUnit)
-			} else {
-				_, _ = run(ctx, "systemctl", "stop", dfsrUnit)
+			action := "stop"
+			if recovery == nil && dfsrBusy(status.Periodic) {
+				action = "restart"
 			}
-			return nil, fmt.Errorf("настройка DFS-R не применена: %w", e)
+			_, restoreErr := run(recoveryCtx, "systemctl", action, dfsrUnit)
+			recovery = errors.Join(recovery, restoreErr)
+			bootAction := "disable"
+			if strings.Contains("\n"+status.Periodic+"\n", "\nUnitFileState=enabled\n") {
+				bootAction = "enable"
+			}
+			_, restoreErr = run(recoveryCtx, "systemctl", bootAction, dfsrUnit)
+			recovery = errors.Join(recovery, restoreErr)
+			if recovery != nil {
+				return nil, fmt.Errorf("настройка DFS-R не применена (%v); восстановление требует проверки: %w", e, recovery)
+			}
+			return nil, fmt.Errorf("настройка DFS-R не применена, прежние настройки восстановлены: %w", e)
 		}
 	}
 	// Execution results and update counts come from Samba's journal, not a fabricated percentage.

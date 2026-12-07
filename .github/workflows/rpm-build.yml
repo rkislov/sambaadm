@@ -88,7 +88,7 @@ jobs:
       - name: ALT ${{ matrix.branch }} real systemd update and rollback
         run: |
           trap 'docker logs --tail 50 sambaadm-alt-systemd || true; docker rm -f sambaadm-alt-systemd || true' EXIT
-          docker run -d --name sambaadm-alt-systemd --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock -v "$PWD:/src:ro" sambaadm-rpm-builder:${{ matrix.branch }}-${{ matrix.arch }} /lib/systemd/systemd
+          docker run -d --name sambaadm-alt-systemd --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock -v "$PWD:/src:ro" -v "$RUNNER_TEMP/certificate.test:/service.test:ro" sambaadm-rpm-builder:${{ matrix.branch }}-${{ matrix.arch }} /lib/systemd/systemd
           ready=false
           for attempt in $(seq 1 30); do
             if docker exec sambaadm-alt-systemd systemctl show -p Version --value | grep -q .; then ready=true; break; fi
@@ -96,6 +96,9 @@ jobs:
           done
           test "$ready" = true
           docker exec -e SAMBAADM_REAL_SYSTEMD=1 sambaadm-alt-systemd bash /src/testdata/packaging/test-alt.sh /src/dist/sambaadm-linux-${{ matrix.arch }}
+          docker exec sambaadm-alt-systemd install -m644 /src/deploy/sambaadm-dfsr.service /lib/systemd/system/sambaadm-dfsr.service
+          docker exec sambaadm-alt-systemd systemctl daemon-reload
+          docker exec -e SAMBAADM_DFSR_SYSTEMD_TEST=1 sambaadm-alt-systemd /service.test -test.run '^TestDFSRSystemdIntegration$' -test.v
       - name: First forest, RWDC and RODC through real HTTPS wizard and helpers
         timeout-minutes: 20
         env:

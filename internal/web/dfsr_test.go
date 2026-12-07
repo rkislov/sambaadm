@@ -3,7 +3,11 @@ package web
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sambaadm/internal/agent"
 	"sambaadm/internal/auth"
+	"sambaadm/internal/service"
 	"strings"
 	"testing"
 )
@@ -41,6 +45,29 @@ func TestDFSRPermissionsCSRFAndPage(t *testing.T) {
 		s.Router().ServeHTTP(w, r)
 		if w.Code != 403 {
 			t.Fatal("CSRF missing was accepted")
+		}
+	}
+}
+
+func TestDFSRBrowserFixtures(t *testing.T) {
+	dir := os.Getenv("SAMBAADM_DFSR_FIXTURE_DIR")
+	if dir == "" {
+		t.Skip("browser fixture harness only")
+	}
+	s := testWorkspaceServer(t)
+	s.svcs = &service.Services{}
+	s.svcs.Helpers = &agent.Client{Config: agent.Config{Nodes: []agent.Node{{Name: "dc1.example.test"}, {Name: "dc2.example.test"}}}}
+	for _, role := range []auth.Role{auth.RoleReadonly, auth.RoleAdmin} {
+		session, _ := s.sessions.Create("tester", "CN=test", role)
+		r := httptest.NewRequest("GET", "/shares/dfsr", nil)
+		r.AddCookie(&http.Cookie{Name: "sambaadm_session", Value: session.ID})
+		w := httptest.NewRecorder()
+		s.Router().ServeHTTP(w, r)
+		if w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+		if e := os.WriteFile(filepath.Join(dir, string(role)+".html"), w.Body.Bytes(), 0600); e != nil {
+			t.Fatal(e)
 		}
 	}
 }

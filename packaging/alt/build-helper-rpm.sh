@@ -14,7 +14,7 @@ cp "$binary" "$work/payload/sambaadm-helper"
 cp "$repo/deploy/sambaadm-filecluster-secret" "$work/payload/"
 cp "$repo/deploy/"{sambaadm-helper.service,sambaadm-dfsr.service} "$work/payload/"
 cp "$repo/configs/helper.example.yaml" "$work/payload/helper-config.yaml"
-cp "$repo/docs/helper.md" "$repo/LICENSE" "$repo/NOTICE" "$work/payload/"
+cp "$repo/docs/"{helper,dfsr}.md "$repo/LICENSE" "$repo/NOTICE" "$work/payload/"
 cp "$repo/packaging/alt/sambaadm-helper.spec" "$work/SPECS/"
 builder=()
 if [[ $(id -u) == 0 ]]; then

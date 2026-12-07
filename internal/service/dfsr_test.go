@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -88,5 +90,27 @@ func TestDFSRCommandAllowlistAndConcurrency(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(commands, "\n"), "stop "+dfsrOnce) {
 		t.Fatal("attempted to stop an absent transient unit")
+	}
+}
+
+func TestDFSRPublicSettingsExcludeSecretsAndSymlinks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "env")
+	if e := os.WriteFile(path, []byte("INTERVAL=60\nPASSWORD=secret\nSMB_CONF=private\nRETRY_MIN=5\nRETRY_MAX=300\nINTERVAL=secret\n"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	value := dfsrPublicSettings(path)
+	if value != "INTERVAL=60\nRETRY_MIN=5\nRETRY_MAX=300" {
+		t.Fatal(value)
+	}
+	link := path + ".link"
+	if e := os.Symlink(path, link); e != nil {
+		t.Fatal(e)
+	}
+	if dfsrPublicSettings(link) != "" {
+		t.Fatal("followed symlink")
+	}
+	os.Chmod(path, 0644)
+	if dfsrPublicSettings(path) != "" {
+		t.Fatal("accepted public environment file")
 	}
 }

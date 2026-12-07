@@ -6,6 +6,46 @@
 "servers":
     - "url": "/api/v1"
 "paths":
+    "/dfsr/{operation}":
+        "parameters":
+            - "name": "operation"
+              "in": "path"
+              "required": true
+              "schema": {"type": "string", "enum": ["inspect", "run", "configure", "stop"]}
+            - "name": "node"
+              "in": "query"
+              "required": true
+              "schema": {"type": "string"}
+        "get":
+            "summary": "Inspect native Samba DFS-R command support, systemd units and journal"
+            "description": "Only inspect is allowed. Read permission. Requires a registered signed host helper."
+            "responses":
+                "200": {"description": "Capability, periodic/once states, settings and last 100 journal lines"}
+                "403": {"description": "Read permission required"}
+                "405": {"description": "Operation does not support GET"}
+                "409": {"description": "Helper unavailable"}
+        "post":
+            "summary": "Run, configure or stop incoming Samba DFS-R replication"
+            "description": "Admin role and CSRF required. Fixed command/state paths; machine credentials. Configure enables autostart. Requires local sam.ldb and existing AD subscriptions; ordinary member servers are unsupported. Accepted does not mean replication completed."
+            "requestBody":
+                "required": true
+                "content":
+                    "application/json":
+                        "schema":
+                            "type": "object"
+                            "additionalProperties": false
+                            "required": ["confirm"]
+                            "properties":
+                                "confirm": {"type": "boolean", "enum": [true]}
+                                "interval": {"type": "integer", "minimum": 1, "maximum": 86400, "description": "Required for configure"}
+                                "retryMin": {"type": "integer", "minimum": 1, "maximum": 86400, "description": "Required for configure; no greater than retryMax"}
+                                "retryMax": {"type": "integer", "minimum": 1, "maximum": 86400, "description": "Required for configure"}
+            "responses":
+                "200": {"description": "Systemd command accepted or stopped status"}
+                "400": {"description": "Invalid settings or confirmation missing"}
+                "403": {"description": "Admin role or CSRF required"}
+                "405": {"description": "Operation does not support POST"}
+                "409": {"description": "Unsupported Samba, concurrent run or systemd/helper error"}
     "/printing/{operation}":
         "parameters":
             - "name": "operation"

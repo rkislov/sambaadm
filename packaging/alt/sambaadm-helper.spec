@@ -34,7 +34,7 @@ install -m700 %{payload_dir}/sambaadm-filecluster-secret %buildroot/usr/libexec/
 install -m644 %{payload_dir}/sambaadm-helper.service %buildroot/lib/systemd/system/sambaadm-helper.service
 install -m644 %{payload_dir}/sambaadm-dfsr.service %buildroot/lib/systemd/system/sambaadm-dfsr.service
 install -m600 %{payload_dir}/helper-config.yaml %buildroot/etc/sambaadm-helper/config.yaml
-install -m644 %{payload_dir}/helper.md %{payload_dir}/LICENSE %{payload_dir}/NOTICE %buildroot/usr/share/doc/sambaadm-helper/
+install -m644 %{payload_dir}/helper.md %{payload_dir}/dfsr.md %{payload_dir}/LICENSE %{payload_dir}/NOTICE %buildroot/usr/share/doc/sambaadm-helper/
 
 %pre
 getent group sambaadm-agent >/dev/null || groupadd -r sambaadm-agent

@@ -5,7 +5,7 @@ Wants=network-online.target
 ConditionPathExists=/etc/samba/sambaadm-dfsr.env
 
 [Service]
-Type=simple
+Type=exec
 User=root
 EnvironmentFile=/etc/samba/sambaadm-dfsr.env
 Environment=PYTHONUNBUFFERED=1

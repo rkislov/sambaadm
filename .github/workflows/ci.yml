@@ -112,6 +112,8 @@ jobs:
         run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/dashboard.cjs
       - name: CUPS console and home role dialog
         run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/printing.cjs
+      - name: DFS-R console browser contract
+        run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/dfsr.cjs
       - name: Kea DHCP console and DDNS browser contracts
         run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/kea.cjs
       - name: Domain search and direct object cards
