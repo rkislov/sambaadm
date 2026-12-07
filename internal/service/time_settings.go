@@ -117,15 +117,28 @@ func newTimeHost(cfg *config.Config) (*timeHost, error) {
 	}
 	return &timeHost{cfg: cfg, path: path, unit: unit, run: runTimeCommand}, nil
 }
-func runTimeCommand(ctx context.Context, name string, args ...string) (string, error) {
-	var executable string
-	for _, dir := range []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"} {
-		p := filepath.Join(dir, name)
-		if st, e := os.Stat(p); e == nil && st.Mode().IsRegular() {
-			executable = p
-			break
+
+// resolveTimeCommand keeps privileged execution off the caller's PATH.
+func resolveTimeCommand(name string, stat func(string) (os.FileInfo, error)) string {
+	var candidates []string
+	switch {
+	case name == dfsrForkTool || name == dfsrSystemTool:
+		candidates = []string{name}
+	case name != "" && name != "." && name != ".." && filepath.Base(name) == name:
+		for _, dir := range []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"} {
+			candidates = append(candidates, filepath.Join(dir, name))
 		}
 	}
+	for _, path := range candidates {
+		if st, err := stat(path); err == nil && st.Mode().IsRegular() {
+			return path
+		}
+	}
+	return ""
+}
+
+func runTimeCommand(ctx context.Context, name string, args ...string) (string, error) {
+	executable := resolveTimeCommand(name, os.Stat)
 	if executable == "" {
 		return "", fmt.Errorf("%s unavailable", name)
 	}
