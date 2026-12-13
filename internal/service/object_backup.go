@@ -312,10 +312,10 @@ func (s *ObjectBackupService) Preview(ctx context.Context, id, guid string) (*Ob
 	p.CanRestore = true
 	return p, nil
 }
-func reanimateObjectRequest(deletedDN string, o *ObjectBackupEntry) *ldap.ModifyRequest {
+func reanimateObjectRequest(deletedDN, originalDN string) *ldap.ModifyRequest {
 	req := ldap.NewModifyRequest(deletedDN, []ldap.Control{ldap.NewControlString(showDeletedOID, true, "")})
 	req.Delete("isDeleted", nil)
-	req.Replace("distinguishedName", []string{o.DN})
+	req.Replace("distinguishedName", []string{originalDN})
 	return req
 }
 func (s *ObjectBackupService) Restore(ctx context.Context, id, guid, revision, actor, ip string) (err error) {
@@ -344,7 +344,7 @@ func (s *ObjectBackupService) Restore(ctx context.Context, id, guid, revision, a
 		}
 		return s.gpo.restorePolicySnapshot(ctx, o.Name, *o.Policy, actor, ip)
 	}
-	undelete := reanimateObjectRequest(p.DeletedDN, o)
+	undelete := reanimateObjectRequest(p.DeletedDN, o.DN)
 	controls, e := assertion(p.DeletedUSN)
 	if e != nil {
 		return e

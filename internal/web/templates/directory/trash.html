@@ -1,0 +1,65 @@
+{{define "directory/trash.html"}}
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>{{template "head" .}}</head>
+<body>
+{{template "nav" .}}
+<main class="container">
+  <h1>{{.Title}}</h1>
+  <p class="muted">{{t .Lang "trash.hint"}}</p>
+  {{if .Error}}<div class="alert error" role="alert">{{.Error}}</div>{{end}}
+  {{if .Flash}}<div class="alert" role="status">{{.Flash}}</div>{{end}}
+  {{with .Content.Plan}}
+  <section class="form-card" aria-labelledby="trash-restore">
+    <h2 id="trash-restore">{{t $.Lang "trash.preview"}} · {{.Name}}</h2>
+    {{if .OriginalDN}}<p>{{t $.Lang "trash.destination"}} <code>{{.OriginalDN}}</code></p>{{end}}
+    {{if .BlockReason}}
+      <p>{{t $.Lang .BlockReason}}</p>
+    {{else}}
+      <p>{{t $.Lang "trash.restoreHint"}}</p>
+      {{if .Account}}<p>{{t $.Lang "trash.disabled"}}</p>{{end}}
+      <form method="post" action="/directory/trash">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="guid" value="{{.GUID}}">
+        <input type="hidden" name="revision" value="{{.Revision}}">
+        <label><input type="checkbox" name="confirm" value="true" required> {{t $.Lang "trash.confirm"}}</label>
+        <button type="submit">{{t $.Lang "trash.restore"}}</button>
+        <a href="/directory/trash?q={{$.Content.Query}}">{{t $.Lang "trash.cancel"}}</a>
+      </form>
+    {{end}}
+  </section>
+  {{end}}
+  <form method="get" action="/directory/trash" class="inline">
+    <label>{{t .Lang "trash.search"}} <input type="search" name="q" value="{{.Content.Query}}"></label>
+    <button type="submit">{{t .Lang "trash.find"}}</button>
+  </form>
+  {{if .Content.Objects}}
+  <div class="console-table-panel" tabindex="0" role="region" aria-label="{{.Title}}">
+    <table>
+      <thead><tr>
+        <th>{{t .Lang "trash.name"}}</th>
+        <th>{{t .Lang "trash.class"}}</th>
+        <th>{{t .Lang "trash.parent"}}</th>
+        <th>{{t .Lang "trash.changed"}}</th>
+        <th>{{t .Lang "trash.action"}}</th>
+      </tr></thead>
+      <tbody>
+      {{range .Content.Objects}}
+        <tr>
+          <td>{{.Name}}</td>
+          <td>{{.Class}}</td>
+          <td>{{if .Parent}}{{.Parent}}{{else}}—{{end}}</td>
+          <td>{{if .Changed.IsZero}}—{{else}}<time datetime="{{.Changed.Format "2006-01-02T15:04:05Z07:00"}}">{{.Changed.Format "2006-01-02 15:04 UTC"}}</time>{{end}}</td>
+          <td>{{if .BlockReason}}{{t $.Lang .BlockReason}}{{else}}<a href="/directory/trash?guid={{.GUID}}&amp;q={{$.Content.Query}}#trash-restore">{{t $.Lang "trash.preview"}}</a>{{end}}</td>
+        </tr>
+      {{end}}
+      </tbody>
+    </table>
+  </div>
+  {{else if not .Error}}
+  <p>{{if .Content.Query}}{{t .Lang "trash.noMatches"}}{{else}}{{t .Lang "trash.empty"}}{{end}}</p>
+  {{end}}
+</main>
+</body>
+</html>
+{{end}}

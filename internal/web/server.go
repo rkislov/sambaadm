@@ -184,6 +184,8 @@ func (s *Server) buildRouter() chi.Router {
 		r.Get("/groups", s.handleWorkspace)
 		r.Get("/computers", s.handleWorkspace)
 		r.Get("/ou", s.handleWorkspace)
+		r.Get("/directory/trash", s.handleDirectoryTrash)
+		r.Post("/directory/trash", s.handleDirectoryTrash)
 		r.Get("/trusts", s.handleWorkspace)
 		r.Get("/repl", s.handleWorkspace)
 		r.Get("/sites", s.handleWorkspace)
