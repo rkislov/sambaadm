@@ -1,0 +1,55 @@
+{{define "computers/laps.html"}}
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>{{template "head" .}}</head>
+<body>
+{{template "nav" .}}
+<main class="container">
+  <h1>{{.Title}}</h1>
+  <p><a href="/computers">{{t .Lang "nav.computers"}}</a></p>
+  {{if .Error}}<div class="alert error" role="alert">{{.Error}}</div>{{end}}
+  {{if .Flash}}<div class="alert" role="status">{{.Flash}}</div>{{end}}
+  {{if .Content.SchemaChecked}}
+    <section class="form-card" aria-labelledby="laps-schema">
+      <h2 id="laps-schema">{{t .Lang "laps.schema"}}</h2>
+      {{if .Content.Modes}}
+        <ul>{{range .Content.Modes}}<li>{{.Label}}</li>{{end}}</ul>
+        <form method="get" action="/computers/laps">
+          <label>{{t .Lang "laps.computer"}} <input name="computer" value="{{.Content.Name}}" maxlength="256" placeholder="PC-001$" required></label>
+          <button type="submit">{{t .Lang "laps.lookup"}}</button>
+        </form>
+      {{else}}
+        <p>{{t .Lang "laps.schemaMissing"}}</p>
+      {{end}}
+    </section>
+  {{end}}
+  {{with .Content.Computer}}
+    <section class="form-card" aria-labelledby="laps-device">
+      <h2 id="laps-device">{{.Name}}</h2>
+      <p class="muted">{{.DN}}</p>
+      {{range .Modes}}
+        <h3>{{.Label}}</h3>
+        {{if .Pending}}
+          <p>{{t $.Lang "laps.pending"}}</p>
+        {{else if .Revision}}
+          <p>{{t $.Lang "laps.expiration"}} <time datetime="{{.Expires.Format "2006-01-02T15:04:05Z07:00"}}">{{.Expires.Format "2006-01-02 15:04 UTC"}}</time></p>
+          <form method="post" action="/computers/laps">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <input type="hidden" name="computer" value="{{$.Content.Computer.Name}}">
+            <input type="hidden" name="mode" value="{{.ID}}">
+            <input type="hidden" name="revision" value="{{.Revision}}">
+            <p>{{t $.Lang "laps.rotateHint"}}</p>
+            <label><input type="checkbox" name="confirm" value="true" required> {{t $.Lang "laps.confirm"}}</label>
+            <button type="submit">{{t $.Lang "laps.rotate"}}</button>
+          </form>
+        {{else}}
+          <p>{{t $.Lang "laps.noExpiration"}}</p>
+        {{end}}
+      {{end}}
+    </section>
+  {{end}}
+</main>
+{{template "footer" .}}
+</body>
+</html>
+{{end}}

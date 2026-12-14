@@ -183,6 +183,8 @@ func (s *Server) buildRouter() chi.Router {
 		r.Post("/users", s.handleUserCreatePost)
 		r.Get("/groups", s.handleWorkspace)
 		r.Get("/computers", s.handleWorkspace)
+		r.Get(lapsPath, s.handleLAPS)
+		r.Post(lapsPath, s.handleLAPS)
 		r.Get("/ou", s.handleWorkspace)
 		r.Get("/directory/trash", s.handleDirectoryTrash)
 		r.Post("/directory/trash", s.handleDirectoryTrash)

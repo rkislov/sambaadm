@@ -21,6 +21,19 @@ func Normalize(s string) Lang {
 
 var catalog = map[Lang]map[string]string{
 	RU: {
+		"laps.title":         "Пароли локальных администраторов · LAPS",
+		"laps.schema":        "Схема LAPS в каталоге",
+		"laps.schemaMissing": "Расширение LAPS не найдено в схеме компьютеров AD.",
+		"laps.computer":      "Имя учётной записи компьютера",
+		"laps.lookup":        "Проверить компьютер",
+		"laps.pending":       "Срок действия сброшен. Ожидается обработка политики LAPS на компьютере.",
+		"laps.expiration":    "Срок действия пароля",
+		"laps.rotateHint":    "Компьютер с действующей политикой LAPS создаст новый пароль при следующей обработке политики.",
+		"laps.confirm":       "Подтверждаю запрос нового пароля",
+		"laps.rotate":        "Запросить новый пароль",
+		"laps.noExpiration":  "Срок действия пароля отсутствует. Проверьте применение политики LAPS на компьютере.",
+		"laps.requested":     "Запрос ротации записан в каталог.",
+
 		"nav.directoryTrash":    "Корзина каталога",
 		"trash.hint":            "Здесь показаны удалённые объекты, которые ещё хранит контроллер домена.",
 		"trash.preview":         "Проверить восстановление",
@@ -99,6 +112,19 @@ var catalog = map[Lang]map[string]string{
 		"common.no_data":    "Нет данных",
 	},
 	EN: {
+		"laps.title":         "Local administrator passwords · LAPS",
+		"laps.schema":        "Directory LAPS schema",
+		"laps.schemaMissing": "The LAPS extension was not found on the AD computer class.",
+		"laps.computer":      "Computer account name",
+		"laps.lookup":        "Check computer",
+		"laps.pending":       "Expiration cleared. Waiting for the computer to process its LAPS policy.",
+		"laps.expiration":    "Password expires",
+		"laps.rotateHint":    "A computer with an active LAPS policy generates a new password on its next policy cycle.",
+		"laps.confirm":       "Confirm password rotation request",
+		"laps.rotate":        "Request a new password",
+		"laps.noExpiration":  "No password expiration is recorded. Check the computer’s LAPS policy.",
+		"laps.requested":     "The rotation request was saved in the directory.",
+
 		"nav.directoryTrash":    "Directory recycle bin",
 		"trash.hint":            "Shows deleted objects still retained by the domain controller.",
 		"trash.preview":         "Preview restore",

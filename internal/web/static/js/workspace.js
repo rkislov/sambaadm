@@ -165,6 +165,9 @@
   const head=el('div','workspace-head');
   head.append(el('h1','',cfg.title));
   const tools=el('div','workspace-tools');head.append(tools);root.append(head);
+  if(admin&&root.dataset.module==='/computers'){
+    const laps=el('a','btn','LAPS');laps.href='/computers/laps';tools.append(laps);
+  }
   const status=el('p','workspace-message');status.setAttribute('aria-live','polite');root.append(status);
   if(cfg.hint)root.append(el('p','muted',cfg.hint));
   const specialized=cfg===configs['/dns']||cfg===configs['/sites'];
@@ -1737,6 +1740,9 @@
         else if(val!==undefined)fields[label]=attributeValue(key,val)??val;
       }
       describe(fields,general);parent.append(general);
+      if(admin&&location.pathname==='/computers'){
+        const laps=el('a','btn','LAPS');laps.href='/computers/laps?computer='+enc(result.samAccountName||row.samAccountName);general.append(laps);
+      }
       const raw=el('details','object-card');raw.append(el('summary','',t('Все атрибуты','All attributes')));describe(result,raw);parent.append(raw);return;
     }
     if(cfg===configs['/gpo']){describeTree(result,parent);return;}

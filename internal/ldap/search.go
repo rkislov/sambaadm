@@ -109,3 +109,19 @@ func (c *Client) SearchOne(ctx context.Context, opts SearchOptions) (*ldap.Entry
 	}
 	return entries[0], nil
 }
+
+// RootDSE reads server metadata without applying the client's default base DN.
+func (c *Client) RootDSE(ctx context.Context, attrs ...string) (*ldap.Entry, error) {
+	conn, err := c.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	res, err := conn.Search(ldap.NewSearchRequest("", ldap.ScopeBaseObject, ldap.NeverDerefAliases, 1, 0, false, "(objectClass=*)", attrs, nil))
+	if err != nil {
+		return nil, fmt.Errorf("read RootDSE: %w", err)
+	}
+	if len(res.Entries) != 1 {
+		return nil, fmt.Errorf("missing RootDSE")
+	}
+	return res.Entries[0], nil
+}
