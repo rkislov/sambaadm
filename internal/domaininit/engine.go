@@ -3,7 +3,6 @@
 package domaininit
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"embed"
@@ -11,10 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -23,6 +20,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"sambaadm/internal/systemd"
 )
 
 //go:embed worker.py existing.py member.py assets/*
@@ -222,9 +221,8 @@ func (e *Engine) Plan(ctx context.Context, in Input) (*Plan, error) {
 		return nil, err
 	}
 	data, _ := json.Marshal(in)
-	cmd := exec.CommandContext(ctx, "systemd-run", "--quiet", "--collect", "--wait", "--pipe", "--property=RuntimeMaxSec=180", "/usr/bin/python3", path, "plan", e.Dir)
-	cmd.Stdin = bytes.NewReader(data)
-	output, err := cmd.Output()
+	worker := systemd.Transient{Runtime: 3 * time.Minute, Environment: systemd.WorkerEnvironment(), Args: []string{"/usr/bin/python3", path, "plan", e.Dir}}
+	output, err := worker.Output(ctx, data, 4<<20, false)
 	var result struct {
 		Plan
 		Error string `json:"error"`
@@ -416,26 +414,20 @@ func (e *Engine) launch(in Input, status *Status, path, mode string) (*Status, e
 	payload, _ := json.Marshal(in)
 	defer clear(payload)
 	// Detached worker survives browser disconnect and service reconfiguration.
-	cmd := exec.Command("systemd-run", "--quiet", "--collect", "--wait", "--pipe", "--unit=sambaadm-domain-init-"+id, "--property=RuntimeMaxSec=7200", "/usr/bin/python3", path, mode, e.Dir, id)
-	detach(cmd)
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
+	worker := systemd.Transient{
+		Name: "sambaadm-domain-init-" + id + ".service", Runtime: 2 * time.Hour, Environment: systemd.WorkerEnvironment(),
+		Args: []string{"/usr/bin/python3", path, mode, e.Dir, id},
 	}
-	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
-	if err = cmd.Start(); err != nil {
-		stdin.Close()
+	done, err := worker.StartInput(context.Background(), payload)
+	if err != nil {
 		status.State = "failed"
 		status.Error = "Не удалось запустить Python"
 		raw, _ := json.Marshal(status)
 		_ = os.WriteFile(filepath.Join(dir, "status.json"), raw, 0600)
 		return nil, err
 	}
-	_, err = stdin.Write(payload)
-	err = errors.Join(err, stdin.Close())
 	go func() {
-		if err := cmd.Wait(); err != nil {
+		if err := <-done; err != nil {
 			e.mu.Lock()
 			defer e.mu.Unlock()
 			current, readErr := e.Read(id)
@@ -455,9 +447,6 @@ func (e *Engine) launch(in Input, status *Status, path, mode string) (*Status, e
 			_ = os.WriteFile(filepath.Join(dir, "status.json"), data, 0600)
 		}
 	}()
-	if err != nil {
-		return nil, fmt.Errorf("Передача параметров не подтверждена; проверьте журнал %s", id)
-	}
 	return status, nil
 }
 

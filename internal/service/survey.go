@@ -57,6 +57,19 @@ func (w *probeOutput) Write(p []byte) (int, error) {
 }
 func surveyProbe(ctx context.Context, name string, args ...string) SurveyObservation {
 	o := SurveyObservation{Source: strings.Join(append([]string{name}, args...), " "), Observed: time.Now().UTC(), Status: "unknown", Detail: "command unavailable"}
+	if name == "systemctl" {
+		probe, cancel := context.WithTimeout(ctx, 4*time.Second)
+		defer cancel()
+		detail, err := runTimeCommand(probe, name, args...)
+		o.Source = "systemd D-Bus " + strings.Join(args, " ")
+		o.Detail = detail
+		if err == nil {
+			o.Status = "observed"
+		} else if detail == "" {
+			o.Detail = err.Error()
+		}
+		return o
+	}
 	for _, dir := range []string{"/usr/sbin", "/usr/bin", "/sbin", "/bin"} {
 		path := filepath.Join(dir, name)
 		if _, err := os.Stat(path); err != nil {

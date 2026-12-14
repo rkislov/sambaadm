@@ -104,8 +104,8 @@ WantedBy=timers.target
     save('Установка таймера на хелпере','timer')
     install_owned(pathlib.Path('/etc/systemd/system')/(prefix+'.service'),service)
     install_owned(pathlib.Path('/etc/systemd/system')/(prefix+'.timer'),timer)
-    run(['systemctl','daemon-reload'],30)
-    run(['systemctl','enable','--now',prefix+'.timer'],30)
+    run([*SYSTEMD,'daemon-reload'],30)
+    run([*SYSTEMD,'enable','--now',prefix+'.timer'],30)
     return {'timer':prefix+'.timer'}
 
 
@@ -114,7 +114,7 @@ def cluster_snapshot_schedule(value,save):
     dataset=owned_snapshot_dataset(value,manifest)
     policy=validate_policy(value['policy'])
     if policy['enabled']:
-        run(['systemctl','is-active','sambaadm-'+value['name']+'-snapshots.timer'],10)
+        run([*SYSTEMD,'is-active','sambaadm-'+value['name']+'-snapshots.timer'],10)
     save('Сохранение расписания на общем dataset','policy')
     run(['zfs','set',SNAPSHOT_POLICY+'='+json.dumps(policy,separators=(',',':')),dataset],30)
     return policy

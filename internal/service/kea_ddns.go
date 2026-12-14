@@ -75,7 +75,7 @@ func newKeaDDNSHost(cfg *config.Config) *keaHost {
 	if path == "" {
 		path = "/etc/kea/kea-dhcp-ddns.conf"
 	}
-	return &keaHost{cfg: cfg, path: path, unit: "kea-dhcp-ddns.service", binary: "kea-dhcp-ddns", family: "Ddns", run: runKeaCommand}
+	return &keaHost{cfg: cfg, path: path, unit: "kea-dhcp-ddns.service", binary: "kea-dhcp-ddns", family: "Ddns", run: runTimeCommand}
 }
 func keaZone(value string) (string, error) {
 	value = strings.ToLower(strings.TrimSpace(value))

@@ -2,18 +2,19 @@ package filecluster
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"time"
+
+	"sambaadm/internal/systemd"
 )
 
 type JobStatus struct {
@@ -117,26 +118,17 @@ func StartJob(stateDir, action string, input any, id string) (*JobStatus, error)
 	if err = durableJobFile(workerPath, script); err != nil {
 		return nil, err
 	}
-	limit := "--property=RuntimeMaxSec=600"
+	limit := 10 * time.Minute
 	if action == "packages" || action == "cluster-restore-apply" {
-		limit = "--property=RuntimeMaxSec=3600"
+		limit = time.Hour
 	}
-	cmd := exec.Command("systemd-run", "--quiet", "--collect", "--wait", "--pipe", "--unit=sambaadm-filecluster-"+id, limit, "--property=LimitCORE=0", "--property=NoNewPrivileges=yes", "/usr/bin/python3", workerPath, "job", stateDir, id, action)
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
+	worker := systemd.Transient{
+		Name: "sambaadm-filecluster-" + id + ".service", Runtime: limit, NoCoreDump: true, NoNewPrivileges: true,
+		Environment: systemd.WorkerEnvironment(),
+		Args:        []string{"/usr/bin/python3", workerPath, "job", stateDir, id, action},
 	}
-	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
-	if err = cmd.Start(); err != nil {
-		stdin.Close()
-		return nil, err
-	}
-	_, err = stdin.Write(payload)
-	err = errors.Join(err, stdin.Close())
-	go func() { _ = cmd.Wait() }()
-	if err != nil {
-		return nil, fmt.Errorf("параметры задания не подтверждены; проверьте журнал %s", id)
+	if _, err := worker.StartInput(context.Background(), payload); err != nil {
+		return nil, fmt.Errorf("запуск задания не подтверждён; проверьте журнал %s: %w", id, err)
 	}
 	return status, nil
 }

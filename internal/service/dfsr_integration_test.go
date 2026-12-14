@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"sambaadm/internal/config"
+	"sambaadm/internal/systemd"
 	"strings"
 	"testing"
 	"time"
@@ -111,7 +112,7 @@ if [[ "$*" == *--interval=* ]]; then while true; do sleep 1; done; fi
 		}
 		return runTimeCommand(c, name, args...)
 	}
-	if _, e := executeDFSR(ctx, cfg, "configure", DFSRInput{Confirm: true, Interval: 120, RetryMin: 10, RetryMax: 600}, failing); e == nil {
+	if _, e := executeDFSR(ctx, cfg, "configure", DFSRInput{Confirm: true, Interval: 120, RetryMin: 10, RetryMax: 600}, failing, systemd.Transient.Start); e == nil {
 		t.Fatal("injected failure hidden")
 	}
 	restored, _ := os.ReadFile(dfsrEnvironment)

@@ -1,5 +1,7 @@
 """Fixed storage/HA probes. No request-controlled command, script or filesystem path."""
 import hashlib, ipaddress, json, os, pathlib, re, shutil, socket, subprocess, sys, fcntl, secrets, shlex, stat, time
+
+SYSTEMD = [os.environ.get('SAMBAADM_SYSTEMD_BINARY', '/usr/bin/sambaadm-helper'), '_systemd-unit']
 ENV={**os.environ,'LC_ALL':'C','PATH':'/usr/sbin:/usr/bin:/sbin:/bin'}
 
 def run(args,timeout=20,*,separate_stderr=False):
@@ -72,7 +74,7 @@ def zfs_readiness():
     result['autoImport']={}
     for unit in ['zfs-import-cache.service','zfs-import-scan.service']:
         try:
-            properties=dict(line.split('=',1) for line in run(['systemctl','show',unit,'--property=LoadState','--property=UnitFileState'],5).splitlines() if '=' in line)
+            properties=dict(line.split('=',1) for line in run([*SYSTEMD,'show',unit,'--property=LoadState','--property=UnitFileState'],5).splitlines() if '=' in line)
             state='absent' if properties.get('LoadState')=='not-found' else properties.get('UnitFileState','unknown')
         except Exception:state='unknown'
         result['autoImport'][unit]=state
@@ -159,9 +161,9 @@ def prepare_dedicated_zfs():
     if not pathlib.Path('/etc/hostid').exists():
         run(['zgenhostid'])
     for unit in ['zfs-import-cache.service','zfs-import-scan.service']:
-        config=run(['systemctl','show',unit,'--property=LoadState','--property=UnitFileState'],5)
+        config=run([*SYSTEMD,'show',unit,'--property=LoadState','--property=UnitFileState'],5)
         if 'LoadState=loaded' in config and 'UnitFileState=enabled' in config:
-            run(['systemctl','disable',unit],30)
+            run([*SYSTEMD,'disable',unit],30)
 
 
 def prepare_packages(value,save):
@@ -177,7 +179,7 @@ def prepare_packages(value,save):
     if current['revision']!=plan['revision']:raise RuntimeError('Набор пакетов изменился во время скачивания; установка не начата')
     save('Установка зависимостей выбранного сценария','install')
     run(['apt-get','--no-download','-y','install',*selected],1800)
-    if profile['storage']=='iscsi':run(['systemctl','enable','--now','iscsid'],30)
+    if profile['storage']=='iscsi':run([*SYSTEMD,'enable','--now','iscsid'],30)
     if profile['filesystem']=='zfs' and value.get('prepareDedicatedZFS') and not plan['rebootRequired']:
         save('Подготовка выделенного узла ZFS','host-zfs')
         prepare_dedicated_zfs()

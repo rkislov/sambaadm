@@ -2,19 +2,17 @@
 package dcdemote
 
 import (
-	"bytes"
 	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sambaadm/internal/domaininit"
+	"sambaadm/internal/systemd"
 	"strings"
 	"sync"
 	"time"
@@ -121,9 +119,8 @@ func (e *Engine) Plan(ctx context.Context, in Input) (*Plan, error) {
 		Reference Manifest `json:"reference"`
 	}{in, in.Reference})
 	defer clear(raw)
-	cmd := exec.CommandContext(ctx, "systemd-run", "--quiet", "--collect", "--wait", "--pipe", "--property=RuntimeMaxSec=180", "/usr/bin/python3", path, "plan", e.Dir, e.Config)
-	cmd.Stdin = bytes.NewReader(raw)
-	output, err := cmd.Output()
+	worker := systemd.Transient{Runtime: 3 * time.Minute, Environment: systemd.WorkerEnvironment(), Args: []string{"/usr/bin/python3", path, "plan", e.Dir, e.Config}}
+	output, err := worker.Output(ctx, raw, 4<<20, false)
 	var out struct {
 		Plan
 		Error string `json:"error"`
@@ -136,6 +133,16 @@ func (e *Engine) Plan(ctx context.Context, in Input) (*Plan, error) {
 	}
 	return &out.Plan, nil
 }
+func workerBusy(ctx context.Context, id string) (bool, error) {
+	state, err := systemd.Run(ctx, "show", "sambaadm-dc-demote-"+id+".service", "--property=ActiveState", "--value")
+	switch state {
+	case "active", "activating", "reloading", "deactivating":
+		return true, err
+	default:
+		return false, err
+	}
+}
+
 func (e *Engine) Read(id string) (*Status, error) {
 	if !ident.MatchString(id) {
 		return nil, fmt.Errorf("Некорректный номер задания")
@@ -159,7 +166,7 @@ func (e *Engine) Read(id string) (*Status, error) {
 		if info != nil && time.Since(info.ModTime()) > 30*time.Second {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
-			if exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", "sambaadm-dc-demote-"+id+".service").Run() != nil {
+			if busy, statusErr := workerBusy(ctx, id); statusErr == nil && !busy {
 				ledgerRaw, readErr := root.ReadFile(id + "/ledger.json")
 				var ledger struct {
 					Attempted bool `json:"attempted"`
@@ -241,7 +248,11 @@ func (e *Engine) Start(ctx context.Context, in Input, resume bool) (*Status, err
 			return nil, err
 		}
 		// A live unit must never have its journal reset by a duplicate resume click.
-		if exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", "sambaadm-dc-demote-"+id+".service").Run() == nil {
+		busy, err := workerBusy(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if busy {
 			return nil, fmt.Errorf("Задание уже выполняется; дождитесь результата")
 		}
 		st.Log = previous.Log
@@ -263,23 +274,12 @@ func (e *Engine) Start(ctx context.Context, in Input, resume bool) (*Status, err
 		mode = "resume"
 	}
 	// systemd owns the process; neither helper restarts nor browser disconnects kill it.
-	cmd := exec.Command("systemd-run", "--quiet", "--collect", "--wait", "--pipe", "--unit=sambaadm-dc-demote-"+id, "--property=RuntimeMaxSec=7200", "/usr/bin/python3", path, mode, e.Dir, e.Config, id)
-	detach(cmd)
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return nil, err
+	worker := systemd.Transient{
+		Name: "sambaadm-dc-demote-" + id + ".service", Runtime: 2 * time.Hour, Environment: systemd.WorkerEnvironment(),
+		Args: []string{"/usr/bin/python3", path, mode, e.Dir, e.Config, id},
 	}
-	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
-	if err = cmd.Start(); err != nil {
-		stdin.Close()
-		return nil, err
-	}
-	_, err = stdin.Write(raw)
-	closeErr := stdin.Close()
-	go func() { _ = cmd.Wait() }()
-	if err != nil || closeErr != nil {
-		return nil, fmt.Errorf("Проверьте журнал %s: ответ запуска не подтверждён", id)
+	if _, err := worker.StartInput(ctx, raw); err != nil {
+		return nil, fmt.Errorf("проверьте журнал %s: запуск не подтверждён: %w", id, err)
 	}
 	return st, nil
 }
@@ -290,9 +290,8 @@ func (e *Engine) Manifest(ctx context.Context, node, realm string) (*Manifest, e
 		return nil, err
 	}
 	raw, _ := json.Marshal(map[string]string{"node": node, "realm": realm})
-	cmd := exec.CommandContext(ctx, "systemd-run", "--quiet", "--collect", "--wait", "--pipe", "--property=RuntimeMaxSec=180", "/usr/bin/python3", path, "manifest", e.Dir, e.Config)
-	cmd.Stdin = bytes.NewReader(raw)
-	output, err := cmd.Output()
+	worker := systemd.Transient{Runtime: 3 * time.Minute, Environment: systemd.WorkerEnvironment(), Args: []string{"/usr/bin/python3", path, "manifest", e.Dir, e.Config}}
+	output, err := worker.Output(ctx, raw, 4<<20, false)
 	var out struct {
 		Manifest
 		Error string `json:"error"`

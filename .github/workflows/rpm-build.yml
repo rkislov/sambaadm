@@ -102,6 +102,7 @@ jobs:
           docker exec sambaadm-alt-systemd bash -c 'rpm -Uvh "/tmp/dfsr-rpms/sambaadm-helper-$1-alt1.$(uname -m).rpm"' -- "${RPM_VERSION#v}"
           docker exec sambaadm-alt-systemd rpm -qf /lib/systemd/system/sambaadm-dfsr.service
           docker exec -e SAMBAADM_DFSR_SYSTEMD_TEST=1 sambaadm-alt-systemd /service.test -test.run '^TestDFSRSystemdIntegration$' -test.v
+          docker exec -e SAMBAADM_SYSTEMD_TEST=1 sambaadm-alt-systemd /service.test -test.run '^TestSystemd(DBus|Transient)Integration$' -test.v
       - name: First forest, RWDC and RODC through real HTTPS wizard and helpers
         timeout-minutes: 20
         env:

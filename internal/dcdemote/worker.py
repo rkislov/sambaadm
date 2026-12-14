@@ -3,6 +3,8 @@ Administrator credentials are received over stdin and never written to disk.
 After demotion no path ever restores/restarts the retired DC database.
 """
 import errno, contextlib, fcntl, hashlib, io, json, os, pathlib, re, shutil, socket, subprocess, sys, time
+
+SYSTEMD = [os.environ.get('SAMBAADM_SYSTEMD_BINARY', '/usr/bin/sambaadm-helper'), '_systemd-unit']
 SMB=pathlib.Path('/etc/samba/smb.conf')
 PACKAGES=['samba','samba-winbind','samba-winbind-clients','pam-config-control','python3-module-yaml']
 ENV={**os.environ,'LC_ALL':'C','PATH':'/usr/sbin:/usr/bin:/sbin:/bin'}
@@ -102,8 +104,8 @@ def preflight(v,config):
     release=pathlib.Path('/etc/os-release').read_text()
     if not re.search(r'(?m)^ID="?(?:altlinux|alt)"?$',release) or not re.search(r'(?m)^(?:ALT_BRANCH_ID="?p(?:10|11)"?|VERSION_ID="?(?:10|11)(?:\.[0-9]+)?"?)$',release):raise RuntimeError('Поддерживаются ALT Linux p10 и p11')
     if not pathlib.Path('/run/systemd/system').is_dir():raise RuntimeError('Нужен работающий systemd')
-    if run(['systemctl','is-active','samba']).strip()!='active':raise RuntimeError('Служба AD DC должна работать')
-    if subprocess.run(['systemctl','is-active','--quiet','sambaadm'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:raise RuntimeError('На этом DC работает сама панель. Сначала перенесите панель на другой сервер.')
+    if run([*SYSTEMD,'is-active','samba']).strip()!='active':raise RuntimeError('Служба AD DC должна работать')
+    if subprocess.run([*SYSTEMD,'is-active','--quiet','sambaadm'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:raise RuntimeError('На этом DC работает сама панель. Сначала перенесите панель на другой сервер.')
     if SMB.is_symlink() or pathlib.Path('/etc/resolv.conf').is_symlink():raise RuntimeError('smb.conf и resolv.conf должны быть обычными файлами; сначала настройте постоянный DNS ОС')
     lp,db=bindings();import ldb
     if lp.get('server role')!='active directory domain controller':raise RuntimeError('Сервер уже не является AD DC')
@@ -157,8 +159,8 @@ def preflight(v,config):
 def fence():
     # A persistent systemd mask prevents a reboot from reviving a retired DC.
     for unit in ['samba','bind']:
-        subprocess.run(['systemctl','disable','--now',unit],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=ENV,timeout=40)
-        run(['systemctl','mask',unit])
+        subprocess.run([*SYSTEMD,'disable','--now',unit],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,env=ENV,timeout=40)
+        run([*SYSTEMD,'mask',unit])
 
 def verify_retired(v,m,lp):
     import ldb
@@ -304,7 +306,7 @@ def member(v,m,folder,config,save,ledger):
     if modern:run(['/usr/bin/net','-P','-S',v['source'],'ads','changetrustpw'])
     else:run(['/usr/bin/net','-P','-S',v['source'],'ads','keytab','create'])
     if v['node'].encode() not in pathlib.Path('/etc/krb5.keytab').read_bytes():raise RuntimeError('Не создан keytab для полного DNS-имени сервера')
-    run(['systemctl','unmask','smb','winbind']);run(['systemctl','enable','--now','winbind','smb'])
+    run([*SYSTEMD,'unmask','smb','winbind']);run([*SYSTEMD,'enable','--now','winbind','smb'])
     nss=pathlib.Path('/etc/nsswitch.conf');content=nss.read_text()
     for kind in ['passwd','group']:
         if not re.search(r'(?m)^'+kind+':',content):raise RuntimeError('Не найдена строка '+kind+' в nsswitch.conf')
@@ -315,8 +317,8 @@ def member(v,m,folder,config,save,ledger):
     # Use the fresh member bindings and an explicit target for final AD checks.
     from samba.param import LoadParm
     lp=LoadParm();lp.load(str(SMB));restore_host(v,m,lp)
-    if changed:run(['systemctl','restart','sambaadm-helper'])
-    if run(['systemctl','is-active','sambaadm-helper']).strip()!='active':raise RuntimeError('Helper не запущен после смены роли')
+    if changed:run([*SYSTEMD,'restart','sambaadm-helper'])
+    if run([*SYSTEMD,'is-active','sambaadm-helper']).strip()!='active':raise RuntimeError('Helper не запущен после смены роли')
     run(['testparm','-s']);save('Роль DC снята. Сервер — член домена; helper работает. Защитная копия доступна только root.','completed')
 
 def execute(v,folder,config,save,state,ledger,resume):
@@ -343,9 +345,9 @@ def execute(v,folder,config,save,state,ledger,resume):
         backup=folder/'before';backup.mkdir(mode=0o700)
         for path in [SMB,pathlib.Path('/etc/krb5.conf'),pathlib.Path('/etc/resolv.conf'),pathlib.Path('/etc/nsswitch.conf'),pathlib.Path(config)]:
             if path.exists():run(['cp','-a',str(path),str(backup/path.name)])
-        run(['systemctl','stop','samba'])
+        run([*SYSTEMD,'stop','samba'])
         try:run(['cp','-a','/var/lib/samba',str(backup/'samba')],300)
-        finally:run(['systemctl','start','samba'])
+        finally:run([*SYSTEMD,'start','samba'])
         # Check again after the backup; no stale topology or SYSVOL may be retired.
         fresh=preflight(v,config)
         if fresh['revision']!=v['revision']:raise RuntimeError('Состояние изменилось во время подготовки; выполните новый предпросмотр')

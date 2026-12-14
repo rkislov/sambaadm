@@ -139,7 +139,7 @@ ExecStart={executable} --foreground --no-process-group --configfile={config}
 TimeoutStopSec=45
 """
         install_owned(pathlib.Path('/etc/systemd/system/'+prefix+'-'+unit+'.service'),unit_text)
-    run(['systemctl','daemon-reload'])
+    run([*SYSTEMD,'daemon-reload'])
     install_owned(folder/'cib.xml',value['files']['cib.xml'])
     durable_json(manifest_path,manifest)
     return {'revision':value['revision'],'platform':platform(),'zfsVersion':ready['loadedVersion'],'hostID':ready['hostID']}
@@ -160,7 +160,7 @@ def cluster_online(value,save):
     if not zfs_readiness()['ready']:
         raise RuntimeError('ZFS не готов к запуску')
     save('Запуск Corosync и Pacemaker','online')
-    run(['systemctl','enable','--now','corosync','pacemaker'],90)
+    run([*SYSTEMD,'enable','--now','corosync','pacemaker'],90)
     return {'started':True}
 
 
@@ -373,7 +373,7 @@ def cluster_status(value, include_snapshots=True):
         result['smbReady'] = False
         try:
             unit = 'sambaadm-' + value['name'] + '-smb.service'
-            if run(['systemctl', 'show', '-p', 'ActiveState', '--value', unit], 2).strip() == 'active':
+            if run([*SYSTEMD, 'show', '-p', 'ActiveState', '--value', unit], 2).strip() == 'active':
                 with socket.create_connection((result['vip'], 445), timeout=0.7):
                     result['smbReady'] = True
         except (RuntimeError, OSError, subprocess.TimeoutExpired):

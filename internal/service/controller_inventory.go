@@ -2,8 +2,6 @@ package service
 
 import (
 	"context"
-	"os/exec"
-	"strings"
 	"time"
 )
 
@@ -27,9 +25,8 @@ func localControllerInventory(ctx context.Context, node string) *ControllerInven
 		{"smb_service", "systemctl", []string{"is-active", "smb.service"}},
 	} {
 		probe, cancel := context.WithTimeout(ctx, 3*time.Second)
-		b, err := exec.CommandContext(probe, p.command, p.args...).Output()
+		detail, err := runTimeCommand(probe, p.command, p.args...)
 		cancel()
-		detail := strings.TrimSpace(string(b))
 		status := "ok"
 		if err != nil {
 			status = "unknown"

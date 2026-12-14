@@ -10,10 +10,10 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sambaadm/internal/config"
 	ldapproto "sambaadm/internal/ldap"
+	"sambaadm/internal/systemd"
 	"strconv"
 	"strings"
 	"time"
@@ -202,12 +202,10 @@ func backupActive(ctx context.Context, id string) (bool, error) {
 	return unitActive(ctx, backupUnit(id))
 }
 func unitActive(ctx context.Context, unit string) (bool, error) {
-	cmd := exec.CommandContext(ctx, "/usr/bin/systemctl", "show", unit, "--property=LoadState", "--property=ActiveState")
-	data, e := cmd.Output()
+	text, e := runTimeCommand(ctx, "systemctl", "show", unit, "--property=LoadState,ActiveState")
 	if e != nil {
-		return false, fmt.Errorf("cannot determine backup unit status")
+		return false, fmt.Errorf("cannot determine backup unit status: %w", e)
 	}
-	text := string(data)
 	if strings.Contains(text, "LoadState=not-found") {
 		return false, nil
 	}
@@ -269,10 +267,6 @@ func helperDomainBackup(ctx context.Context, cfg *config.Config, method string, 
 			}
 		}
 	}
-	executable, e := exec.LookPath("systemd-run")
-	if e != nil {
-		return nil, fmt.Errorf("systemd-run is required")
-	}
 	conf := cfg.Samba.SMBConf
 	if conf == "" {
 		conf = "/etc/samba/smb.conf"
@@ -294,9 +288,13 @@ func helperDomainBackup(ctx context.Context, cfg *config.Config, method string, 
 		return nil, e
 	}
 	jobDir := filepath.Join(cfg.Helper.BackupRoot, "domain-backups", request.ID)
-	args := []string{"--quiet", "--unit=" + backupUnit(request.ID), "--property=Type=exec", "--property=UMask=0077", "--property=PrivateNetwork=yes", "--property=PrivateTmp=yes", "--property=TemporaryFileSystem=/run", "--property=BindReadOnlyPaths=" + strconv.Quote(filepath.Join(jobDir, "hosts")+":/etc/hosts"), "--property=RuntimeMaxSec=900", "--property=KillMode=control-group", "--property=InaccessiblePaths=-/usr/bin/samba-tool", "--property=StandardOutput=null", "--property=StandardError=null", "--", "/usr/bin/python3", "-c", domainBackupWorker, jobDir, conf}
-	if e = exec.CommandContext(ctx, executable, args...).Run(); e != nil {
-		return nil, fmt.Errorf("backup launch unconfirmed; check job status before retrying")
+	job := systemd.Transient{
+		Name: backupUnit(request.ID), Type: "exec", UMask: 0077, Runtime: 15 * time.Minute,
+		IsolatedHosts: filepath.Join(jobDir, "hosts"),
+		Args:          []string{"/usr/bin/python3", "-c", domainBackupWorker, jobDir, conf},
+	}
+	if e = job.Start(ctx); e != nil {
+		return nil, fmt.Errorf("backup launch unconfirmed; check job status before retrying: %w", e)
 	}
 	return &DomainBackupJob{DomainBackupRequest: request, Status: "queued"}, nil
 }

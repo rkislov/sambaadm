@@ -21,10 +21,14 @@ import (
 	"sambaadm/internal/config"
 	ldapproto "sambaadm/internal/ldap"
 	"sambaadm/internal/service"
+	"sambaadm/internal/systemd"
 	"sambaadm/internal/version"
 )
 
 func main() {
+	if code, handled := systemd.WorkerCommand(os.Args[1:], os.Stdout, os.Stderr); handled {
+		os.Exit(code)
+	}
 	if e := run(); e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)

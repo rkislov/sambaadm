@@ -8,7 +8,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
+	"time"
+
+	"sambaadm/internal/systemd"
 )
 
 //go:embed worker.py storage.py activate.py snapshots.py restore.py
@@ -40,14 +44,16 @@ func Probe(ctx context.Context, operation string, input any, stateDirs ...string
 	if len(stateDirs) > 0 {
 		args = append(args, stateDirs[0])
 	}
-	program := "/usr/bin/python3"
+	var output []byte
 	if operation == "repository" {
-		program = "systemd-run"
-		args = append([]string{"--quiet", "--collect", "--wait", "--pipe", "--property=RuntimeMaxSec=180", "/usr/bin/python3"}, args...)
+		worker := systemd.Transient{Runtime: 3 * time.Minute, Environment: systemd.WorkerEnvironment(), Args: append([]string{"/usr/bin/python3"}, args...)}
+		output, err = worker.Output(ctx, raw, 4<<20, false)
+	} else {
+		cmd := exec.CommandContext(ctx, "/usr/bin/python3", args...)
+		cmd.Stdin = bytes.NewReader(raw)
+		cmd.Env = append(os.Environ(), systemd.WorkerEnvironment()...)
+		output, err = cmd.Output()
 	}
-	cmd := exec.CommandContext(ctx, program, args...)
-	cmd.Stdin = bytes.NewReader(raw)
-	output, err := cmd.Output()
 	var result map[string]json.RawMessage
 	if json.Unmarshal(output, &result) != nil {
 		return nil, fmt.Errorf("проверка хранилища не завершена: %w", err)

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"sambaadm/internal/agent"
 	"sambaadm/internal/audit"
 	"sambaadm/internal/config"
+	"sambaadm/internal/systemd"
 )
 
 const keaConfigLimit = 1 << 20
@@ -105,6 +105,7 @@ type keaHost struct {
 	cfg                        *config.Config
 	path, unit, binary, family string
 	run                        func(context.Context, string, ...string) (string, error)
+	installWorker              func(systemd.Transient, context.Context, []byte, int64, bool) ([]byte, error)
 }
 
 func newKeaHost(cfg *config.Config, family string) (*keaHost, error) {
@@ -127,25 +128,7 @@ func configuredKeaHost(cfg *config.Config, family string) (*keaHost, error) {
 	if !filepath.IsAbs(p) || filepath.Clean(p) != p {
 		return nil, fmt.Errorf("путь конфигурации Kea должен быть абсолютным")
 	}
-	return &keaHost{cfg: cfg, path: p, unit: "kea-dhcp" + family + ".service", binary: "kea-dhcp" + family, family: family, run: runKeaCommand}, nil
-}
-func runKeaCommand(ctx context.Context, name string, args ...string) (string, error) {
-	if name != "systemd-run" {
-		return runTimeCommand(ctx, name, args...)
-	}
-	ctx, cancel := context.WithTimeout(ctx, 170*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "/usr/bin/systemd-run", args...)
-	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C"}
-	cmd.WaitDelay = time.Second
-	var out probeOutput
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	err := cmd.Run()
-	if ctx.Err() != nil {
-		err = ctx.Err()
-	}
-	return out.buf.String(), err
+	return &keaHost{cfg: cfg, path: p, unit: "kea-dhcp" + family + ".service", binary: "kea-dhcp" + family, family: family, run: runTimeCommand, installWorker: systemd.Transient.Output}, nil
 }
 func (h *keaHost) read() ([]byte, os.FileMode, error) {
 	st, e := os.Lstat(h.path)
@@ -520,9 +503,13 @@ func (h *keaHost) install(ctx context.Context, in KeaRequest) (*KeaResult, error
 		return nil, ErrTopologyConflict
 	}
 	// A transient unit runs outside the helper's read-only filesystem namespace.
-	args := []string{"--quiet", "--wait", "--pipe", "--collect", "--property=Type=exec", "--property=RuntimeMaxSec=150", "--property=TimeoutStopSec=5", "--property=Environment=DEBIAN_FRONTEND=noninteractive", "/usr/bin/apt-get", "-y", "install"}
-	args = append(args, strings.Fields(p.Proposed)...)
-	out, e := h.run(ctx, "systemd-run", args...)
+	worker := systemd.Transient{
+		Runtime: 150 * time.Second, StopLimit: 5 * time.Second,
+		Environment: []string{"DEBIAN_FRONTEND=noninteractive"},
+		Args:        append([]string{"/usr/bin/apt-get", "-y", "install"}, strings.Fields(p.Proposed)...),
+	}
+	output, e := h.installWorker(worker, ctx, nil, 8192, true)
+	out := string(output)
 	if e != nil {
 		return nil, fmt.Errorf("установка завершилась ошибкой: %s: %w; проверьте состояние RPM перед повтором", out, e)
 	}

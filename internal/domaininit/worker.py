@@ -4,6 +4,8 @@ No user command, script, package name or filesystem path is accepted.
 import contextlib, fcntl, hashlib, ipaddress, json, logging, os, pathlib, re
 import secrets, shutil, socket, subprocess, sys, time, types, pwd
 
+SYSTEMD = [os.environ.get('SAMBAADM_SYSTEMD_BINARY', '/usr/bin/sambaadm'), '_systemd-unit']
+
 SMB = pathlib.Path('/etc/samba/smb.conf')
 PACKAGES = ['samba-dc', 'samba-common-tools', 'python3-module-samba', 'bind-utils', 'openssl']
 DATABASES = ['/var/lib/samba/private/sam.ldb', '/var/lib/samba/sam.ldb', '/var/lib/samba/private/secrets.ldb']
@@ -56,7 +58,7 @@ def pristine():
         try: unmodified_vendor(SMB)
         except Exception:raise RuntimeError('smb.conf изменён или не принадлежит пакету. Сохраните конфигурацию и подготовьте чистый сервер.')
     for unit in ['samba','smb','nmb','winbind','bind']:
-        p=subprocess.run(['systemctl','is-active','--quiet',unit],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        p=subprocess.run([*SYSTEMD,'is-active','--quiet',unit],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         if p.returncode==0:raise RuntimeError('Служба '+unit+' уже работает. Подготовьте отдельный чистый сервер.')
 
 def repository_plan(packages=None):
@@ -114,7 +116,7 @@ def install_local_helper(value,folder,save):
         managed['Nodes']=current.get('Nodes',[])+managed['Nodes']
     candidate={'server':{'enrollment_dir':''},'helpers':{'private_key':str(private),'host_node':node,'nodes':[{'name':node,'transport':'https','endpoint':'https://'+node+':8444','ca_cert':'/etc/sambaadm/domain-ca.pem'}]}}
     (folder/'helper-check.json').write_text(json.dumps(candidate))
-    run(['systemctl','daemon-reload']);run(['systemctl','enable','--now','sambaadm-helper'])
+    run([*SYSTEMD,'daemon-reload']);run([*SYSTEMD,'enable','--now','sambaadm-helper'])
     checked=False
     for _ in range(10):
         try:run(['/usr/bin/sambaadm','--config',str(folder/'helper-check.json'),'helper-check',node],25);checked=True;break
@@ -139,7 +141,7 @@ def preflight(value):
     release=pathlib.Path('/etc/os-release').read_text()
     if not re.search(r'(?m)^ID=(?:"?altlinux"?|"?alt"?)$',release):raise RuntimeError('Автоматическое развёртывание поддерживается на ALT Linux')
     if not pathlib.Path('/run/systemd/system').is_dir():raise RuntimeError('Нужен сервер с работающим systemd')
-    for cmd in ['apt-get','apt-cache','rpm','systemctl','systemd-run','hostnamectl','ip']:
+    for cmd in ['apt-get','apt-cache','rpm',SYSTEMD[0],'hostnamectl','ip']:
         if not shutil.which(cmd):raise RuntimeError('Не установлена обязательная утилита '+cmd+'; настройте базовую ОС и репозитории')
     try:run(['rpm','-qa'],15)
     except Exception as error:raise RuntimeError('Проверьте и восстановите базу пакетов RPM до развёртывания. '+str(error))
@@ -157,7 +159,7 @@ def preflight(value):
     if value['mode'] in ['forest','existing']:
         if not pathlib.Path('/usr/sbin/sambaadm-setup').is_file():raise RuntimeError('Установите пакет sambaadm с командой sambaadm-setup перед созданием леса')
         local_helper_package()
-        if subprocess.run(['systemctl','is-active','--quiet','sambaadm-helper'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:raise RuntimeError('На сервере уже работает helper. Для нового леса нужен отдельный чистый сервер.')
+        if subprocess.run([*SYSTEMD,'is-active','--quiet','sambaadm-helper'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0:raise RuntimeError('На сервере уже работает helper. Для нового леса нужен отдельный чистый сервер.')
         existing=pathlib.Path('/etc/sambaadm-helper/config.yaml')
         if existing.exists():
             try:unmodified_vendor(existing)
@@ -365,7 +367,7 @@ def deploy_locked(value,folder,save):
         if target.exists():shutil.copy2(target,folder/'krb5.conf.before')
         shutil.copy2(generated,target)
     save('Запуск службы Samba и проверка доменного DNS', 'verify')
-    run(['systemctl','enable','--now','samba'])
+    run([*SYSTEMD,'enable','--now','samba'])
     for attempt in range(25):
         try:
             soa=run(['dig','+time=2','+tries=1','+short','@127.0.0.1',value['realm'],'SOA'],5)

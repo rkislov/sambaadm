@@ -1,6 +1,8 @@
 """Fixed ALT DNS backend migration worker. No shell or user-supplied commands."""
 import contextlib, fcntl, glob, grp, hashlib, json, re, os, pathlib, shutil, subprocess, sys, tempfile, time
 from helper_dns_bind_config import configure_alt_bind,ad_network_settings,pristine_alt_bind_options
+
+SYSTEMD = [os.environ.get('SAMBAADM_SYSTEMD_BINARY', '/usr/bin/sambaadm-helper'), '_systemd-unit']
 job = pathlib.Path(sys.argv[1])
 request = json.loads((job/'request.json').read_text())
 plan = request['plan']
@@ -23,8 +25,8 @@ def atomic(path, data):
         os.replace(name,path)
     finally:
         with contextlib.suppress(FileNotFoundError):os.unlink(name)
-def active(unit): return subprocess.run(['systemctl','is-active','--quiet',unit]).returncode==0
-def enabled(unit): return subprocess.run(['systemctl','is-enabled','--quiet',unit],stdout=subprocess.DEVNULL).returncode==0
+def active(unit): return subprocess.run([*SYSTEMD,'is-active','--quiet',unit]).returncode==0
+def enabled(unit): return subprocess.run([*SYSTEMD,'is-enabled','--quiet',unit],stdout=subprocess.DEVNULL).returncode==0
 lock=open(pathlib.Path(request['stateDir'])/'operations.lock','a')
 fcntl.flock(lock,fcntl.LOCK_EX)
 smb=pathlib.Path(plan['smbPath']); bind=pathlib.Path(plan['bindPath'])
@@ -66,8 +68,8 @@ try:
     # Reject outside edits made while the job was waiting or installing packages.
     if smb.read_bytes()!=old_smb or bind.exists() and old_bind is not None and bind.read_bytes()!=old_bind:raise RuntimeError('Конфигурация изменилась; повторите предпросмотр')
     mutated=True
-    run(['systemctl','stop','bind.service'],check=False)
-    run(['systemctl','stop','samba.service'])
+    run([*SYSTEMD,'stop','bind.service'],check=False)
+    run([*SYSTEMD,'stop','samba.service'])
     run(['samba_upgradedns','--configfile='+str(smb),'--dns-backend='+plan['target']],timeout=120)
     atomic(smb,request['smb'].encode())
     if plan['target']=='BIND9_DLZ':
@@ -97,10 +99,10 @@ try:
         configure_alt_bind(smb,fresh_bind,run,atomic,remember)
         run(['named-checkconf',str(bind)])
     run(['testparm','-s','--parameter-name=server services',str(smb)],check=True)
-    run(['systemctl','enable','samba.service'])
-    run(['systemctl','restart','samba.service'])
-    if plan['target']=='BIND9_DLZ':run(['systemctl','enable','--now','bind.service'])
-    else:run(['systemctl','disable','bind.service'])
+    run([*SYSTEMD,'enable','samba.service'])
+    run([*SYSTEMD,'restart','samba.service'])
+    if plan['target']=='BIND9_DLZ':run([*SYSTEMD,'enable','--now','bind.service'])
+    else:run([*SYSTEMD,'disable','bind.service'])
     realm=run(['testparm','-s','--parameter-name=realm',str(smb)],value_only=True).lower()
     checked=False
     for _ in range(20):
@@ -117,15 +119,15 @@ except Exception as error:
     if mutated:
         try:
             save('Попытка возврата к прежнему DNS-бэкенду')
-            run(['systemctl','stop','bind.service'],check=False);run(['systemctl','stop','samba.service'],check=False)
+            run([*SYSTEMD,'stop','bind.service'],check=False);run([*SYSTEMD,'stop','samba.service'],check=False)
             run(['samba_upgradedns','--configfile='+str(smb),'--dns-backend='+plan['backend']],timeout=120)
             atomic(smb,old_smb)
             if old_bind is not None:atomic(bind,old_bind)
             for path,data in extra_files.items():atomic(path,data)
-            run(['systemctl','restart','samba.service'])
-            run(['systemctl','enable' if old_samba_enabled else 'disable','samba.service'])
-            run(['systemctl','enable' if old_bind_enabled else 'disable','bind.service'])
-            if old_bind_active:run(['systemctl','start','bind.service'])
+            run([*SYSTEMD,'restart','samba.service'])
+            run([*SYSTEMD,'enable' if old_samba_enabled else 'disable','samba.service'])
+            run([*SYSTEMD,'enable' if old_bind_enabled else 'disable','bind.service'])
+            if old_bind_active:run([*SYSTEMD,'start','bind.service'])
             state['rollback']='completed';save('Прежняя конфигурация и состояние BIND восстановлены; проверьте DNS.')
         except Exception as rollback:state['rollback']='failed';save('Откат не завершён: '+str(rollback)+'. Резервные копии: '+str(job))
     state['state']='failed';save()

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"sambaadm/internal/agent"
+	"sambaadm/internal/systemd"
 )
 
 //go:embed kea_gss_worker.py
@@ -107,28 +108,27 @@ func (h *keaHost) gssWorkerCall(ctx context.Context, action string, request KeaR
 	defer clear(raw)
 	ctx, cancel := context.WithTimeout(ctx, 150*time.Second)
 	defer cancel()
-	args := []string{"-c", keaGSSWorker}
-	program := "/usr/bin/python3"
+	args := []string{"/usr/bin/python3", "-c", keaGSSWorker}
+	var stdout []byte
+	var runErr error
 	if transient {
-		id := make([]byte, 8)
-		rand.Read(id)
-		program = "/usr/bin/systemd-run"
-		args = append([]string{"--quiet", "--wait", "--pipe", "--collect", "--unit=sambaadm-kea-gss-ad-" + hex.EncodeToString(id), "--property=RuntimeMaxSec=145", "--property=TimeoutStopSec=5", "--property=LimitCORE=0", "--property=NoNewPrivileges=yes", "/usr/bin/python3"}, args...)
+		unit := systemd.Transient{Runtime: 145 * time.Second, StopLimit: 5 * time.Second, NoCoreDump: true, NoNewPrivileges: true,
+			Args: args, Environment: systemd.WorkerEnvironment("LC_ALL=C"),
+		}
+		stdout, runErr = unit.Output(ctx, raw, 16<<20, false)
+	} else {
+		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+		cmd.Stdin = bytes.NewReader(raw)
+		cmd.Env = append(os.Environ(), systemd.WorkerEnvironment("LC_ALL=C")...)
+		cmd.WaitDelay = 5 * time.Second
+		stdout, runErr = cmd.Output()
 	}
-	cmd := exec.CommandContext(ctx, program, args...)
-	cmd.Stdin = bytes.NewReader(raw)
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
-	cmd.WaitDelay = 5 * time.Second
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	runErr := cmd.Run()
 	var reply struct {
 		OK     bool            `json:"ok"`
 		Result json.RawMessage `json:"result"`
 		Error  string          `json:"error"`
 	}
-	if json.Unmarshal(stdout.Bytes(), &reply) != nil {
+	if json.Unmarshal(stdout, &reply) != nil {
 		return nil, fmt.Errorf("GSS worker не вернул корректный результат; проверьте состояние перед повтором")
 	}
 	if runErr != nil || !reply.OK {
@@ -198,9 +198,14 @@ func (h *keaHost) gssInstallStart(ctx context.Context, request KeaRequest) (*Kea
 	if e = os.WriteFile(filepath.Join(dir, "status.json"), data, 0600); e != nil {
 		return nil, e
 	}
-	output, e := h.run(ctx, "systemd-run", "--quiet", "--collect", "--unit=sambaadm-kea-gss-install-"+id, "--property=RuntimeMaxSec=1800", "--property=TimeoutStopSec=10", "--property=LimitCORE=0", "--property=NoNewPrivileges=yes", "/usr/bin/python3", filepath.Join(dir, "worker.py"), "install-job", dir)
-	if e != nil {
-		return nil, fmt.Errorf("не удалось запустить установку: %s: %w", output, e)
+	unit := systemd.Transient{
+		Name: "sambaadm-kea-gss-install-" + id + ".service", Collect: true,
+		Runtime: 30 * time.Minute, StopLimit: 10 * time.Second, NoCoreDump: true, NoNewPrivileges: true,
+		Environment: systemd.WorkerEnvironment(),
+		Args:        []string{"/usr/bin/python3", filepath.Join(dir, "worker.py"), "install-job", dir},
+	}
+	if e := unit.Start(ctx); e != nil {
+		return nil, fmt.Errorf("не удалось запустить установку: %w", e)
 	}
 	return job, nil
 }

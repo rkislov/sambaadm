@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"sambaadm/internal/config"
+	"sambaadm/internal/systemd"
 )
 
 func TestDFSRValidationAndEnvironment(t *testing.T) {
@@ -54,32 +55,39 @@ func TestDFSRCommandAllowlistAndConcurrency(t *testing.T) {
 		}
 		return "", nil
 	}
+	start := func(job systemd.Transient, _ context.Context) error {
+		if job.Name != dfsrOnce || !job.NoBlock || job.Type != "oneshot" {
+			t.Fatalf("unexpected transient unit: %+v", job)
+		}
+		commands = append(commands, strings.Join(job.Args, " "))
+		return nil
+	}
 	ctx := context.Background()
 	confirmed := DFSRInput{Confirm: true}
 	for _, op := range []string{"shell", "../../stop", "inspect;id"} {
-		if _, e := executeDFSR(ctx, cfg, op, confirmed, run); e == nil {
+		if _, e := executeDFSR(ctx, cfg, op, confirmed, run, start); e == nil {
 			t.Fatal("accepted unknown method")
 		}
 	}
-	if _, e := executeDFSR(ctx, cfg, "run", DFSRInput{}, run); e == nil {
+	if _, e := executeDFSR(ctx, cfg, "run", DFSRInput{}, run, start); e == nil {
 		t.Fatal("confirmation required")
 	}
 	support = false
-	if _, e := executeDFSR(ctx, cfg, "run", confirmed, run); e == nil {
+	if _, e := executeDFSR(ctx, cfg, "run", confirmed, run, start); e == nil {
 		t.Fatal("unsupported command was run")
 	}
 	support = true
 	busy = true
-	if _, e := executeDFSR(ctx, cfg, "run", confirmed, run); e == nil {
+	if _, e := executeDFSR(ctx, cfg, "run", confirmed, run, start); e == nil {
 		t.Fatal("overlapped periodic service")
 	}
 	busy = false
 	commands = nil
-	if _, e := executeDFSR(ctx, cfg, "run", confirmed, run); e != nil {
+	if _, e := executeDFSR(ctx, cfg, "run", confirmed, run, start); e != nil {
 		t.Fatal(e)
 	}
 	all := strings.Join(commands, "\n")
-	for _, want := range []string{"systemd-run --no-block", "/usr/bin/flock --nonblock", dfsrSystemTool + " domain dfsr sync -P", "--state-file=" + dfsrState + "/state.sqlite"} {
+	for _, want := range []string{"/usr/bin/flock --nonblock", dfsrSystemTool + " domain dfsr sync -P", "--state-file=" + dfsrState + "/state.sqlite"} {
 		if !strings.Contains(all, want) {
 			t.Fatalf("missing %s: %s", want, all)
 		}
@@ -88,7 +96,7 @@ func TestDFSRCommandAllowlistAndConcurrency(t *testing.T) {
 		t.Fatal("unsafe command")
 	}
 	commands = nil
-	if _, e := executeDFSR(ctx, cfg, "stop", confirmed, run); e != nil {
+	if _, e := executeDFSR(ctx, cfg, "stop", confirmed, run, start); e != nil {
 		t.Fatal(e)
 	}
 	if strings.Contains(strings.Join(commands, "\n"), "stop "+dfsrOnce) {
@@ -132,7 +140,11 @@ func TestDFSRForkProbeAndTransientUnitUseSameExecutable(t *testing.T) {
 		}
 		return "", nil
 	}
-	if _, err := executeDFSR(context.Background(), cfg, "run", DFSRInput{Confirm: true}, run); err != nil {
+	start := func(job systemd.Transient, _ context.Context) error {
+		seen = append(seen, strings.Join(job.Args, " "))
+		return nil
+	}
+	if _, err := executeDFSR(context.Background(), cfg, "run", DFSRInput{Confirm: true}, run, start); err != nil {
 		t.Fatal(err)
 	}
 	if seen[0] != dfsrForkTool+" domain dfsr sync --help" {

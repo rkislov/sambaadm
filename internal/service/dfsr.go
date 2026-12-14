@@ -12,6 +12,7 @@ import (
 
 	"sambaadm/internal/agent"
 	"sambaadm/internal/config"
+	"sambaadm/internal/systemd"
 )
 
 const dfsrUnit = "sambaadm-dfsr.service"
@@ -131,9 +132,9 @@ func dfsrBusy(raw string) bool {
 }
 
 func helperDFSR(ctx context.Context, cfg *config.Config, op string, in DFSRInput) (any, error) {
-	return executeDFSR(ctx, cfg, op, in, runTimeCommand)
+	return executeDFSR(ctx, cfg, op, in, runTimeCommand, systemd.Transient.Start)
 }
-func executeDFSR(ctx context.Context, cfg *config.Config, op string, in DFSRInput, run dfsrRunner) (any, error) {
+func executeDFSR(ctx context.Context, cfg *config.Config, op string, in DFSRInput, run dfsrRunner, start func(systemd.Transient, context.Context) error) (any, error) {
 	if !DFSROperationAllowed(op) {
 		return nil, fmt.Errorf("неизвестная операция DFS-R")
 	}
@@ -175,10 +176,16 @@ func executeDFSR(ctx context.Context, cfg *config.Config, op string, in DFSRInpu
 			return nil, fmt.Errorf("периодическая служба уже выполняет синхронизацию")
 		}
 		// A transient unit survives HTTP timeouts; the fixed name and flock prevent overlap.
-		args := []string{"--no-block", "--unit=" + dfsrOnce, "--property=Type=oneshot", "--property=UMask=0077", "--property=StateDirectory=samba/sambaadm-dfsr", "--property=StateDirectoryMode=0700", "--property=TimeoutStartSec=infinity", "--property=Environment=PYTHONUNBUFFERED=1", "--", "/usr/bin/flock", "--nonblock", dfsrState + "/sync.lock", status.tool, "domain", "dfsr", "sync", "-P", "--configfile=" + conf, "--state-file=" + dfsrState + "/state.sqlite"}
-		// A completed transient unit remains visible until the next run.
+		job := systemd.Transient{
+			Name: dfsrOnce, Type: "oneshot", NoBlock: true, UMask: 0077,
+			StateDirectory: "samba/sambaadm-dfsr", StateDirectoryMode: 0700,
+			Environment: []string{"PYTHONUNBUFFERED=1"},
+			Args: []string{"/usr/bin/flock", "--nonblock", dfsrState + "/sync.lock", status.tool,
+				"domain", "dfsr", "sync", "-P", "--configfile=" + conf, "--state-file=" + dfsrState + "/state.sqlite"},
+		}
+		// A failed transient unit remains visible until the next run.
 		_, _ = run(ctx, "systemctl", "reset-failed", dfsrOnce)
-		if _, e := run(ctx, "systemd-run", args...); e != nil {
+		if e := start(job, ctx); e != nil {
 			return nil, e
 		}
 	} else {

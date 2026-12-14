@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"sambaadm/internal/config"
+	"sambaadm/internal/systemd"
 )
 
 func testKeaHost(t *testing.T) *keaHost {
@@ -144,13 +145,15 @@ func TestKeaInstallUsesOnlyALTAllowlistedPackages(t *testing.T) {
 			return "kea", nil
 		case "apt-get":
 			return "Inst kea (version ALT)", nil
-		case "systemd-run":
-			if args[len(args)-1] != "kea-hooks" || !strings.Contains(strings.Join(args, " "), "/usr/bin/apt-get -y install kea kea-hooks") {
-				t.Fatalf("wrong install command %v", args)
-			}
-			installed = true
 		}
 		return "ok", nil
+	}
+	h.installWorker = func(worker systemd.Transient, _ context.Context, _ []byte, _ int64, combined bool) ([]byte, error) {
+		if strings.Join(worker.Args, " ") != "/usr/bin/apt-get -y install kea kea-hooks" || !combined {
+			t.Fatalf("wrong install worker %+v", worker)
+		}
+		installed = true
+		return []byte("ok"), nil
 	}
 	p, e := h.installPlan(context.Background())
 	if e != nil || p.Proposed != "kea kea-hooks" {

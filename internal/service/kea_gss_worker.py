@@ -22,6 +22,8 @@ import time
 import urllib.request
 import uuid
 
+SYSTEMD = [os.environ.get('SAMBAADM_SYSTEMD_BINARY', '/usr/bin/sambaadm-helper'), '_systemd-unit']
+
 SOURCE_URL = 'https://downloads.isc.org/isc/kea/3.0.0/kea-3.0.0.tar.xz'
 SOURCE_SHA256 = 'bf963d1e10951d8c570c6042afccf27c709d45e03813bd2639d7bb1cfc4fee76'
 SOURCES = ['gss_tsig_api.cc', 'gss_tsig_callouts.cc', 'gss_tsig_cfg.cc', 'gss_tsig_context.cc', 'gss_tsig_impl.cc', 'gss_tsig_key.cc', 'gss_tsig_log.cc', 'gss_tsig_messages.cc', 'managed_key.cc', 'tkey_exchange.cc', 'version.cc']
@@ -318,7 +320,7 @@ ExecStartPre=/usr/bin/kinit -k -t ${{KEA_DDNS_KEYTAB}} -c FILE:/run/kea/sambaadm
 '''
     target=Path('/etc/systemd/system');(target/'kea-dhcp-ddns.service.d').mkdir(mode=0o755,parents=True,exist_ok=True)
     atomic(target/'sambaadm-kea-ddns-credentials.service',service,0o644);atomic(target/'sambaadm-kea-ddns-credentials.timer',timer,0o644);atomic(target/'kea-dhcp-ddns.service.d/20-sambaadm-gss.conf',dropin,0o644)
-    run(['systemctl','daemon-reload']);run(['systemctl','start','sambaadm-kea-ddns-credentials.service']);run(['systemctl','enable','--now','sambaadm-kea-ddns-credentials.timer'])
+    run([*SYSTEMD,'daemon-reload']);run([*SYSTEMD,'start','sambaadm-kea-ddns-credentials.service']);run([*SYSTEMD,'enable','--now','sambaadm-kea-ddns-credentials.timer'])
 
 
 def probe_zones(value,plan,env):
@@ -368,7 +370,7 @@ def domain_apply(value):
     timer_before={}
     if not value.get('testNoSystemd'):
         for action in ['is-active','is-enabled']:
-            try:timer_before[action]=run(['systemctl',action,'sambaadm-kea-ddns-credentials.timer'])
+            try:timer_before[action]=run([*SYSTEMD,action,'sambaadm-kea-ddns-credentials.timer'])
             except RuntimeError:timer_before[action]='inactive'
     journal=state/('ad-'+uuid.uuid4().hex+'.json')
     backup={'plan':plan,'descriptors':{z['dn']:sd.get_sd_as_sddl(z['dn']) for z in plan['zones']}}
@@ -443,9 +445,9 @@ def domain_apply(value):
             if not value.get('testNoSystemd'):
                 for check,action in [('is-active','stop'),('is-enabled','disable')]:
                     if timer_before.get(check) not in ['active','enabled']:
-                        try:run(['systemctl',action,'sambaadm-kea-ddns-credentials.timer'])
+                        try:run([*SYSTEMD,action,'sambaadm-kea-ddns-credentials.timer'])
                         except Exception:rollback_errors.append('systemd timer '+action)
-                try:run(['systemctl','daemon-reload'])
+                try:run([*SYSTEMD,'daemon-reload'])
                 except Exception:rollback_errors.append('systemd daemon-reload')
         if password_changed and keytab.is_file():
             pending={'account':account,'accountSID':sid,'principal':plan['principal'],'serverPrincipal':plan['serverPrincipal'],'realm':plan['realm'],'controller':plan['controller'],'kvno':kvno,'keytabSHA256':hashlib.sha256(keytab.read_bytes()).hexdigest(),'state':'needs-review'}

@@ -73,7 +73,7 @@ def connect(value,w,save):
  if not IQN.fullmatch(target) or not 1<=len(portals)<=8:raise RuntimeError('Неверная iSCSI-цель')
  addresses=[portal(p) for p in portals]
  if len(set(addresses))!=len(addresses):raise RuntimeError('Повторный портал')
- run=w['run'];run(['modprobe','iscsi_tcp']);run(['systemctl','enable','--now','iscsid'],30)
+ run=w['run'];run(['modprobe','iscsi_tcp']);run([*SYSTEMD,'enable','--now','iscsid'],30)
  auth=None
  if value.get('credentialRef'):
   _,credential=w['credential_read'](value['credentialRef'])
@@ -103,7 +103,7 @@ def connect(value,w,save):
  run(['udevadm','settle','--timeout=20'],25)
  for service in ['iscsi.service','open-iscsi.service']:
   try:
-   if run(['systemctl','show','--property=LoadState','--value',service],10).strip()=='loaded':run(['systemctl','enable',service],20);break
+   if run([*SYSTEMD,'show','--property=LoadState','--value',service],10).strip()=='loaded':run([*SYSTEMD,'enable',service],20);break
   except RuntimeError:continue
  inventory=w['inventory']()
  candidates={}
@@ -169,7 +169,7 @@ def multipath(value,w,save):
   fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
   with os.fdopen(fd,'w') as output:output.write(text);output.flush();os.fsync(output.fileno())
   w['sync_directory'](directory)
- run(['multipath','-a',wwid]);run(['systemctl','enable','--now','multipathd'],30);run(['multipathd','reconfigure'],20)
+ run(['multipath','-a',wwid]);run([*SYSTEMD,'enable','--now','multipathd'],30);run(['multipathd','reconfigure'],20)
  save('Проверка карты и двух доступных путей','verifying-paths')
  path=pathlib.Path('/dev/mapper')/alias
  for attempt in range(20):

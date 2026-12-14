@@ -1,6 +1,8 @@
 """Closed CUPS helper operations. Device credentials never belong in a URI."""
 import tarfile,time,struct
 import base64,contextlib,datetime,hashlib,io,json,os,pathlib,pwd,re,shutil,subprocess,sys,tempfile,urllib.parse,zipfile
+
+SYSTEMD = [os.environ.get('SAMBAADM_SYSTEMD_BINARY', '/usr/bin/sambaadm-helper'), '_systemd-unit']
 P=pathlib.Path
 ENV=dict(os.environ,PATH='/usr/sbin:/usr/bin:/sbin:/bin',LC_ALL='C',CUPS_SERVER='/run/cups/cups.sock')
 SECRET=[]
@@ -32,7 +34,7 @@ def connection():
 def service():
  result={}
  for action,key in [('is-active','state'),('is-enabled','enabled')]:
-  try:result[key]=run(['systemctl',action,'cups.service'])
+  try:result[key]=run([*SYSTEMD,action,'cups.service'])
   except ValueError:result[key]='inactive' if key=='state' else 'disabled'
  return result
 def queues():
@@ -295,7 +297,7 @@ ReadWritePaths=/run/sambaadm-cups/{kind}
 '''
   name='sambaadm-cups-'+kind+'-credentials';atomic(P('/etc/systemd/system')/(name+'.service'),unit,0o644)
   timer=f'[Unit]\nDescription=Refresh printing Kerberos credentials ({kind})\n[Timer]\nOnBootSec=1min\nOnUnitActiveSec=30min\nUnit={name}.service\n[Install]\nWantedBy=timers.target\n';atomic(P('/etc/systemd/system')/(name+'.timer'),timer,0o644)
-  run(['systemctl','daemon-reload']);run(['systemctl','start',name+'.service']);run(['systemctl','enable','--now',name+'.timer'])
+  run([*SYSTEMD,'daemon-reload']);run([*SYSTEMD,'start',name+'.service']);run([*SYSTEMD,'enable','--now',name+'.timer'])
  profile['state']='ready';atomic(directory/(kind+'.json'),json.dumps(profile));return profile
 
 def security_plan(value):
@@ -345,17 +347,17 @@ def security_apply(value,root):
  backup=root/'backups'/('cupsd-'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d%H%M%S')+'.conf');atomic(backup,p['before'])
  active=service()['state']=='active'
  try:
-  atomic_preserve(directory/'cupsd.conf',p['proposed'],0o640);atomic_preserve(directory/'cups-files.conf',p['filesProposed'],0o640);atomic(dropin,'\n'.join(env)+'\n',0o644);run(['systemctl','daemon-reload'])
-  if value.get('enable'):run(['systemctl','enable','cups.service'])
-  if active:run(['systemctl','restart','cups.service'])
-  elif value.get('enable'):run(['systemctl','start','cups.service'])
+  atomic_preserve(directory/'cupsd.conf',p['proposed'],0o640);atomic_preserve(directory/'cups-files.conf',p['filesProposed'],0o640);atomic(dropin,'\n'.join(env)+'\n',0o644);run([*SYSTEMD,'daemon-reload'])
+  if value.get('enable'):run([*SYSTEMD,'enable','cups.service'])
+  if active:run([*SYSTEMD,'restart','cups.service'])
+  elif value.get('enable'):run([*SYSTEMD,'start','cups.service'])
   return {'detail':'IPP/IPPS и политика CUPS настроены','backup':str(backup),'service':service()}
  except Exception:
   atomic_preserve(directory/'cupsd.conf',p['before'],0o640);atomic_preserve(directory/'cups-files.conf',p['filesBefore'],0o640)
   if old_dropin is None:dropin.unlink(missing_ok=True)
   else:atomic(dropin,old_dropin,0o644)
-  run(['systemctl','daemon-reload'])
-  if active:run(['systemctl','restart','cups.service'])
+  run([*SYSTEMD,'daemon-reload'])
+  if active:run([*SYSTEMD,'restart','cups.service'])
   raise
 
 def windows_upload(value,root):
@@ -441,7 +443,7 @@ def main(value):
  if not root.is_absolute() or root.is_symlink():raise ValueError('unsafe helper state directory')
  action=value['operation']
  if action=='inspect':
-  status=service();status.update(node=value['_node'],queues=[],warning='',kerberos={})
+  status=dict(value['_service']);status.update(node=value['_node'],queues=[],warning='',kerberos={})
   for kind in ['http','smb','windows']:
    profile=P('/etc/cups/sambaadm')/(kind+'.json')
    if profile.is_file():
@@ -466,10 +468,6 @@ def main(value):
   job=int(value['id'])
   if job<1 or job not in connection().getJobs(which_jobs='not-completed',my_jobs=False):raise ValueError('Задание уже завершено или не найдено')
   connection().cancelJob(job);return {'detail':'Задание отменено'}
- if action=='service':
-  verb=value.get('action')
-  if verb not in ['start','stop','restart','enable','disable'] or not value.get('confirm'):raise ValueError('Подтвердите действие службы')
-  run(['systemctl',verb,*(['--now'] if verb=='enable' else []),'cups.service']);return service()
  if action=='install.plan':return install_plan()
  if action=='install.apply':
   p=install_plan()

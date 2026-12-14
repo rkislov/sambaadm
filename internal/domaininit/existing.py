@@ -3,6 +3,8 @@ Credentials stay in the worker's memory. Nothing raises an existing AD level.
 """
 import contextlib, hashlib, io, json, os, pathlib, re, secrets, shutil, socket, sys, time, types
 
+SYSTEMD = [os.environ.get('SAMBAADM_SYSTEMD_BINARY', '/usr/bin/sambaadm'), '_systemd-unit']
+
 def dc_bindings():
     path=pathlib.Path('/usr')/getattr(sys,'platlibdir','lib64')/'samba-dc'/('python%d.%d'%sys.version_info[:2])
     if not path.is_dir():raise RuntimeError('Не установлены модули Samba AD DC')
@@ -188,7 +190,7 @@ def bootstrap(value,folder,save,ops):
     ready=folder/'smb.conf.ready';configured.dump(False,str(ready));ready.chmod(0o600)
     configured.set('interfaces','127.0.0.1');configured.set('bind interfaces only','yes');configured.set('dns update command','/usr/bin/true');configured.dump(False,str(smb));smb.chmod(0o644)
     staged_hash=hashlib.sha256(smb.read_bytes()).hexdigest()
-    run(['systemctl','enable','--now','samba'])
+    run([*SYSTEMD,'enable','--now','samba'])
     for _ in range(40):
         try:
             with socket.create_connection(('127.0.0.1',389),timeout=2):break
@@ -209,7 +211,7 @@ def bootstrap(value,folder,save,ops):
         if current.is_symlink():raise RuntimeError('Проверьте ссылку /etc/krb5.conf перед запуском RWDC')
         if current.exists():shutil.copy2(current,folder/'krb5.conf.before')
         shutil.copy2(generated,current)
-    run(['systemctl','restart','samba'])
+    run([*SYSTEMD,'restart','samba'])
     for _ in range(60):
         try:
             soa=run(['dig','+time=2','+tries=1','+short','@127.0.0.1',value['realm'],'SOA'],5)

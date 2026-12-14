@@ -17,6 +17,7 @@ import (
 
 	"sambaadm/internal/agent"
 	"sambaadm/internal/config"
+	"sambaadm/internal/systemd"
 )
 
 //go:embed printing_worker.py
@@ -32,6 +33,18 @@ func PrintingCall(ctx context.Context, client *agent.Client, node, operation str
 	}
 	return client.Call(ctx, node, "printing."+operation, HostOperation{Input: hostInput(input), Actor: actor, IP: ip}, out)
 }
+func printingServiceStatus(ctx context.Context) map[string]string {
+	status := make(map[string]string, 2)
+	for _, field := range []struct{ action, key string }{{"is-active", "state"}, {"is-enabled", "enabled"}} {
+		value, _ := runTimeCommand(ctx, "systemctl", field.action, "cups.service")
+		if value == "" {
+			value = "unknown"
+		}
+		status[field.key] = value
+	}
+	return status
+}
+
 func (s *Services) helperPrinting(ctx context.Context, cfg *config.Config, method string, in HostOperation) (any, error) {
 	operation := strings.TrimPrefix(method, "printing.")
 	if !printingOperations[operation] {
@@ -52,6 +65,28 @@ func (s *Services) helperPrinting(ctx context.Context, cfg *config.Config, metho
 	value["_smbConf"] = cfg.Samba.SMBConf
 	if cfg.Helper.StateDir == "" || !filepath.IsAbs(cfg.Helper.StateDir) {
 		return nil, fmt.Errorf("не задан абсолютный helper.state_dir")
+	}
+	if operation == "service" {
+		action, _ := value["action"].(string)
+		switch action {
+		case "start", "stop", "restart", "enable", "disable":
+		default:
+			return nil, fmt.Errorf("неизвестное действие службы печати")
+		}
+		if value["confirm"] != true {
+			return nil, fmt.Errorf("подтвердите действие службы")
+		}
+		args := []string{action, "cups.service"}
+		if action == "enable" {
+			args = append(args, "--now")
+		}
+		if _, err := runTimeCommand(ctx, "systemctl", args...); err != nil {
+			return nil, err
+		}
+		return printingServiceStatus(ctx), nil
+	}
+	if operation == "inspect" {
+		value["_service"] = printingServiceStatus(ctx)
 	}
 	if operation == "install.status" {
 		id, _ := value["id"].(string)
@@ -94,7 +129,12 @@ func (s *Services) helperPrinting(ctx context.Context, cfg *config.Config, metho
 				return nil, err
 			}
 		}
-		if _, err = printingRun(ctx, "systemd-run", "--quiet", "--collect", "--unit=sambaadm-cups-install-"+id, "--property=RuntimeMaxSec=1200", "--property=LimitCORE=0", "/usr/bin/python3", filepath.Join(dir, "worker.py"), "install-job", dir); err != nil {
+		job := systemd.Transient{
+			Name: "sambaadm-cups-install-" + id + ".service", Collect: true,
+			Runtime: 20 * time.Minute, NoCoreDump: true, Environment: systemd.WorkerEnvironment(),
+			Args: []string{"/usr/bin/python3", filepath.Join(dir, "worker.py"), "install-job", dir},
+		}
+		if err = job.Start(ctx); err != nil {
 			return nil, err
 		}
 		return map[string]string{"id": id, "state": "queued"}, nil
@@ -161,41 +201,31 @@ func printingWorkerCall(ctx context.Context, value map[string]any, transient boo
 	defer clear(raw)
 	ctx, cancel := context.WithTimeout(ctx, 170*time.Second)
 	defer cancel()
-	program := "/usr/bin/python3"
-	args := []string{"-c", printingWorker}
+	args := []string{"/usr/bin/python3", "-c", printingWorker}
+	var stdout []byte
+	var runErr error
 	if transient {
-		random := make([]byte, 8)
-		if _, err = rand.Read(random); err != nil {
-			return nil, err
+		unit := systemd.Transient{Runtime: 165 * time.Second, NoCoreDump: true,
+			Args: args, Environment: systemd.WorkerEnvironment("LC_ALL=C"),
 		}
-		program = "/usr/bin/systemd-run"
-		args = append([]string{"--quiet", "--wait", "--pipe", "--collect", "--unit=sambaadm-printing-" + hex.EncodeToString(random), "--property=RuntimeMaxSec=165", "--property=LimitCORE=0", "/usr/bin/python3"}, args...)
+		stdout, runErr = unit.Output(ctx, raw, 16<<20, false)
+	} else {
+		cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+		cmd.Stdin = bytes.NewReader(raw)
+		cmd.Env = append(os.Environ(), systemd.WorkerEnvironment("LC_ALL=C")...)
+		cmd.WaitDelay = 5 * time.Second
+		stdout, runErr = cmd.Output()
 	}
-	cmd := exec.CommandContext(ctx, program, args...)
-	cmd.Stdin = bytes.NewReader(raw)
-	cmd.Env = append(os.Environ(), "LC_ALL=C")
-	cmd.WaitDelay = 5 * time.Second
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout = &stdout
-	cmd.Stderr = &stderr
-	runErr := cmd.Run()
 	var reply struct {
 		OK     bool            `json:"ok"`
 		Result json.RawMessage `json:"result"`
 		Error  string          `json:"error"`
 	}
-	if json.Unmarshal(stdout.Bytes(), &reply) != nil {
+	if json.Unmarshal(stdout, &reply) != nil {
 		return nil, fmt.Errorf("worker печати не вернул результат; проверьте состояние службы")
 	}
 	if runErr != nil || !reply.OK {
 		return nil, fmt.Errorf("%s", reply.Error)
 	}
 	return reply.Result, nil
-}
-
-func printingRun(ctx context.Context, name string, args ...string) (string, error) {
-	command := exec.CommandContext(ctx, name, args...)
-	command.WaitDelay = 5 * time.Second
-	output, err := command.CombinedOutput()
-	return strings.TrimSpace(string(output)), err
 }

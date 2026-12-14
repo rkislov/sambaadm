@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sambaadm/internal/config"
+	"sambaadm/internal/systemd"
 	"strings"
 	"time"
 )
@@ -277,8 +278,13 @@ func helperDNSBackend(ctx context.Context, cfg *config.Config, method string, in
 		}
 	}
 	folder := filepath.Join(cfg.Helper.StateDir, "dns-backend", id)
-	if output, e := runTimeCommand(ctx, "systemd-run", "--quiet", "--collect", "--unit=sambaadm-dns-backend-"+id, "--property=RuntimeMaxSec=900", "/usr/bin/python3", filepath.Join(folder, "worker.py"), folder); e != nil {
-		data, _ = json.Marshal(map[string]any{"id": id, "state": "failed", "log": []string{"Не удалось запустить задание: " + output}})
+	unit := systemd.Transient{
+		Name: "sambaadm-dns-backend-" + id + ".service", Collect: true, Runtime: 15 * time.Minute,
+		Environment: systemd.WorkerEnvironment(),
+		Args:        []string{"/usr/bin/python3", filepath.Join(folder, "worker.py"), folder},
+	}
+	if e := unit.Start(ctx); e != nil {
+		data, _ = json.Marshal(map[string]any{"id": id, "state": "failed", "log": []string{"Не удалось запустить задание: " + e.Error()}})
 		_ = job.WriteFile("status.json", data, 0600)
 		return nil, e
 	}

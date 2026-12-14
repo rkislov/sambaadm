@@ -12,13 +12,13 @@ import (
 	"io"
 	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"sambaadm/internal/config"
+	"sambaadm/internal/systemd"
 )
 
 //go:embed helper_domain_restore.py
@@ -280,10 +280,6 @@ func helperDomainRestore(ctx context.Context, cfg *config.Config, method string,
 			return nil, topologyBad("another recovery is unfinished")
 		}
 	}
-	runner, err := exec.LookPath("systemd-run")
-	if err != nil {
-		return nil, topologyBad("systemd-run required")
-	}
 	hosts, err := backupHostFile(p.Controller)
 	if err != nil {
 		return nil, err
@@ -297,9 +293,13 @@ func helperDomainRestore(ctx context.Context, cfg *config.Config, method string,
 		return nil, err
 	}
 	jobDir := filepath.Join(cfg.Helper.DomainRestoreRoot, p.ID)
-	args := []string{"--quiet", "--unit=" + restoreUnit(p.ID), "--property=Type=exec", "--property=UMask=0077", "--property=PrivateNetwork=yes", "--property=PrivateTmp=yes", "--property=TemporaryFileSystem=/run", "--property=BindReadOnlyPaths=" + fmt.Sprintf("%q", filepath.Join(jobDir, "hosts")+":/etc/hosts"), "--property=RuntimeMaxSec=1800", "--property=KillMode=control-group", "--property=StandardOutput=null", "--property=StandardError=null", "--", "/usr/bin/python3", filepath.Join(jobDir, "restore_worker.py"), jobDir}
-	if err = exec.CommandContext(ctx, runner, args...).Run(); err != nil {
-		return nil, fmt.Errorf("recovery launch unconfirmed; inspect status before retrying")
+	unit := systemd.Transient{
+		Name: restoreUnit(p.ID), Type: "exec", UMask: 0077, Runtime: 30 * time.Minute,
+		IsolatedHosts: filepath.Join(jobDir, "hosts"),
+		Args:          []string{"/usr/bin/python3", filepath.Join(jobDir, "restore_worker.py"), jobDir},
+	}
+	if err = unit.Start(ctx); err != nil {
+		return nil, fmt.Errorf("recovery launch unconfirmed; inspect status before retrying: %w", err)
 	}
 	return &DomainRestoreJob{DomainRestorePlan: p, Status: "queued", Activation: "manual"}, nil
 }

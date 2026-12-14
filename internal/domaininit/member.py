@@ -1,6 +1,8 @@
 """Fixed ALT domain-member file-server workflow; never provisions AD or changes an existing ID map."""
 import hashlib, ipaddress, json, os, pathlib, re, shutil, socket, subprocess, tempfile, time
 
+SYSTEMD = [os.environ.get('SAMBAADM_SYSTEMD_BINARY', '/usr/bin/sambaadm'), '_systemd-unit']
+
 COMMON = ['samba', 'samba-common-tools', 'samba-winbind', 'samba-winbind-clients',
           'samba-client', 'python3-module-samba', 'krb5-kinit', 'bind-utils', 'acl', 'attr']
 SSSD = ['sssd', 'sssd-ad', 'sssd-client', 'sssd-tools', 'sssd-winbind-idmap']
@@ -43,7 +45,7 @@ def pristine(w):
         if re.match(r'^\s*(passwd|group):',line) and any(p in line.split('#')[0].split()[1:] for p in ['sss','winbind','ldap']):raise RuntimeError('Доменные источники NSS уже настроены; автоматическая замена запрещена')
     root=pathlib.Path('/srv/samba')
     if root.is_symlink() or root.exists() and (not root.is_dir() or any(root.iterdir())):raise RuntimeError('/srv/samba содержит данные; мастер предназначен для нового файлового сервера')
-    p=subprocess.run(['systemctl','is-active','--quiet','sssd'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    p=subprocess.run([*SYSTEMD,'is-active','--quiet','sssd'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     if p.returncode==0:raise RuntimeError('SSSD уже запущен; подготовьте чистый сервер')
 
 def preflight(v,w):
@@ -177,9 +179,9 @@ def deploy(v,folder,save,w):
     if v['identityProvider']=='sssd':
         bind_dropin=pathlib.Path('/etc/systemd/system/winbind.service.d');bind_dropin.mkdir(parents=True,exist_ok=True)
         (bind_dropin/'sambaadm-sssd.conf').write_text('[Unit]\nRequires=sssd.service\nAfter=sssd.service\n')
-        run(['systemctl','daemon-reload'])
-        run(['systemctl','enable','--now','sssd'],30)
-    run(['systemctl','enable','--now','winbind'],30)
+        run([*SYSTEMD,'daemon-reload'])
+        run([*SYSTEMD,'enable','--now','sssd'],30)
+    run([*SYSTEMD,'enable','--now','winbind'],30)
     save('Проверка доверия и сопоставления SID ↔ UID/GID','verify')
     for attempt in range(15):
         try:report=verify(v,w);break
@@ -195,7 +197,7 @@ def deploy(v,folder,save,w):
     dropin=pathlib.Path('/etc/systemd/system/smb.service.d');dropin.mkdir(parents=True,exist_ok=True)
     deps='winbind.service'+(' sssd.service' if v['identityProvider']=='sssd' else '')
     (dropin/'sambaadm-identity.conf').write_text('[Unit]\nRequires='+deps+'\nAfter=network-online.target '+deps+'\n')
-    run(['systemctl','daemon-reload']);run(['systemctl','enable','--now','smb'],30)
+    run([*SYSTEMD,'daemon-reload']);run([*SYSTEMD,'enable','--now','smb'],30)
     v['_report']=report
     save('Файловый сервер присоединён; доверие, GID, POSIX ACL и xattr проверены. Каталог /srv/samba имеет проход x.','complete')
     save('Откройте существующую панель → Настройки → Helper и подключите '+node+' по SSH; затем создайте ресурсы и примените шаблоны прав.')

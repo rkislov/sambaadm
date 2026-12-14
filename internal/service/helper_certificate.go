@@ -25,6 +25,7 @@ import (
 
 	"sambaadm/internal/config"
 	"sambaadm/internal/smbconf"
+	"sambaadm/internal/systemd"
 )
 
 type CertificateDeployInput struct {
@@ -113,6 +114,10 @@ func certificateWrite(path string, data []byte) error {
 	return os.Rename(f.Name(), path)
 }
 func certificateCommand(ctx context.Context, path string, args ...string) ([]byte, error) {
+	if path == "/bin/systemctl" {
+		out, err := systemd.Run(ctx, args...)
+		return []byte(out), err
+	}
 	cmd := exec.CommandContext(ctx, path, args...)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

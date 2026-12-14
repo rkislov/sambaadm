@@ -17,6 +17,7 @@ import (
 	"sambaadm/internal/agent"
 	"sambaadm/internal/audit"
 	"sambaadm/internal/config"
+	"sambaadm/internal/systemd"
 )
 
 const timeConfigLimit = 64 << 10
@@ -138,6 +139,9 @@ func resolveTimeCommand(name string, stat func(string) (os.FileInfo, error)) str
 }
 
 func runTimeCommand(ctx context.Context, name string, args ...string) (string, error) {
+	if name == "systemctl" {
+		return systemd.Run(ctx, args...)
+	}
 	executable := resolveTimeCommand(name, os.Stat)
 	if executable == "" {
 		return "", fmt.Errorf("%s unavailable", name)
