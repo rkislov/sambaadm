@@ -13,7 +13,9 @@ pathlib.Path('/etc/rndc.conf').write_text(control+'options {default-server 127.0
 pathlib.Path('/etc/bind/rndc.conf').write_bytes(pathlib.Path('/etc/rndc.conf').read_bytes())
 adapter='''#!/usr/bin/python3
 import json,os,pathlib,signal,subprocess,sys,time
-base=pathlib.Path('/tmp/dns-backend-real');args=sys.argv[1:];unit=args[-1];pidfile=base/(unit+'.pid')
+base=pathlib.Path('/tmp/dns-backend-real')
+assert len(sys.argv)>2 and sys.argv[1]=='_systemd-unit',sys.argv
+args=sys.argv[2:];unit=args[-1];pidfile=base/(unit+'.pid')
 def alive():
  try:return pathlib.Path('/proc/'+pidfile.read_text()+'/stat').read_text().split()[2]!='Z'
  except Exception:return False
@@ -49,11 +51,12 @@ if args[0]=='stop':stop()
 if args[0]=='restart':stop();start()
 if args[0]=='start' or args[0]=='enable' and '--now' in args:start()
 '''
-for name,content in [('systemctl',adapter),('apt-get','#!/bin/sh\nexit 0\n')]:
- p=pathlib.Path('/usr/sbin')/name
- if p.is_symlink():p.unlink()
- p.write_text(content);p.chmod(0o755)
-subprocess.run(['/usr/sbin/systemctl','start','samba.service'],check=True)
+helper=base/'dns-test-helper'
+helper.write_text(adapter);helper.chmod(0o755)
+apt=pathlib.Path('/usr/sbin/apt-get')
+if apt.is_symlink():apt.unlink()
+apt.write_text('#!/bin/sh\nexit 0\n');apt.chmod(0o755)
+subprocess.run([str(helper),'_systemd-unit','start','samba.service'],check=True)
 for _ in range(30):
  if subprocess.run(['dig','+short','@127.0.0.1','sambaadm.test','SOA'],stdout=subprocess.PIPE).stdout.strip():break
  time.sleep(1)
@@ -64,7 +67,7 @@ for target in ['BIND9_DLZ','SAMBA_INTERNAL']:
  text=re.sub(r'(?im)^\s*server services\s*=.*\n','',smb.read_text());text=text.replace('[global]','[global]\n\tserver services = '+', '.join(parts),1)
  request={'id':'b'*32,'actor':'test','stateDir':str(base),'smb':text,'smbHash':hashlib.sha256(current).hexdigest(),'bindHash':hashlib.sha256(old).hexdigest(),'plan':{'target':target,'backend':'SAMBA_INTERNAL' if target=='BIND9_DLZ' else 'BIND9_DLZ','reinstall':False,'smbPath':str(smb),'bindPath':str(bind)}}
  (folder/'request.json').write_text(json.dumps(request))
- subprocess.run(['python3','/src/internal/service/helper_dns_backend.py',str(folder)],check=True)
+ subprocess.run(['python3','/src/internal/service/helper_dns_backend.py',str(folder)],env={**os.environ,'SAMBAADM_SYSTEMD_BINARY':str(helper)},check=True)
  st=json.loads((folder/'status.json').read_text())
  if st['state']!='completed':
   print(json.dumps(st,indent=2,ensure_ascii=False))
