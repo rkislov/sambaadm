@@ -30,6 +30,7 @@ import (
 	"sambaadm/internal/auth"
 	"sambaadm/internal/bootstrap"
 	"sambaadm/internal/config"
+	"sambaadm/internal/service"
 	"sambaadm/internal/version"
 )
 
@@ -164,6 +165,35 @@ func (s *Server) installLog(j *helperInstallJob, n int, phase, line string, secr
 	}
 	_ = s.saveInstall(j)
 }
+
+// validateHelperInstallNodes normalizes the selection in place before it is used
+// for SSH and registration.
+func validateHelperInstallNodes(nodes []string, newNode, domain string, dcs []service.Controller) error {
+	allowed := make(map[string]bool, len(dcs))
+	for _, dc := range dcs {
+		allowed[strings.ToLower(dc.DNS)] = true
+	}
+	for i, name := range nodes {
+		nodes[i] = strings.ToLower(name)
+	}
+	if newNode != "" {
+		newNode = strings.ToLower(newNode)
+		domain = strings.ToLower(domain)
+		if len(nodes) != 1 || nodes[0] != newNode || !enrollmentDNS(newNode) || !strings.HasSuffix(newNode, "."+domain) || allowed[newNode] {
+			return errors.New("Укажите полное имя одного нового сервера в текущем домене")
+		}
+		allowed[newNode] = true
+	}
+	selected := make(map[string]bool, len(nodes))
+	for _, name := range nodes {
+		if !allowed[name] || !enrollmentDNS(name) || selected[name] {
+			return errors.New("Выберите уникальные DNS-имена контроллеров из каталога")
+		}
+		selected[name] = true
+	}
+	return nil
+}
+
 func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 	if !requireRole(w, r, auth.CanAdmin) {
 		return
@@ -228,25 +258,9 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 			upstreamError(w, e)
 			return
 		}
-		allowed := map[string]bool{}
-		for _, dc := range dcs {
-			allowed[strings.ToLower(dc.DNS)] = true
-		}
-		if in.NewNode != "" {
-			domain := dnsFromBaseDN(s.cfg.LDAP.BaseDN)
-			if len(in.Nodes) != 1 || in.Nodes[0] != in.NewNode || !enrollmentDNS(in.NewNode) || !strings.HasSuffix(in.NewNode, "."+domain) || allowed[in.NewNode] {
-				writeJSON(w, 400, map[string]string{"error": "Укажите полное имя одного нового сервера в текущем домене"})
-				return
-			}
-			allowed[in.NewNode] = true
-		}
-		selected := map[string]bool{}
-		for _, n := range in.Nodes {
-			if !allowed[n] || !enrollmentDNS(n) || selected[n] {
-				writeJSON(w, 400, map[string]string{"error": "Выберите уникальные DNS-имена контроллеров из каталога"})
-				return
-			}
-			selected[n] = true
+		if err := validateHelperInstallNodes(in.Nodes, in.NewNode, dnsFromBaseDN(s.cfg.LDAP.BaseDN), dcs); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
 		}
 		j := &helperInstallJob{ID: uuid.NewString(), Actor: actor, Created: time.Now().UTC(), Status: "ready", Port: in.Port, Nodes: []helperInstallNode{}}
 		j.Nodes = make([]helperInstallNode, len(in.Nodes))

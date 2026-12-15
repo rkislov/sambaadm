@@ -49,6 +49,15 @@ fi
 systemctl enable --now sambaadm-helper</pre>
 <p>Для SYSVOL создайте <code>/etc/sambaadm-helper/domain.password</code> с паролем служебной записи и правами <code>0600</code>. Затем перезапустите sambaadm на управляющем сервере.</p>
 <p class="muted">Повторная регистрация того же DNS-имени выпускает новый сертификат. Обновите файлы на узле и перезапустите helper.</p></section>
-</details>{{else}}<section class="setup-card"><h2>Регистрация ещё не включена</h2><p>Укажите <code>server.enrollment_dir</code> в конфигурации управляющего сервера и перезапустите sambaadm.</p></section>{{end}}
+</details>{{else}}
+<section class="setup-card"><h2>Регистрация ещё не включена</h2>
+<p>В конфигурации управляющего сервера (для RPM это <code>/etc/sambaadm/config.yaml</code>) добавьте <code>enrollment_dir</code> в существующий раздел <code>server</code> на одном уровне с <code>listen</code>.</p>
+<pre class="setup-command">server:
+  enrollment_dir: /var/lib/sambaadm/enrollment</pre>
+<p>Для управляемой регистрации оставьте раздел <code>helpers</code> пустым. При стандартной установке из RPM подготовьте каталог и перезапустите службу.</p>
+<pre class="setup-command">sudo install -d -o sambaadm -g sambaadm -m 0700 /var/lib/sambaadm/enrollment
+sudo systemctl restart sambaadm</pre>
+</section>
+{{end}}
 </main>{{template "footer" .}}
 </body></html>{{end}}

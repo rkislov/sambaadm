@@ -14,10 +14,42 @@ import (
 	"path/filepath"
 	"sambaadm/internal/auth"
 	"sambaadm/internal/config"
+	"sambaadm/internal/service"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestHelperInstallControllerSelectionIgnoresDNSCase(t *testing.T) {
+	dcs := []service.Controller{{DNS: "dc01.EXAMPLE.COM"}}
+	for _, tc := range []struct {
+		name    string
+		nodes   []string
+		newNode string
+		want    []string
+	}{
+		{name: "directory value", nodes: []string{"dc01.EXAMPLE.COM"}, want: []string{"dc01.example.com"}},
+		{name: "lowercase selection", nodes: []string{"dc01.example.com"}, want: []string{"dc01.example.com"}},
+		{name: "duplicate in different case", nodes: []string{"dc01.EXAMPLE.COM", "DC01.example.com"}},
+		{name: "unknown controller", nodes: []string{"dc02.EXAMPLE.COM"}},
+		{name: "new node in current domain", nodes: []string{"dc02.EXAMPLE.COM"}, newNode: "DC02.example.com", want: []string{"dc02.example.com"}},
+		{name: "existing controller as new node", nodes: []string{"dc01.EXAMPLE.COM"}, newNode: "DC01.example.com"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateHelperInstallNodes(tc.nodes, tc.newNode, "EXAMPLE.COM", dcs)
+			if tc.want == nil {
+				if err == nil {
+					t.Fatal("invalid selection accepted")
+				}
+				return
+			}
+			if err != nil || !slices.Equal(tc.nodes, tc.want) {
+				t.Fatalf("selection = %v, error = %v, want %v", tc.nodes, err, tc.want)
+			}
+		})
+	}
+}
 
 func TestHelperInstallCredentialsNotPersistedAndPlanBoundToOwner(t *testing.T) {
 	s := testWorkspaceServer(t)
