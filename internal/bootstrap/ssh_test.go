@@ -16,7 +16,7 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-func sshFixture(t *testing.T) (string, int, string, *atomic.Int32) {
+func sshFixture(t *testing.T, clientKey ssh.PublicKey) (string, int, string, *atomic.Int32) {
 	t.Helper()
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
 	signer, _ := ssh.NewSignerFromKey(key)
@@ -28,6 +28,15 @@ func sshFixture(t *testing.T) (string, int, string, *atomic.Int32) {
 		}
 		return nil, nil
 	}}
+	if clientKey != nil {
+		cfg.PublicKeyCallback = func(c ssh.ConnMetadata, key ssh.PublicKey) (*ssh.Permissions, error) {
+			authentications.Add(1)
+			if c.User() != "tester" || ssh.FingerprintSHA256(key) != ssh.FingerprintSHA256(clientKey) {
+				return nil, fmt.Errorf("denied")
+			}
+			return nil, nil
+		}
+	}
 	cfg.AddHostKey(signer)
 	listener, e := net.Listen("tcp", "127.0.0.1:0")
 	if e != nil {
@@ -93,7 +102,7 @@ func sshFixture(t *testing.T) (string, int, string, *atomic.Int32) {
 	return "127.0.0.1", listener.Addr().(*net.TCPAddr).Port, ssh.FingerprintSHA256(signer.PublicKey()), &authentications
 }
 func TestHostKeyPinnedBeforeCredentialsAndSuPasswordNotInCommand(t *testing.T) {
-	host, port, key, auths := sshFixture(t)
+	host, port, key, auths := sshFixture(t, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	got, e := Probe(ctx, host, port)
@@ -123,6 +132,35 @@ func TestHostKeyPinnedBeforeCredentialsAndSuPasswordNotInCommand(t *testing.T) {
 		t.Fatal("wrong su password accepted")
 	}
 }
+func TestDialWithKeyPinsHostBeforeAuthentication(t *testing.T) {
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signer, err := ssh.NewSignerFromKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, port, fingerprint, calls := sshFixture(t, signer.PublicKey())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if client, err := DialWithKey(ctx, host, port, "tester", "SHA256:changed", signer); err == nil {
+		client.Close()
+		t.Fatal("changed host key accepted")
+	}
+	if calls.Load() != 0 {
+		t.Fatal("authentication attempted before verifying host key")
+	}
+	client, err := DialWithKey(ctx, host, port, "tester", fingerprint, signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if output, err := Run(ctx, client, "uname -m"); err != nil || strings.TrimSpace(output) != "x86_64" {
+		t.Fatalf("SSH command returned %q, %v", output, err)
+	}
+}
+
 func TestQuote(t *testing.T) {
 	if got := Quote("a'$(id)\nb"); got != "'a'\"'\"'$(id)\nb'" {
 		t.Fatal(got)

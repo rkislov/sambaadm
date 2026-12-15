@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/crypto/ssh"
 	"sambaadm/internal/agent"
 	"sambaadm/internal/auth"
 	"sambaadm/internal/bootstrap"
@@ -234,6 +235,8 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 		User         string   `json:"user"`
 		Password     string   `json:"password"`
 		RootPassword string   `json:"rootPassword"`
+		PrivateKey   string   `json:"privateKey"`
+		Passphrase   string   `json:"passphrase"`
 		Confirm      bool     `json:"confirm"`
 		Replace      bool     `json:"replace"`
 	}
@@ -300,8 +303,33 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, j)
 		return
 	}
-	if in.Action != "start" || !in.Confirm || strings.TrimSpace(in.User) == "" || len(in.User) > 128 || strings.ContainsAny(in.User, "\x00\r\n") || len(in.Password) == 0 || len(in.Password) > 1024 || len(in.RootPassword) > 1024 || strings.ContainsAny(in.Password+in.RootPassword, "\x00\r\n") || (in.User != "root" && in.RootPassword == "") {
-		writeJSON(w, 400, map[string]string{"error": "Укажите SSH-логин и пароли, подтвердите ключи и установку"})
+	if in.Action != "start" || !in.Confirm || strings.TrimSpace(in.User) == "" || len(in.User) > 128 || strings.ContainsAny(in.User, "\x00\r\n") || len(in.Password) > 1024 || len(in.RootPassword) > 1024 || strings.ContainsAny(in.Password+in.RootPassword, "\x00\r\n") || (in.User != "root" && in.RootPassword == "") {
+		writeJSON(w, 400, map[string]string{"error": "Укажите SSH-логин и данные для повышения прав, подтвердите ключи узлов и установку"})
+		return
+	}
+	var signer ssh.Signer
+	if in.PrivateKey != "" {
+		if r.TLS == nil {
+			writeJSON(w, 400, map[string]string{"error": "Для загрузки закрытого SSH-ключа откройте панель по HTTPS"})
+			return
+		}
+		if in.Password != "" || len(in.PrivateKey) > 32<<10 || len(in.Passphrase) > 1024 {
+			writeJSON(w, 400, map[string]string{"error": "Укажите только закрытый SSH-ключ размером до 32 КиБ и его парольную фразу при необходимости"})
+			return
+		}
+		var err error
+		if in.Passphrase == "" {
+			signer, err = ssh.ParsePrivateKey([]byte(in.PrivateKey))
+		} else {
+			signer, err = ssh.ParsePrivateKeyWithPassphrase([]byte(in.PrivateKey), []byte(in.Passphrase))
+		}
+		in.PrivateKey, in.Passphrase = "", ""
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": "Не удалось прочитать закрытый SSH-ключ. Проверьте формат файла и парольную фразу"})
+			return
+		}
+	} else if in.Password == "" || in.Passphrase != "" {
+		writeJSON(w, 400, map[string]string{"error": "Укажите пароль SSH или загрузите закрытый SSH-ключ"})
 		return
 	}
 	s.helperInstallMu.Lock()
@@ -329,7 +357,7 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 	if s.audit != nil {
 		s.audit.Success(actor, "helper.install.start", j.ID, r.RemoteAddr)
 	}
-	go s.runHelperInstall(j, in.User, in.Password, in.RootPassword, in.Replace, r.RemoteAddr)
+	go s.runHelperInstall(j, in.User, in.Password, in.RootPassword, signer, in.Replace, r.RemoteAddr)
 }
 func (s *Server) handleHelperPackage(w http.ResponseWriter, r *http.Request) {
 	if !requireRole(w, r, auth.CanAdmin) {
@@ -387,7 +415,7 @@ func (s *Server) handleHelperPackage(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]string{"status": "ok", "name": name})
 }
-func (s *Server) runHelperInstall(j *helperInstallJob, user, password, rootPassword string, replace bool, ip string) {
+func (s *Server) runHelperInstall(j *helperInstallJob, user, password, rootPassword string, signer ssh.Signer, replace bool, ip string) {
 	defer func() {
 		password = ""
 		rootPassword = ""
@@ -402,7 +430,7 @@ func (s *Server) runHelperInstall(j *helperInstallJob, user, password, rootPassw
 		}
 		s.installLog(j, i, "connecting", "Подключение SSH с проверкой подтверждённого ключа")
 		ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
-		e := s.installOneHelper(ctx, j, i, user, password, rootPassword, replace)
+		e := s.installOneHelper(ctx, j, i, user, password, rootPassword, signer, replace)
 		cancel()
 		if e != nil {
 			safe := redactInstall(e.Error(), password, rootPassword)
@@ -566,9 +594,15 @@ func installTar(files map[string][]byte) ([]byte, error) {
 	}
 	return b.Bytes(), nil
 }
-func (s *Server) installOneHelper(ctx context.Context, j *helperInstallJob, i int, user, password, rootPassword string, replace bool) error {
+func (s *Server) installOneHelper(ctx context.Context, j *helperInstallJob, i int, user, password, rootPassword string, signer ssh.Signer, replace bool) error {
 	node := j.Nodes[i]
-	client, e := bootstrap.Dial(ctx, node.Node, j.Port, user, password, node.Fingerprint)
+	var client *ssh.Client
+	var e error
+	if signer != nil {
+		client, e = bootstrap.DialWithKey(ctx, node.Node, j.Port, user, node.Fingerprint, signer)
+	} else {
+		client, e = bootstrap.Dial(ctx, node.Node, j.Port, user, password, node.Fingerprint)
+	}
 	if e != nil {
 		return fmt.Errorf("SSH: %w", e)
 	}

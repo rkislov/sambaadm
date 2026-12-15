@@ -42,10 +42,7 @@ func Probe(ctx context.Context, host string, port int) (string, error) {
 	return "", e
 }
 func Dial(ctx context.Context, host string, port int, user, password, fingerprint string) (*ssh.Client, error) {
-	if !strings.HasPrefix(fingerprint, "SHA256:") {
-		return nil, fmt.Errorf("не подтверждён ключ SSH")
-	}
-	return dial(ctx, host, port, &ssh.ClientConfig{User: user, Auth: []ssh.AuthMethod{ssh.Password(password), ssh.KeyboardInteractive(func(_, _ string, questions []string, echo []bool) ([]string, error) {
+	return dialPinned(ctx, host, port, user, fingerprint, ssh.Password(password), ssh.KeyboardInteractive(func(_, _ string, questions []string, echo []bool) ([]string, error) {
 		if len(questions) > 2 {
 			return nil, fmt.Errorf("неподдерживаемый запрос SSH")
 		}
@@ -57,7 +54,18 @@ func Dial(ctx context.Context, host string, port int, user, password, fingerprin
 			answers[i] = password
 		}
 		return answers, nil
-	})}, HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
+	}))
+}
+
+func DialWithKey(ctx context.Context, host string, port int, user, fingerprint string, signer ssh.Signer) (*ssh.Client, error) {
+	return dialPinned(ctx, host, port, user, fingerprint, ssh.PublicKeys(signer))
+}
+
+func dialPinned(ctx context.Context, host string, port int, user, fingerprint string, auth ...ssh.AuthMethod) (*ssh.Client, error) {
+	if !strings.HasPrefix(fingerprint, "SHA256:") {
+		return nil, fmt.Errorf("не подтверждён ключ SSH")
+	}
+	return dial(ctx, host, port, &ssh.ClientConfig{User: user, Auth: auth, HostKeyCallback: func(_ string, _ net.Addr, key ssh.PublicKey) error {
 		if ssh.FingerprintSHA256(key) != fingerprint {
 			return fmt.Errorf("ключ SSH изменился; проверьте контроллер заново")
 		}

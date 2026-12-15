@@ -2,12 +2,14 @@ package web
 
 import (
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
 	"github.com/google/uuid"
+	"golang.org/x/crypto/ssh"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -95,6 +97,48 @@ func TestHelperInstallCredentialsNotPersistedAndPlanBoundToOwner(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+func TestHelperInstallPrivateKeyRequiresHTTPS(t *testing.T) {
+	s := testWorkspaceServer(t)
+	s.cfg.Server.EnrollmentDir = t.TempDir()
+	admin, _ := s.sessions.Create("admin", "cn=admin", auth.RoleAdmin)
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := ssh.MarshalPrivateKeyWithPassphrase(key, "", []byte("key-phrase"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name, scheme, phrase, wantMessage string
+		wantCode                          int
+	}{
+		{"plaintext refused", "http", "key-phrase", "HTTPS", 400},
+		{"wrong phrase", "https", "wrong", "парольную фразу", 400},
+		{"accepted key reaches plan lookup", "https", "key-phrase", "План установки не найден", 404},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			body, err := json.Marshal(map[string]any{
+				"action": "start", "id": uuid.NewString(), "user": "root", "confirm": true,
+				"privateKey": string(pem.EncodeToMemory(block)), "passphrase": tc.phrase,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := httptest.NewRequest(http.MethodPost, tc.scheme+"://panel.example.com/api/v1/helper-install", strings.NewReader(string(body)))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("X-CSRF-Token", admin.CSRFToken)
+			r.AddCookie(&http.Cookie{Name: "sambaadm_session", Value: admin.ID})
+			w := httptest.NewRecorder()
+			s.Router().ServeHTTP(w, r)
+			if w.Code != tc.wantCode || !strings.Contains(w.Body.String(), tc.wantMessage) || strings.Contains(w.Body.String(), "PRIVATE KEY") || strings.Contains(w.Body.String(), tc.phrase) {
+				t.Fatalf("unexpected response %d: %s", w.Code, w.Body)
+			}
+		})
+	}
+}
+
 func TestHelperRegistrationStagedUntilCommit(t *testing.T) {
 	s := testWorkspaceServer(t)
 	s.cfg.Server.EnrollmentDir = t.TempDir()

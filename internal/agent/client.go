@@ -217,7 +217,12 @@ func (c *Client) call(ctx context.Context, name, method string, in, out any, add
 		if node.SSHKey == "" || node.KnownHosts == "" {
 			return fmt.Errorf("helper SSH requires ssh_key and known_hosts")
 		}
-		args := []string{"-T", "-oBatchMode=yes", "-oStrictHostKeyChecking=yes", "-oIdentitiesOnly=yes", "-oConnectTimeout=10", "-oUserKnownHostsFile=" + node.KnownHosts, "-i", node.SSHKey, "--", node.Endpoint, "sambaadm-helper stdio"}
+		args := []string{
+			"-T", "-oBatchMode=yes", "-oPreferredAuthentications=publickey",
+			"-oStrictHostKeyChecking=yes", "-oIdentitiesOnly=yes", "-oConnectTimeout=10",
+			"-oUserKnownHostsFile=" + node.KnownHosts, "-i", node.SSHKey,
+			"--", node.Endpoint, "sambaadm-helper stdio",
+		}
 		cmd := exec.CommandContext(ctx, "ssh", args...)
 		var input bytes.Buffer
 		if e = WriteFrame(&input, raw); e != nil {

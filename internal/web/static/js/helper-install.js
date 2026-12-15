@@ -3,7 +3,7 @@
  const make=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};const names={ready:'Готов к установке',connecting:'Подключение SSH',copying:'Копирование RPM',installing:'Установка пакета',registering:'Регистрация',verifying:'Проверка связи',complete:'Готово',failed:'Ошибка',partial:'Часть узлов установлена',running:'Установка выполняется',interrupted:'Установка прервана'};
  async function api(body){const response=await fetch('/api/v1/helper-install'+(body?'':'?'+new URLSearchParams({page:historyPage,pageSize:historySize})),{method:body?'POST':'GET',headers:body?{'Content-Type':'application/json','X-CSRF-Token':csrf}:{},body:body?JSON.stringify(body):undefined,credentials:'same-origin'});const result=await response.json();if(!response.ok)throw Error(result.error||'Ошибка запроса');return result;}
  const say=(text,error=false)=>{notice.textContent=text;notice.classList.toggle('error',error);notice.setAttribute('role',error?'alert':'status');};
- function selectPlan(value){plan=value;activeID=value.id;opened.set(value.id,true);keys.replaceChildren(make('h3','Проверьте ключи SSH'));for(const node of value.nodes){const row=make('article',undefined,'helper-install-key');row.append(make('strong',node.node),make('code',node.fingerprint||node.error));keys.append(row);}if(!value.nodes.some(n=>n.phase==='ready'&&n.fingerprint)){credentials.hidden=true;say('Ни один сервер не доступен по SSH. Проверьте адреса, порт и соединение.',true);return;}credentials.hidden=false;credentials.reset();credentials.querySelector('[name=user]').value='user';keys.scrollIntoView({block:'nearest',behavior:'smooth'});}
+ function selectPlan(value){plan=value;activeID=value.id;opened.set(value.id,true);keys.replaceChildren(make('h3','Проверьте ключи SSH'));for(const node of value.nodes){const row=make('article',undefined,'helper-install-key');row.append(make('strong',node.node),make('code',node.fingerprint||node.error));keys.append(row);}if(!value.nodes.some(n=>n.phase==='ready'&&n.fingerprint)){credentials.hidden=true;say('Ни один сервер не доступен по SSH. Проверьте адреса, порт и соединение.',true);return;}credentials.hidden=false;credentials.reset();credentials.querySelector('[name=user]').value='user';updateAuthFields();keys.scrollIntoView({block:'nearest',behavior:'smooth'});}
  const opened=new Map(),logPages=new Map();let historyPage=1,historySize=10,historyPages=1,refreshID=0;
  const pager=make('nav',undefined,'helper-history-pager');pager.setAttribute('aria-label','Страницы журнала установки');
  const previous=make('button','Назад'),next=make('button','Далее'),pageInfo=make('span'),size=make('select');previous.type=next.type='button';size.setAttribute('aria-label','Заданий на странице');for(const n of[5,10,20,50]){const o=make('option',String(n));o.value=String(n);size.append(o);}size.value=String(historySize);pager.append(previous,pageInfo,next,make('span','На странице:'),size);jobs.after(pager);
@@ -19,7 +19,57 @@
  if(restoreKey){const control=[...jobs.querySelectorAll('[data-log-key]')].find(e=>e.dataset.logKey===restoreKey&&e.dataset.logAction===restoreAction);if(control&&!control.disabled)control.focus({preventScroll:true});}}
  async function refresh(){const id=++refreshID;clearTimeout(timer);try{const result=await api();if(id!==refreshID)return;packages.textContent='Версия '+result.version+'. Пакеты: '+Object.entries(result.packages).filter(([,ready])=>ready).map(([arch])=>arch).join(', ');historyPage=result.page||historyPage;historyPages=result.pages||1;const total=result.total??result.jobs?.length??0;pageInfo.textContent='Страница '+historyPage+' из '+historyPages+' · Заданий: '+total;previous.disabled=historyPage<=1;next.disabled=historyPage>=historyPages;pager.hidden=total<=5;render(result.jobs||[]);if(result.running??result.jobs?.some(j=>j.status==='running'))timer=setTimeout(refresh,2000);}catch(e){if(id===refreshID)say(e.message,true);}}
  planForm.addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const newNode=planForm.elements.newNode.value.trim().toLowerCase();const nodes=newNode?[newNode]:[...controllers.querySelectorAll('input:checked')].map(e=>e.value);if(!nodes.length){say('Выберите хотя бы один сервер',true);return;}busy=true;planForm.querySelector('button[type=submit]').disabled=true;say('Получение ключей SSH выбранных серверов…');try{const result=await api({action:'probe',nodes,...(newNode?{newNode}:{}),port:Number(planForm.elements.port.value)||22});historyPage=1;await refresh();selectPlan(result);say('Сверьте отпечатки с ключами серверов и подтвердите установку.');}catch(e){say(e.message,true);}finally{busy=false;planForm.querySelector('button[type=submit]').disabled=false;}});
- credentials.addEventListener('submit',async e=>{e.preventDefault();if(busy||!plan||!credentials.reportValidity())return;busy=true;const button=credentials.querySelector('button[type=submit]');button.disabled=true;const fields=credentials.elements;const input={action:'start',id:plan.id,user:fields.user.value,password:fields.password.value,rootPassword:fields.rootPassword.value,replace:fields.replace.checked,confirm:fields.confirm.checked};try{await api(input);credentials.reset();credentials.hidden=true;keys.replaceChildren();plan=null;say('Установка начата. Журнал обновляется автоматически.');await refresh();}catch(e){say(e.message,true);}finally{input.password='';input.rootPassword='';fields.password.value='';fields.rootPassword.value='';busy=false;button.disabled=false;}});
+ const fields=credentials.elements;
+ function updateAuthFields() {
+   const useKey=fields.authMethod.value==='key';
+   for(const [field, enabled] of [[fields.password,!useKey],[fields.privateKey,useKey],[fields.passphrase,useKey]]) {
+     field.closest('label').hidden=!enabled;
+     field.disabled=!enabled;
+     if(!enabled)field.value='';
+   }
+   fields.password.required=!useKey;
+   fields.privateKey.required=useKey;
+   fields.rootPassword.required=fields.user.value!=='root';
+ }
+ fields.authMethod.querySelector('option[value="key"]').disabled=location.protocol!=='https:';
+ fields.authMethod.addEventListener('change',updateAuthFields);
+ fields.user.addEventListener('input',updateAuthFields);
+ credentials.addEventListener('submit',async e=>{
+   e.preventDefault();
+   if(busy||!plan||!credentials.reportValidity())return;
+   busy=true;
+   const button=credentials.querySelector('button[type=submit]');
+   button.disabled=true;
+   const input={action:'start',id:plan.id,user:fields.user.value,rootPassword:fields.rootPassword.value,replace:fields.replace.checked,confirm:fields.confirm.checked};
+   try {
+     if(fields.authMethod.value==='key') {
+       const file=fields.privateKey.files[0];
+       if(location.protocol!=='https:'||!file||file.size>32*1024)throw Error('Для загрузки ключа до 32 КиБ откройте панель по HTTPS.');
+       input.privateKey=await file.text();
+       if(!input.privateKey.trim())throw Error('Выберите файл закрытого SSH-ключа.');
+       input.passphrase=fields.passphrase.value;
+     } else {
+       input.password=fields.password.value;
+     }
+     await api(input);
+     credentials.reset();
+     updateAuthFields();
+     credentials.hidden=true;
+     keys.replaceChildren();
+     plan=null;
+     say('Установка начата. Журнал обновляется автоматически.');
+     await refresh();
+   } catch(e) {
+     say(e.message,true);
+   } finally {
+     for(const name of ['password','rootPassword','privateKey','passphrase']) {
+       delete input[name];
+       fields[name].value='';
+     }
+     busy=false;
+     button.disabled=false;
+   }
+ });
  root.querySelector('[data-install-upload]').addEventListener('submit',async e=>{e.preventDefault();const form=e.currentTarget;if(!form.reportValidity())return;const button=form.querySelector('button');button.disabled=true;try{const response=await fetch('/api/v1/helper-install/package',{method:'POST',headers:{'X-CSRF-Token':csrf},body:new FormData(form),credentials:'same-origin'});const result=await response.json();if(!response.ok)throw Error(result.error||'Не удалось загрузить пакет');say('Пакет добавлен: '+result.name);form.reset();await refresh();}catch(e){say(e.message,true);}finally{button.disabled=false;}});
  root.querySelector('[data-install-select-all]').addEventListener('click',()=>{const boxes=[...controllers.querySelectorAll('input')],all=boxes.every(e=>e.checked);boxes.forEach(e=>e.checked=!all);});
  (async()=>{try{const response=await fetch('/api/v1/sites/controllers',{credentials:'same-origin'}),data=await response.json();if(!response.ok)throw Error(data.error||'Не удалось прочитать контроллеры');controllers.replaceChildren();const params=new URLSearchParams(location.search),selected=params.get('node');planForm.elements.newNode.value=params.get('newNode')||'';if(params.get('newNode'))planForm.elements.newNode.closest('details').open=true;for(const dc of data){const label=make('label',undefined,'helper-install-controller'),input=make('input');input.type='checkbox';input.value=dc.dns;input.checked=selected===dc.dns;label.append(input,make('strong',dc.dns),make('span',(dc.rodc?'RODC':'RWDC')+' · '+dc.site,'muted'));controllers.append(label);}await refresh();}catch(e){say(e.message,true);}})();window.addEventListener('pagehide',()=>clearTimeout(timer));
