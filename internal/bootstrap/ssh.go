@@ -74,18 +74,18 @@ func dialPinned(ctx context.Context, host string, port int, user, fingerprint st
 }
 
 type capped struct {
-	bytes.Buffer
-	mu    sync.Mutex
-	limit int
+	output bytes.Buffer
+	mu     sync.Mutex
+	limit  int
 }
 
 func (b *capped) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.Len()+len(p) > b.limit {
+	if b.output.Len()+len(p) > b.limit {
 		return 0, fmt.Errorf("вывод команды превышает лимит")
 	}
-	return b.Buffer.Write(p)
+	return b.output.Write(p)
 }
 func run(ctx context.Context, client *ssh.Client, command string, input io.Reader) (string, error) {
 	s, e := client.NewSession()
@@ -107,7 +107,7 @@ func run(ctx context.Context, client *ssh.Client, command string, input io.Reade
 		<-done
 		e = ctx.Err()
 	}
-	return out.String(), e
+	return out.output.String(), e
 }
 func Run(ctx context.Context, client *ssh.Client, command string) (string, error) {
 	return run(ctx, client, command, nil)
