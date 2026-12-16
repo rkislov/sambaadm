@@ -14,7 +14,7 @@ from urllib.parse import quote, unquote, urlsplit
 
 TOKEN = re.compile(r"@GMT-\d{4}\.\d{2}\.\d{2}-\d{2}\.\d{2}\.\d{2}")
 HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]*")
-VERSION = "0.1.4"
+VERSION = "0.1.5"
 REQUEST_TIMEOUT = 30
 LOG = logging.getLogger("caja-smb-previous-versions")
 LOG.addHandler(logging.NullHandler())
@@ -528,12 +528,15 @@ if gi is not None:
                     return
                 LOG.info("Copying previous version: %s -> %s", source.get_uri(), destination.get_uri())
                 try:
+                    # The restored file is a new object in the live directory.
+                    # Keep its inherited permissions instead of the snapshot's mode.
+                    flags = Gio.FileCopyFlags.TARGET_DEFAULT_PERMS
                     # GLib 2.84 exposes closure callbacks with one fewer argument.
                     if "ready_callback_closure" in (Gio.File.copy_async.__doc__ or ""):
-                        source.copy_async(destination, Gio.FileCopyFlags.NONE, GLib.PRIORITY_DEFAULT,
+                        source.copy_async(destination, flags, GLib.PRIORITY_DEFAULT,
                                           cancellation, None, done)
                     else:
-                        source.copy_async(destination, Gio.FileCopyFlags.NONE, GLib.PRIORITY_DEFAULT,
+                        source.copy_async(destination, flags, GLib.PRIORITY_DEFAULT,
                                           cancellation, None, None, done)
                 except (GLib.Error, TypeError) as failure:
                     LOG.exception("Unable to start previous version copy")

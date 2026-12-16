@@ -1,5 +1,5 @@
 Name: caja-smb-previous-versions
-Version: 0.1.4
+Version: 0.1.5
 Release: alt1
 Summary: Previous versions of SMB files and directories in Caja
 License: Apache-2.0
@@ -37,6 +37,10 @@ install -Dpm644 %SOURCE2 %buildroot%_docdir/%name/LICENSE
 %_docdir/%name
 
 %changelog
+* Mon Dec 14 2026 SambaADM contributors <https://github.com/rkislov/sambaadm> 0.1.5-alt1
+- Preserve destination default permissions when restoring a snapshot file.
+- Test Windows ACL fallback and inheritance with ordinary SMB users on ALT p10.
+
 * Mon Nov 30 2026 SambaADM contributors <https://github.com/rkislov/sambaadm> 0.1.4-alt1
 - Connect the GVfs SMB volume before opening or copying a snapshot.
 - Restore next to the original CIFS path and open files by MIME type.

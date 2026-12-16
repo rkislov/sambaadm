@@ -1,6 +1,6 @@
 # Плагин Caja: предыдущие версии файлов SMB
 
-[Скачать RPM 0.1.4](https://github.com/rkislov/sambaadm/releases/download/caja-v0.1.4/caja-smb-previous-versions-0.1.4-alt1.noarch.rpm) · [Выпуск, исходники и SHA256SUMS](https://github.com/rkislov/sambaadm/releases/tag/caja-v0.1.4)
+[Скачать RPM 0.1.5](https://github.com/rkislov/sambaadm/releases/download/caja-v0.1.5/caja-smb-previous-versions-0.1.5-alt1.noarch.rpm) · [Выпуск, исходники и SHA256SUMS](https://github.com/rkislov/sambaadm/releases/tag/caja-v0.1.5)
 
 Расширение добавляет пункт **«Предыдущие версии…»** в контекстное меню сетевого файла или папки в Caja. Можно открыть снимок или сохранить копию рядом с исходным файлом. Существующий файл не перезаписывается.
 
@@ -18,7 +18,7 @@
 
    ```sh
    sudo apt-get update
-   sudo apt-get install ./caja-smb-previous-versions-0.1.4-alt1.noarch.rpm
+   sudo apt-get install ./caja-smb-previous-versions-0.1.5-alt1.noarch.rpm
    ```
 
 3. Перезапустите Caja от имени пользователя, либо выйдите из сеанса и войдите снова:
@@ -30,6 +30,13 @@
 4. Проверьте билет доменной учётной записи командой `klist`. При необходимости получите его через `kinit login@ВАШ.ДОМЕН`. Откройте `smb://сервер/ресурс` в Caja и выберите **«Предыдущие версии…»** в контекстном меню файла или папки.
 
 Пароли в URL не используются. Расширение запрашивает снимки через `smbclient` с текущим Kerberos-билетом, а открывает и копирует файлы через GVfs.
+
+## Изменения в версии 0.1.5
+
+При восстановлении новая копия получает права каталога назначения.
+Плагин сохраняет ACL снимка и соблюдает права чтения снимка и записи
+в каталог назначения. Сценарии с Windows ACL описаны в
+[инструкции тестового стенда](../testdata/caja/README.md).
 
 ## Изменения в версии 0.1.4
 

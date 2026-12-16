@@ -1,0 +1,6 @@
+ARG ALT_BRANCH=p10
+FROM alt:${ALT_BRANCH}
+RUN apt-get update && apt-get install -y \
+    samba samba-client mate-file-manager python3-module-caja \
+    python3-module-pygobject3 gvfs-backend-smb xorg-xvfb dbus attr acl rpm-build \
+    && apt-get clean

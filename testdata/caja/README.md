@@ -33,3 +33,35 @@ docker run --rm --network none -e CAJA_DISPOSABLE_CONTAINER=1 \
   -v "$PWD:/src:ro" --entrypoint /bin/bash sambaadm-caja-plugin-p10-smb:local \
   /src/testdata/caja/previous-versions-restore.sh
 ```
+
+## Предыдущие версии и Windows ACL на ALT p10
+
+`previous-versions-windows-acl.sh` создаёт одноразовый стенд с
+`acl_xattr:default acl style = windows` и аутентификацией SMB. Samba настраивается
+под root только при подготовке; код плагина запускается от `aclclient`, без
+`force user = root`. Проверяются перечисление снимков, чтение разрешённой версии,
+наследование прав текущего каталога новой копией, неизменность ACL снимка,
+отказ при явном запрете чтения, отказ при запрете создания файла и поведение
+объекта без сохранённого NTACL. Второй пользователь проверяет чтение новой
+копии по унаследованным правам. Для Docker используется тестовый xattr
+`user.NTACL`, а не защищённый `security.NTACL`; на настоящем сервере namespace
+менять не требуется.
+
+Образ со всеми зависимостями и запуск обоих режимов:
+
+```sh
+docker build -t sambaadm-caja-acl-p10:local \
+  -f testdata/caja/Dockerfile.previous-versions .
+for mode in no yes; do
+  docker run --rm --network none -e CAJA_DISPOSABLE_CONTAINER=1 \
+    -e CAJA_ACL_IGNORE_SYSTEM="$mode" -v "$PWD:/src:ro" \
+    --entrypoint /bin/bash sambaadm-caja-acl-p10:local \
+    /src/testdata/caja/previous-versions-windows-acl.sh
+done
+```
+
+На ALT p10 с Samba 4.19.9 все пять ACL-сценариев прошли в обоих режимах.
+Без NTACL режим `ignore system acls = yes` использует ACL владельца и SYSTEM;
+при `no` на этом стенде применяется POSIX fallback. Это различие проверяется
+по дескриптору и фактическому чтению. Набор GIO дополнительно проверяет, что
+ограниченный POSIX-режим снимка не переносится на новую копию.
