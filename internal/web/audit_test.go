@@ -21,6 +21,8 @@ func TestConsoleAuditRecordsAllRolesAndDeniedActions(t *testing.T) {
 	}
 	defer logger.Close()
 	s.audit = logger
+	s.cfg.Logging.Level = "debug"
+	s.cfg.Logging.File = "/var/log/sambaadm/events.log"
 	type entry struct {
 		actor, method, path, route, body string
 		role                             auth.Role
@@ -45,6 +47,14 @@ func TestConsoleAuditRecordsAllRolesAndDeniedActions(t *testing.T) {
 		s.Router().ServeHTTP(rec, req)
 		if rec.Code != c.status {
 			t.Fatalf("%s gave %d, want %d", c.path, rec.Code, c.status)
+		}
+		if c.path == "/audit" && c.role == auth.RoleAdmin {
+			body := rec.Body.String()
+			for _, value := range []string{`id="application-logging"`, "debug", s.cfg.Logging.File, path} {
+				if !strings.Contains(body, value) {
+					t.Errorf("audit page is missing %q", value)
+				}
+			}
 		}
 	}
 	events, err := logger.Recent(4)

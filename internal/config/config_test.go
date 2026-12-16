@@ -23,6 +23,38 @@ func TestEnvironmentFieldsWithoutFileKeys(t *testing.T) {
 		t.Fatalf("environment settings not applied: %+v", c)
 	}
 }
+func TestAuditLoggingPreservesLegacyConfiguration(t *testing.T) {
+	for _, name := range []string{"SAMBAADM_AUDIT_LOGGING_LEVEL", "SAMBAADM_AUDIT_LOGGING_FILE", "SAMBAADM_LOGGING_LEVEL", "SAMBAADM_LOGGING_FILE"} {
+		t.Setenv(name, "")
+	}
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.WriteFile(path, []byte(`logging:
+  level: warn
+  file: /tmp/old.log
+audit:
+  logging:
+    file: ""
+`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want LoggingConfig) {
+		t.Helper()
+		cfg, err := Load(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Logging != want {
+			t.Fatalf("logging = %+v, want %+v", cfg.Logging, want)
+		}
+	}
+	check(LoggingConfig{Level: "warn"})
+	t.Setenv("SAMBAADM_LOGGING_FILE", "/tmp/legacy-env.log")
+	check(LoggingConfig{Level: "warn", File: "/tmp/legacy-env.log"})
+	t.Setenv("SAMBAADM_AUDIT_LOGGING_FILE", "/tmp/current-env.log")
+	t.Setenv("SAMBAADM_AUDIT_LOGGING_LEVEL", "debug")
+	check(LoggingConfig{Level: "debug", File: "/tmp/current-env.log"})
+}
+
 func TestMalformedDefaultConfigFails(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if e := os.WriteFile("config.yaml", []byte("ldap: [broken"), 0600); e != nil {

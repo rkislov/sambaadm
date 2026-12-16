@@ -167,6 +167,18 @@ func Load(cfgFile string) (*Config, error) {
 	if err := v.Unmarshal(&cfg); err != nil {
 		return nil, fmt.Errorf("unmarshal config: %w", err)
 	}
+	// Resolve the new keys per field so older YAML and environment variables
+	// still work, including installations that have only migrated one field.
+	for name, target := range map[string]*string{"file": &cfg.Logging.File, "level": &cfg.Logging.Level} {
+		key := "audit.logging." + name
+		env := strings.ToUpper(name)
+		if err := v.BindEnv(key, "SAMBAADM_AUDIT_LOGGING_"+env, "SAMBAADM_LOGGING_"+env); err != nil {
+			return nil, err
+		}
+		if v.IsSet(key) {
+			*target = v.GetString(key)
+		}
+	}
 	if cfg.GPO.ReplicationTimeout < time.Second || cfg.GPO.ReplicationTimeout > 30*time.Minute {
 		return nil, fmt.Errorf("gpo.replication_timeout must be 1s..30m")
 	}

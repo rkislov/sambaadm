@@ -66,7 +66,7 @@ var serveCmd = &cobra.Command{
 		case "error":
 			level = slog.LevelError
 		default:
-			return fmt.Errorf("invalid logging.level %q (debug, info, warn, error)", cfg.Logging.Level)
+			return fmt.Errorf("invalid audit.logging.level %q (debug, info, warn, error)", cfg.Logging.Level)
 		}
 		logger, closeLog, err := newEventLogger(cfg, level, os.Stderr)
 		if err != nil {

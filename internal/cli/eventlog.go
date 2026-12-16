@@ -49,7 +49,7 @@ func newEventLogger(cfg *config.Config, level slog.Level, stderr io.Writer) (*sl
 				return nil, nil, err
 			}
 			if path == auditPath {
-				return nil, nil, fmt.Errorf("logging.file and audit.file must be different")
+				return nil, nil, fmt.Errorf("audit.logging.file and audit.file must be different")
 			}
 		}
 		// Check existing aliases before opening; do not mix event text into audit JSON.
@@ -59,10 +59,10 @@ func newEventLogger(cfg *config.Config, level slog.Level, stderr io.Writer) (*sl
 		}
 		if info != nil {
 			if !info.Mode().IsRegular() {
-				return nil, nil, fmt.Errorf("logging.file must be a regular file")
+				return nil, nil, fmt.Errorf("audit.logging.file must be a regular file")
 			}
 			if auditInfo, e := os.Stat(cfg.Audit.File); e == nil && os.SameFile(info, auditInfo) {
-				return nil, nil, fmt.Errorf("logging.file and audit.file refer to the same file")
+				return nil, nil, fmt.Errorf("audit.logging.file and audit.file refer to the same file")
 			}
 		}
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
@@ -77,7 +77,7 @@ func newEventLogger(cfg *config.Config, level slog.Level, stderr io.Writer) (*sl
 		}
 		if auditInfo, e := os.Stat(cfg.Audit.File); e == nil && os.SameFile(openedInfo, auditInfo) {
 			f.Close()
-			return nil, nil, fmt.Errorf("logging.file and audit.file refer to the same file")
+			return nil, nil, fmt.Errorf("audit.logging.file and audit.file refer to the same file")
 		}
 		w.file = f
 		closeLog = f.Close

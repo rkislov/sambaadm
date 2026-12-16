@@ -89,8 +89,7 @@ audit:
     enabled: false
     network: unixgram
     address: /dev/log
-
-logging:
-  level: info
-  # Optional application events, separate from audit.file; parent directory must exist.
-  # file: /var/log/sambaadm/events.log
+  logging:
+    level: info
+    # Optional application events, separate from audit.file; parent directory must exist.
+    # file: /var/log/sambaadm/events.log

@@ -299,7 +299,11 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	pd := s.page(r, "audit.title", nil)
+	content := map[string]any{
+		"Path":    s.audit.Path(),
+		"Logging": s.cfg.Logging,
+	}
+	pd := s.page(r, "audit.title", content)
 	events, err := s.audit.Recent(200)
 	if err != nil {
 		pd.Error = err.Error()
@@ -310,10 +314,7 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
 	for i, j := 0, len(events)-1; i < j; i, j = i+1, j-1 {
 		events[i], events[j] = events[j], events[i]
 	}
-	pd.Content = map[string]any{
-		"Events": events,
-		"Path":   s.audit.Path(),
-	}
+	content["Events"] = events
 	s.render(w, "audit/list.html", pd)
 }
 

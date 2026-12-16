@@ -110,6 +110,11 @@ var catalog = map[Lang]map[string]string{
 		"settings.save":     "Сохранить",
 		"common.error":      "Ошибка",
 		"common.no_data":    "Нет данных",
+
+		"audit.logging":          "Логирование приложения",
+		"audit.logging_level":    "Уровень",
+		"audit.logging_file":     "Файл журнала",
+		"audit.logging_disabled": "Файловый журнал отключён",
 	},
 	EN: {
 		"laps.title":         "Local administrator passwords · LAPS",
@@ -201,6 +206,11 @@ var catalog = map[Lang]map[string]string{
 		"settings.save":     "Save",
 		"common.error":      "Error",
 		"common.no_data":    "No data",
+
+		"audit.logging":          "Application logging",
+		"audit.logging_level":    "Level",
+		"audit.logging_file":     "Log file",
+		"audit.logging_disabled": "File logging is disabled",
 	},
 }
 
