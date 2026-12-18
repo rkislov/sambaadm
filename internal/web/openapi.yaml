@@ -3950,6 +3950,37 @@
                 "400": {"description": "Unknown controller or helper not configured"}
                 "403": {"description": "Admin required"}
                 "502": {"description": "LDAP or helper unavailable"}
+    "/audit/samba/config":
+        "get":
+            "summary": "Preview Samba JSON audit configuration per domain controller"
+            "responses": {"200": {"description": "Per-controller configuration plans and unavailable sources"}, "403": {"description": "Administrator required"}}
+        "post":
+            "summary": "Apply confirmed audit configuration revisions to selected controllers"
+            "requestBody":
+                "required": true
+                "content":
+                    "application/json":
+                        "schema":
+                            "type": "object"
+                            "required": ["confirm", "revisions"]
+                            "properties":
+                                "confirm": {"type": "boolean"}
+                                "revisions": {"type": "object", "additionalProperties": {"type": "string"}}
+            "responses": {"200": {"description": "Per-controller application result"}, "400": {"description": "Invalid confirmation or controller"}, "403": {"description": "Administrator and CSRF required"}}
+    "/audit/samba/events":
+        "get":
+            "summary": "Search and export retained Samba audit event metadata and per-controller source status"
+            "parameters":
+                - {"name": "node", "in": "query", "schema": {"type": "string"}}
+                - {"name": "account", "in": "query", "schema": {"type": "string"}}
+                - {"name": "client", "in": "query", "schema": {"type": "string"}}
+                - {"name": "type", "in": "query", "schema": {"type": "string"}}
+                - {"name": "result", "in": "query", "schema": {"type": "string", "enum": ["success", "failure"]}}
+                - {"name": "search", "in": "query", "schema": {"type": "string"}}
+                - {"name": "after", "in": "query", "schema": {"type": "string", "format": "date-time"}}
+                - {"name": "before", "in": "query", "schema": {"type": "string", "format": "date-time"}}
+                - {"name": "format", "in": "query", "schema": {"type": "string", "enum": ["csv", "jsonl"]}}
+            "responses": {"200": {"description": "Last 500 matches and source statuses, or a full CSV/JSONL export"}, "400": {"description": "Invalid filter"}, "403": {"description": "Administrator required"}}
     "/sites/topology/audit":
         "post":
             "summary": "Inspect possible stale DC, site and connection metadata without changing LDAP"

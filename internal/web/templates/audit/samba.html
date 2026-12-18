@@ -1,0 +1,66 @@
+{{define "audit/samba.html"}}
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+  {{template "head" .}}
+  <script src="/static/js/samba-audit.js" defer></script>
+</head>
+<body>
+  {{template "nav" .}}
+  <main class="container setup-page" data-samba-audit>
+    <a href="/audit">← Журнал аудита панели</a>
+    <h1>Аудит Samba AD</h1>
+    <section class="setup-card">
+      <h2>Настройка аудита контроллеров</h2>
+      <p class="muted">Получите планы для всех контроллеров. Helper настроит JSON-аудит аутентификации, авторизации, изменения каталога, паролей и групп после подтверждения. Существующая конфигурация резервируется. Во время перезапуска выбранный контроллер кратковременно недоступен.</p>
+      <button type="button" class="btn-primary" data-audit-preview>Проверить конфигурацию</button>
+      <p role="status" data-config-notice></p>
+      <form data-audit-config hidden>
+        <div class="console-table-panel"><table>
+          <thead><tr><th>Выбор</th><th>Контроллер</th><th>Состояние</th><th>Журнал и план</th></tr></thead>
+          <tbody data-config-rows></tbody>
+        </table></div>
+        <label><input type="checkbox" data-config-confirm required> Подтверждаю включение аудита на выбранных контроллерах и последовательный перезапуск Samba на них.</label>
+        <div class="setup-submit"><button type="submit" class="btn-primary">Применить выбранные планы</button></div>
+      </form>
+    </section>
+    <section class="setup-card">
+      <h2>События контроллеров</h2>
+      <form data-audit-filter>
+        <div class="setup-fields">
+          <label>Контроллер<select name="node"><option value="">Все контроллеры</option></select></label>
+          <label>Учётная запись<input name="account" maxlength="256"></label>
+          <label>IP-адрес клиента<input name="client" maxlength="256"></label>
+          <label>Тип события<select name="type"><option value="">Все типы</option><option>Authentication</option><option>Authorization</option><option>dsdbChange</option><option>dsdbPasswordChange</option><option>dsdbGroupChange</option><option>dsdbTransaction</option></select></label>
+          <label>С начала периода<input type="datetime-local" name="after"></label>
+          <label>До конца периода<input type="datetime-local" name="before"></label>
+          <label>Результат<select name="result"><option value="">Все результаты</option><option value="success">Успешно</option><option value="failure">Ошибка</option></select></label>
+          <label>Поиск по полям события<input name="search" maxlength="256"></label>
+        </div>
+        <div class="setup-submit">
+          <button type="submit" class="btn-primary">Найти события</button>
+          <button type="reset">Сбросить фильтры</button>
+        </div>
+      </form>
+      <div class="setup-submit">
+        <button type="button" data-export="csv">CSV по фильтру</button>
+        <button type="button" data-export="jsonl">JSONL по фильтру</button>
+        <button type="button" data-export="csv" data-export-all>CSV все события</button>
+        <button type="button" data-export="jsonl" data-export-all>JSONL все события</button>
+      </div>
+      <p class="muted">Поиск и экспорт читают текущий файл журнала каждого контроллера. В выгрузку входят строки состояния источников. В таблице показаны до 500 последних соответствующих событий.</p>
+      <p data-audit-notice role="status"></p>
+      <div class="console-table-panel">
+        <table><thead><tr><th>Контроллер</th><th>Состояние</th><th>Найдено</th><th>Некорректные строки</th><th>Подробности</th></tr></thead>
+        <tbody data-source-rows></tbody></table>
+      </div>
+      <div class="console-table-panel">
+        <table><thead><tr><th>Время</th><th>Контроллер</th><th>Тип</th><th>Учётная запись</th><th>Клиент</th><th>Служба</th><th>Операция</th><th>Результат</th><th>Объект</th></tr></thead>
+        <tbody data-event-rows></tbody></table>
+      </div>
+    </section>
+  </main>
+  {{template "footer" .}}
+</body>
+</html>
+{{end}}

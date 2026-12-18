@@ -9,6 +9,7 @@
   <main class="container">
     <h1>{{t .Lang "audit.title"}}</h1>
     <p class="muted">{{t .Lang "audit.hint"}}</p>
+    <p><a class="btn" href="/audit/samba">Samba AD · {{if eq .Lang "en"}}Controller audit{{else}}Аудит контроллеров{{end}}</a></p>
     {{if .Error}}<div class="alert error">{{.Error}}</div>{{end}}
     {{with .Content}}
       <details class="setup-card" id="application-logging">

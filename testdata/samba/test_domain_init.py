@@ -5,7 +5,7 @@ RPM/systemd/Samba test prerequisites. Passwords are generated in memory and
 sent only on stdin or inside verified HTTPS. Never run against an existing DC.
 """
 import argparse,base64,json,pathlib,secrets,subprocess,sys,time
-parser=argparse.ArgumentParser();parser.add_argument('--image',required=True);parser.add_argument('--binary',required=True);parser.add_argument('--helper',required=True);parser.add_argument('--helper-rpm',required=True);parser.add_argument('--client',required=True);parser.add_argument('--keep',action='store_true');args=parser.parse_args()
+parser=argparse.ArgumentParser();parser.add_argument('--image',required=True);parser.add_argument('--binary',required=True);parser.add_argument('--helper',required=True);parser.add_argument('--helper-rpm',required=True);parser.add_argument('--client',required=True);parser.add_argument('--keep',action='store_true');parser.add_argument('--audit-only',action='store_true');args=parser.parse_args()
 repo=pathlib.Path(__file__).resolve().parents[2];prefix='sambaadm-domain-init-'+secrets.token_hex(3);realm='init-it.sambaadm.test';password=secrets.token_urlsafe(24)+'aA1!';nodes=[];ca=None;forwarder=None
 
 def call(argv,data=None,check=True):
@@ -135,6 +135,68 @@ try:
         input=dict(mode=mode,node=fqdn,realm=realm,netbios='INITTEST',hostname=host,address=address,forwarder=forwarder,site='Branch-Init',source='initdc.'+realm,level='2008_R2',panelName='')
         status=json.loads(execute(first,panel_client,dict(input=input,realm=realm,password=password,ca=ca)))
         print('PASS '+mode+' through real panel and signed helper; site, TLS and SYSVOL verified',flush=True)
+    # Audit is configured through the real signed helper on every DC.
+    audit_client=panel_client[:panel_client.index("metadata=api('/domain-init')")]+r"""
+plans=api('/audit/samba/config')
+assert {r['node'] for r in plans}=={h+'.'+value['realm'] for h in ('initdc','rwnew','ronew')},plans
+assert all(r['status'] in ('ready','configured') for r in plans),plans
+revisions={r['node']:r['plan']['revision'] for r in plans}
+applied=api('/audit/samba/config',{'confirm':True,'revisions':revisions})
+assert len(applied)==3 and all(r['status'] in ('applied','configured') for r in applied),applied
+print(json.dumps(applied))
+"""
+    provisioned=json.loads(execute(first,audit_client,dict(input={},realm=realm,password=password,ca=ca)))
+    for row in provisioned:
+        host=row['node'].split('.')[0]
+        dc=prefix+'-'+host
+        level=call(['docker','exec',dc,'cat','/etc/samba/smb.conf']).stdout.decode()
+        for cls in ('auth_json_audit:','dsdb_json_audit:','dsdb_password_json_audit:','dsdb_group_json_audit:'):
+            assert cls in level,(host,level)
+    # A fresh real domain authentication after applying the configuration.
+    call(['docker','exec','-i',first,'samba-tool','dns','query','127.0.0.1',realm,'@','SOA','-U','Administrator'],(password+'\n').encode())
+    auth_client=panel_client[:panel_client.index("metadata=api('/domain-init')")]+r"""
+for _ in range(20):
+ report=api('/audit/samba/events?node=initdc.'+value['realm']+'&type=Authentication&account=Administrator')
+ if report['matched']:break
+ time.sleep(.5)
+assert report['matched']>0,report
+assert report['sources'][0]['status'] in ('available','partial'),report
+print('real Samba authentication event collected')
+"""
+    execute(first,auth_client,dict(input={},realm=realm,password=password,ca=ca))
+    # Add deterministic records to the disposable test source to check pages,
+    # filtering and exports independently of traffic and Samba version.
+    audit_path=next(r['plan']['file'] for r in provisioned if r['node']=='initdc.'+realm)
+    execute(first,r"""
+import json,sys
+v=json.load(sys.stdin)
+with open(v['path'],'a') as f:
+ for i in range(520):
+  event={'timestamp':'2026-01-01T10:00:00Z','type':'Authentication','Authentication':{'clientAccount':'AuditFixture','remoteAddress':'192.0.2.123','status':'NT_STATUS_OK','authDescription':str(i)}}
+  f.write(json.dumps(event)+'\n')
+""",dict(path=audit_path))
+    export_client=panel_client[:panel_client.index("metadata=api('/domain-init')")]+r"""
+import csv,io
+q='?node=initdc.'+value['realm']+'&account=AuditFixture&client=192.0.2.123&result=success&type=Authentication'
+report=api('/audit/samba/events'+q)
+assert report['matched']==520 and len(report['events'])==500 and report['truncated'],report['matched']
+for fmt in ('csv','jsonl'):
+ with client.open(base+'/api/v1/audit/samba/events'+q+'&format='+fmt,timeout=60) as response:
+  assert 'attachment' in response.headers['Content-Disposition']
+  raw=response.read().decode()
+ rows=list(csv.DictReader(io.StringIO(raw))) if fmt=='csv' else [json.loads(line) for line in raw.splitlines()]
+ matches=[r for r in rows if r['recordType']=='event']
+ assert len(matches)==520 and all(r['account']=='AuditFixture' for r in matches),len(matches)
+ assert any(r['recordType']=='source' for r in rows)
+with client.open(base+'/api/v1/audit/samba/events?format=jsonl',timeout=60) as response:
+ rows=[json.loads(line) for line in response.read().decode().splitlines()]
+ assert len([r for r in rows if r['recordType']=='source'])==3
+ assert len([r for r in rows if r['recordType']=='event' and r['account']=='AuditFixture'])==520
+print('filtered and unfiltered exports verified')
+"""
+    execute(first,export_client,dict(input={},realm=realm,password=password,ca=ca))
+    print('PASS Samba audit configuration on RWDC/RODC, real authentication, filters and full CSV/JSONL exports',flush=True)
+    if args.audit_only:sys.exit(0)
     sysvol_client=panel_client[:panel_client.index("metadata=api('/domain-init')")]+r"""
 meta=api('/gpo/sysvol-sync');policy=meta['policies'][0]['guid']
 job=api('/gpo/sysvol-sync/plan',{'source':'initdc.'+value['realm'],'targets':['rwnew.'+value['realm'],'ronew.'+value['realm']],'policies':[policy]})

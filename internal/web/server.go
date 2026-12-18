@@ -209,6 +209,7 @@ func (s *Server) buildRouter() chi.Router {
 		r.Get("/backups", s.handleObjectBackups)
 		r.Post("/backups", s.handleObjectBackups)
 		r.Get("/audit", s.handleAudit)
+		r.Get("/audit/samba", s.sambaAuditPage)
 		r.Get("/surveys", s.surveyPage)
 		r.Get("/diagnostics", s.handleDiagnostics)
 		r.Post("/diagnostics/run", s.handleDiagnosticsRun)
@@ -405,6 +406,9 @@ func (s *Server) buildRouter() chi.Router {
 		r.Get("/repl/status", s.handleAPIReplStatus)
 		r.Post("/repl/sync", s.handleAPIReplSync)
 
+		r.Get("/audit/samba/config", s.handleSambaAuditConfig)
+		r.Post("/audit/samba/config", s.handleSambaAuditConfig)
+		r.Get("/audit/samba/events", s.handleSambaAuditEvents)
 		r.Get("/sites/topology", s.handleAPITopology)
 		r.Post("/sites/topology/audit", s.handleAPITopologyAudit)
 		r.Post("/sites/topology/cleanup/apply", s.handleAPICleanupApply)

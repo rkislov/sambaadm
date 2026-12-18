@@ -183,6 +183,20 @@ func (s *Services) HelperDispatch(ctx context.Context, cfg *config.Config, metho
 	if method == "rodc.preload" {
 		return runLocalRODCPreload(ctx, cfg.Helper.Node, raw)
 	}
+	if method == "samba.audit.preview" || method == "samba.audit.apply" {
+		var request SambaAuditConfigRequest
+		if err := decodeHost(raw, &request); err != nil {
+			return nil, err
+		}
+		return configureSambaAudit(ctx, cfg, request, method == "samba.audit.apply")
+	}
+	if method == "samba.audit.events" {
+		var request SambaAuditRead
+		if err := decodeHost(raw, &request); err != nil {
+			return nil, err
+		}
+		return readSambaAuditPage(ctx, cfg.Helper.Node, sambaAuditFile(cfg), request)
+	}
 	if method == "rodc.auth" {
 		var in struct {
 			After   string
@@ -191,7 +205,7 @@ func (s *Services) HelperDispatch(ctx context.Context, cfg *config.Config, metho
 		if e := decodeHost(raw, &in); e != nil {
 			return nil, e
 		}
-		return readLocalRODCAuth(ctx, cfg.Helper.Node, cfg.Helper.AuthLog, in.After, in.Account)
+		return readLocalRODCAuth(ctx, cfg.Helper.Node, sambaAuditFile(cfg), in.After, in.Account)
 	}
 	var in HostOperation
 	if e := decodeHost(raw, &in); e != nil {
