@@ -10,6 +10,6 @@ RUN test -s /etc/apt/sources.list.d/sambaadm-builder.list && mkdir -p /etc/apt/s
 # Builder mirrors may become stale between image creation and the domain test.
 # Re-select a mirror using fresh signed indexes and the existing fallback.
 RUN branch=$(sed -n 's/^rpm \[\(p1[01]\)\].*/\1/p' /etc/apt/sources.list.d/sambaadm-builder.list | head -n 1) && \
-    test -n "$branch" && ALT_APT_BRANCH="$branch" bash /tmp/install-build-deps.sh \
+    test -n "$branch" && ALT_APT_BRANCH="$branch" SAMBAADM_RPM_CONTAINER_BUILD=1 bash /tmp/install-build-deps.sh \
     systemd iproute2 samba-dc samba-common-tools python3-module-samba bind-utils openssl && \
     rpm -Uvh /tmp/panel.rpm && rm /tmp/panel.rpm /tmp/install-build-deps.sh
