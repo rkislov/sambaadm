@@ -143,6 +143,7 @@ assert all(r['status'] in ('ready','configured') for r in plans),plans
 revisions={r['node']:r['plan']['revision'] for r in plans}
 applied=api('/audit/samba/config',{'confirm':True,'revisions':revisions})
 assert len(applied)==3 and all(r['status'] in ('applied','configured') for r in applied),applied
+assert applied[-1]['node']=='ronew.'+value['realm'],applied
 print(json.dumps(applied))
 """
     provisioned=json.loads(execute(first,audit_client,dict(input={},realm=realm,password=password,ca=ca)))
@@ -200,11 +201,17 @@ print('filtered and unfiltered exports verified')
     if args.audit_only:sys.exit(0)
     sysvol_client=panel_client[:panel_client.index("metadata=api('/domain-init')")]+r"""
 meta=api('/gpo/sysvol-sync');policy=meta['policies'][0]['guid']
-job=api('/gpo/sysvol-sync/plan',{'source':'initdc.'+value['realm'],'targets':['rwnew.'+value['realm'],'ronew.'+value['realm']],'policies':[policy]})
-for _ in range(180):
- job=api('/gpo/sysvol-sync/jobs/'+job['id'])
- if job['state'] not in ['planning','running']:break
- time.sleep(1)
+# Read-only SYSVOL preview may briefly report an LDAP bind error while
+# the newly restarted RODC reconnects to its writable controllers.
+for attempt in range(5):
+ job=api('/gpo/sysvol-sync/plan',{'source':'initdc.'+value['realm'],'targets':['rwnew.'+value['realm'],'ronew.'+value['realm']],'policies':[policy]})
+ for _ in range(180):
+  job=api('/gpo/sysvol-sync/jobs/'+job['id'])
+  if job['state'] not in ['planning','running']:break
+  time.sleep(1)
+ if job['state']!='planned' or not any('LDAP service bind' in item.get('message','') for item in job['items']):
+  break
+ time.sleep(5)
 assert job['state']=='planned' and all(i['state']=='identical' for i in job['items']),job
 job=api('/gpo/sysvol-sync/jobs/'+job['id']+'/apply',{'revision':job['revision'],'confirm':True})
 for _ in range(180):

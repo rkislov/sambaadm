@@ -43,14 +43,21 @@ func (s *Server) sambaAuditControllers(ctx context.Context) ([]string, error) {
 	}
 	nodes := []string{}
 	seen := map[string]bool{}
+	readOnly := map[string]bool{}
 	for _, dc := range dcs {
 		node := strings.ToLower(dc.DNS)
 		if node != "" && !seen[node] {
 			nodes = append(nodes, node)
 			seen[node] = true
+			readOnly[node] = dc.RODC
 		}
 	}
-	sort.Strings(nodes)
+	sort.Slice(nodes, func(i, j int) bool {
+		if readOnly[nodes[i]] != readOnly[nodes[j]] {
+			return !readOnly[nodes[i]]
+		}
+		return nodes[i] < nodes[j]
+	})
 	return nodes, nil
 }
 

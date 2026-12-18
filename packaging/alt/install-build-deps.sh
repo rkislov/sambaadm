@@ -12,6 +12,8 @@ branch=${ALT_APT_BRANCH:-p10}
 case $branch in p10|p11) ;; *) echo "Unsupported ALT branch: $branch" >&2; exit 2;; esac
 arch=$(uname -m)
 case $arch in x86_64|aarch64) ;; *) echo "Unsupported ALT architecture: $arch" >&2; exit 2;; esac
+packages=(rpm-build file shadow-utils systemd systemd-analyze util-linux tar coreutils python3)
+if (( $# > 0 )); then packages=("$@"); fi
 source_file=/etc/apt/sources.list.d/sambaadm-builder.list
 mkdir -p /etc/apt/sambaadm-empty-sources /var/lib/apt/lists/partial
 options=(-o "Dir::Etc::sourcelist=$source_file" -o Dir::Etc::sourceparts=/etc/apt/sambaadm-empty-sources
@@ -24,8 +26,7 @@ for mirror in $mirrors; do
  find /var/lib/apt/lists -type f ! -name lock -delete
  echo "ALT build dependencies: mirror=$mirror update_timeout=${update_timeout}s install_timeout=${install_timeout}s"
  if timeout --kill-after=10s "${update_timeout}s" apt-get "${options[@]}" update &&
-    timeout --kill-after=10s "${install_timeout}s" apt-get "${options[@]}" install -y \
-      rpm-build file shadow-utils systemd systemd-analyze util-linux tar coreutils python3; then
+    timeout --kill-after=10s "${install_timeout}s" apt-get "${options[@]}" install -y "${packages[@]}"; then
   apt-get "${options[@]}" clean
   echo "ALT build dependencies ready: $mirror"
   exit 0

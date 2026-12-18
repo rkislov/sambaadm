@@ -26,7 +26,13 @@ if [[ $mirror == http://bad.invalid/altlinux ]]; then
   *) exit 100;;
  esac
 fi
-if [[ $action == install ]]; then [[ "$*" == *systemd-analyze* && "$*" == *rpm-build* ]]; fi
+if [[ $action == install ]]; then
+ if [[ ${MOCK_APT_MODE:-} == custom ]]; then
+  [[ "$*" == *samba-dc* && "$*" == *bind-utils* && "$*" != *rpm-build* ]]
+ else
+  [[ "$*" == *systemd-analyze* && "$*" == *rpm-build* ]]
+ fi
+fi
 MOCK
 chmod 755 "$work/bin/apt-get"
 export PATH="$work/bin:$PATH" MOCK_APT_LOG="$work/apt.log"
@@ -39,6 +45,10 @@ for mode in fallback timeout install-timeout; do
  grep -q 'http://good.invalid/altlinux install' "$MOCK_APT_LOG"
  grep -q 'ALT mirror failed or exceeded deadline' "$work/$mode.log"
 done
+export MOCK_APT_MODE=custom
+: > "$MOCK_APT_LOG"
+bash "$repo/packaging/alt/install-build-deps.sh" samba-dc bind-utils > "$work/custom.log" 2>&1
+grep -q 'http://good.invalid/altlinux install' "$MOCK_APT_LOG"
 export MOCK_APT_MODE=allfail
 if bash "$repo/packaging/alt/install-build-deps.sh" > "$work/failure.log" 2>&1; then
  echo 'All failed mirrors were accepted'; exit 1
