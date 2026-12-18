@@ -192,6 +192,7 @@ with client.open(base+'/api/v1/audit/samba/events?format=jsonl',timeout=60) as r
  rows=[json.loads(line) for line in response.read().decode().splitlines()]
  assert len([r for r in rows if r['recordType']=='source'])==3
  assert len([r for r in rows if r['recordType']=='event' and r['account']=='AuditFixture'])==520
+ assert any(r.get('type')=='dsdbChange' for r in rows), 'Samba directory change audit missing'
 print('filtered and unfiltered exports verified')
 """
     execute(first,export_client,dict(input={},realm=realm,password=password,ca=ca))
