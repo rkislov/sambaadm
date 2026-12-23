@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="sambaadm — единая панель управления Samba Active Directory на русском языке. Веб-интерфейс, CLI и REST API.">
+  <title>sambaadm — управление Samba Active Directory</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="shell nav">
+      <a href="./" class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>sambaadm</a>
+      <nav aria-label="Разделы сайта">
+        <a href="#features">Возможности</a>
+        <a href="#screenshots">Интерфейс</a>
+        <a href="#installation">Установка</a>
+        <a href="https://github.com/rkislov/sambaadm">GitHub ↗</a>
+      </nav>
+      <a class="button small" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать</a>
+    </div>
+  </header>
+  <main>
+    <section class="hero shell">
+      <div class="hero-copy">
+        <span class="eyebrow"><span class="indicator"></span> Открытый проект для Samba AD</span>
+        <h1>Управление доменом.<br><em>В одном интерфейсе.</em></h1>
+        <p>Пользователи, групповые политики, DNS, службы и репликация Samba Active Directory. Единая русскоязычная панель для администраторов и службы поддержки.</p>
+        <div class="hero-actions">
+          <a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать последнюю версию <span>↗</span></a>
+          <a class="secondary" href="https://github.com/rkislov/sambaadm/blob/main/docs/quick-install.md">Начать установку <span>→</span></a>
+        </div>
+        <div class="platform"><span>ALT Linux p10 / p11</span><span>Web · CLI · REST API</span></div>
+      </div>
+      <figure class="hero-shot">
+        <div class="window"><span></span><span></span><span></span><span class="window-title">sambaadm / Обзор домена</span></div>
+        <img src="assets/domain-dashboard.png" alt="Реальный веб-интерфейс sambaadm со службами и статусом репликации" width="1440" height="1266" fetchpriority="high">
+      </figure>
+    </section>
+    <section class="features-section" id="features">
+      <div class="shell">
+        <div class="section-head"><h2>Инструменты администратора</h2><p>Повседневные операции и обслуживание домена.</p></div>
+        <div class="features">
+          <article><span class="feature-icon" aria-hidden="true">◎</span><h3>Каталог и пользователи</h3><p>Учётные записи, группы, компьютеры, OU, LAPS, восстановление удалённых объектов и диагностика входа.</p></article>
+          <article><span class="feature-icon" aria-hidden="true">▤</span><h3>Групповые политики</h3><p>Редактор параметров GPO, моделирование, управление шаблонами и синхронизация SYSVOL.</p></article>
+          <article><span class="feature-icon" aria-hidden="true">⌘</span><h3>DNS и репликация</h3><p>Зоны, маршрутизация DNS, сайты и контроллеры, роли FSMO, топология и состояние репликации.</p></article>
+          <article><span class="feature-icon" aria-hidden="true">◫</span><h3>Серверные службы</h3><p>Файловые ресурсы, Kea DHCP, CUPS и файловые кластеры. Управление systemd через D-Bus.</p></article>
+          <article><span class="feature-icon" aria-hidden="true">✓</span><h3>Аудит и безопасность</h3><p>JSON-аудит Samba AD, поиск и экспорт событий, журнал действий, подтверждение изменений и Kerberos SSO.</p></article>
+          <article><span class="feature-icon" aria-hidden="true">↻</span><h3>Развёртывание</h3><p>Мастера установки helper, подключения серверов по SSH и HTTPS, создания домена и обслуживания DC.</p></article>
+        </div>
+      </div>
+    </section>
+    <section id="screenshots" class="shell gallery-section">
+      <div class="section-head"><h2>Интерфейс в работе</h2><p>Скриншоты из документации проекта.</p></div>
+      <div class="gallery">
+        <figure><a href="assets/users.png"><img src="assets/users.png" alt="Управление пользователями Samba AD" width="1440" height="560" loading="lazy"></a><figcaption>Управление пользователями</figcaption></figure>
+        <figure><a href="assets/topology.png"><img src="assets/topology.png" alt="Интерактивная карта контроллеров и репликации" width="1440" height="1000" loading="lazy"></a><figcaption>Топология домена</figcaption></figure>
+        <figure><a href="assets/gpo.png"><img src="assets/gpo.png" alt="Управление деревом групповых политик" loading="lazy"></a><figcaption>Групповые политики</figcaption></figure>
+      </div>
+    </section>
+    <section class="install" id="installation">
+      <div class="shell install-inner">
+        <div><h2>Разверните sambaadm</h2><p>Готовые RPM для ALT Linux p10 и p11, архитектуры x86_64 и aarch64. Руководства включают установку на действующий домен и настройку нового леса.</p><a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Перейти к релизам ↗</a></div>
+        <div class="docs">
+          <a href="https://github.com/rkislov/sambaadm/blob/main/docs/quick-install.md"><strong>Быстрая установка</strong><span>→</span></a>
+          <a href="https://github.com/rkislov/sambaadm/blob/main/docs/alt-install.md"><strong>Установка и обновление на ALT</strong><span>→</span></a>
+          <a href="https://github.com/rkislov/sambaadm/blob/main/docs/admin.md"><strong>Руководство администратора</strong><span>→</span></a>
+          <a href="https://github.com/rkislov/sambaadm/blob/main/docs/README.md"><strong>Вся документация</strong><span>→</span></a>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer class="shell footer"><a class="brand" href="./">sambaadm</a><span>Панель управления Samba Active Directory</span><a href="https://github.com/rkislov/sambaadm/issues">Сообщить об ошибке ↗</a><a href="https://github.com/rkislov/sambaadm/blob/main/LICENSE">Лицензия</a></footer>
+</body>
+</html>
