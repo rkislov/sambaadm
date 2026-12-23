@@ -60,6 +60,7 @@
       <section data-role-review role="region" aria-label="Подтверждение настройки роли" hidden><div data-role-preview></div><button type="button" class="btn-primary" data-role-confirm>Подтверждаю — настроить роль</button></section></div>
     </dialog>{{end}}
     <section id="domain-dashboard" aria-label="Domain summary"></section>
+    <section class="setup-card"><h2>{{if eq .Lang "ru"}}Состояние учётных записей{{else}}Account health{{end}}</h2><p>{{if eq .Lang "ru"}}Истечение паролей, ошибки входа и активные блокировки.{{else}}Password expiry, failed logins and active lockouts.{{end}}</p><a class="btn" href="/users/security-dashboard">{{if eq .Lang "ru"}}Открыть дашборд пользователей{{else}}Open user dashboard{{end}}</a></section>
     <details class="dashboard-details" id="dashboard-domain-details">
       <summary>{{if eq .Lang "ru"}}Подробности и диагностика{{else}}Details and diagnostics{{end}}</summary>
     <section id="domain-overview" data-admin="{{if canAdmin .Role}}true{{else}}false{{end}}"></section>

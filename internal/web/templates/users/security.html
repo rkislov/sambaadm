@@ -1,0 +1,45 @@
+{{define "users/security.html"}}
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+  {{template "head" .}}
+  <link rel="stylesheet" href="/static/css/user-security.css">
+  <script src="/static/js/user-security.js" defer></script>
+</head>
+<body>
+  {{template "nav" .}}
+  <main class="container setup-page" data-user-security data-unlock="{{canHelpdesk .Role}}">
+    <a href="/users">← Пользователи</a>
+    <h1>Состояние учётных записей</h1>
+    <form data-security-settings class="user-security-settings">
+      <label>Пароли истекают в течение, дней<input type="number" name="days" min="1" max="365" value="14" required></label>
+      <button class="btn-primary" type="submit">Обновить</button>
+    </form>
+    <p role="status" data-security-notice>Чтение каталога…</p>
+    <section class="user-security-cards" aria-label="Сводка учётных записей">
+      <button type="button" data-category="expired"><span>Пароль истёк</span><strong>—</strong></button>
+      <button type="button" data-category="expiring"><span>Скоро истекает</span><strong>—</strong></button>
+      <button type="button" data-category="mustChange"><span>Требуется смена</span><strong>—</strong></button>
+      <button type="button" data-category="locked"><span>Заблокированы</span><strong>—</strong></button>
+      <button type="button" data-category="unknown"><span>Нет данных</span><strong>—</strong></button>
+    </section>
+    <section class="setup-card">
+      <div class="user-security-tools">
+        <label>Поиск<input type="search" data-security-search placeholder="Логин или имя"></label>
+        <label>Категория<select data-security-category><option value="all">Все выявленные состояния</option><option value="expired">Пароль истёк</option><option value="expiring">Скоро истекает</option><option value="mustChange">Требуется смена</option><option value="locked">Заблокированы</option><option value="unknown">Нет данных</option></select></label>
+      </div>
+      <p class="muted" data-security-controller></p>
+      <div class="console-table-panel">
+        <table>
+          <thead><tr><th>Логин</th><th>Имя</th><th>Пароль</th><th>Действует до</th><th>Ошибочных паролей</th><th>Последняя ошибка</th><th>Блокировка</th>{{if canHelpdesk .Role}}<th>Действие</th>{{end}}</tr></thead>
+          <tbody data-security-rows></tbody>
+        </table>
+      </div>
+      <nav class="user-security-tools" aria-label="Страницы"><span data-security-range></span><button type="button" data-security-prev>Назад</button><button type="button" data-security-next>Далее</button></nav>
+      <p class="muted">Счётчик ошибочных паролей относится к указанному DC. Истечение паролей учитывается для включённых учётных записей. Разблокировка доступна администраторам и сотрудникам службы поддержки после подтверждения.</p>
+    </section>
+  </main>
+  {{template "footer" .}}
+</body>
+</html>
+{{end}}

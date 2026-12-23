@@ -4063,6 +4063,12 @@
                 "403": {"description": "Admin and CSRF required"}
                 "409": {"description": "Stale plan"}
                 "502": {"description": "Preflight LDAP, DRS or helper failure"}
+    "/user-security":
+        "get":
+            "summary": "Account security dashboard from the configured controller"
+            "parameters":
+                - {"name": "days", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 365, "default": 14}}
+            "responses": {"200": {"description": "Password expiry and confirmed lockout summary, including per-DC failed password counts"}, "400": {"description": "Invalid expiry warning interval"}, "403": {"description": "Authenticated directory role required"}}
     "/users/{login}/login-status":
         "get":
             "summary": "Диагностика входа пользователя без проверки пароля"
