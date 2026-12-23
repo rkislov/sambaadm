@@ -11,7 +11,8 @@
   <main class="container" data-console-sections>
     <h1>{{t .Lang "settings.title"}}</h1>
     <div class="console-sections">
-	{{if canAdmin .Role}}<section id="time-settings" class="setup-card"><h2>Время и NTP</h2><p class="muted">Внутренние источники времени и локальная опора изолированного стенда; просмотр состояния и предпросмотр изменений.</p><a class="btn" href="/settings/time">Настройки времени</a></section>{{end}}
+	{{if canAdmin .Role}}<section id="updates" class="setup-card"><h2>Обновления</h2><a href="/settings/updates">Проверить версию и загрузить RPM helper</a></section>{{end}}
+    {{if canAdmin .Role}}<section id="time-settings" class="setup-card"><h2>Время и NTP</h2><p class="muted">Внутренние источники времени и локальная опора изолированного стенда; просмотр состояния и предпросмотр изменений.</p><a class="btn" href="/settings/time">Настройки времени</a></section>{{end}}
     {{if canAdmin .Role}}<section id="connection-settings" class="setup-card"><h2>Сертификаты и подключения</h2><p class="muted">LDAP контроллера, доверенные центры сертификации и HTTPS-helper.</p><a class="btn" href="/settings/certificates">Управлять сертификатами</a><a class="btn" href="/settings/helpers">Установить helper на контроллеры</a></section>{{end}}
     {{if canAdmin .Role}}<section id="ha-mail-settings" class="setup-card"><h2>Почтовые уведомления HA</h2><a class="btn" href="/settings/ha-mail">Настроить SMTP и получателей</a></section>{{end}}
     {{if .Error}}<div class="alert error">{{.Error}}</div>{{end}}

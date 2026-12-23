@@ -1,0 +1,10 @@
+[Unit]
+Description=sambaadm RPM update
+
+[Service]
+ExecStart=/usr/bin/sambaadm online-update-worker
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+PrivateTmp=true
+TimeoutStopSec=10min

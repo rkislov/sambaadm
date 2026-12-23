@@ -41,18 +41,20 @@
       <div class="shell">
         <div class="section-head"><h2>Инструменты администратора</h2><p>Повседневные операции и обслуживание домена.</p></div>
         <div class="features">
-          <article><span class="feature-icon" aria-hidden="true">◎</span><h3>Каталог и пользователи</h3><p>Учётные записи, группы, компьютеры, OU, LAPS, восстановление удалённых объектов и диагностика входа.</p></article>
+          <article><span class="feature-icon" aria-hidden="true">◎</span><h3>Каталог и пользователи</h3><p>Учётные записи, группы, компьютеры, OU, LAPS, восстановление удалённых объектов и диагностика входа. Контроль срока паролей, поиск и разблокировка учётных записей.</p></article>
           <article><span class="feature-icon" aria-hidden="true">▤</span><h3>Групповые политики</h3><p>Редактор параметров GPO, моделирование, управление шаблонами и синхронизация SYSVOL.</p></article>
           <article><span class="feature-icon" aria-hidden="true">⌘</span><h3>DNS и репликация</h3><p>Зоны, маршрутизация DNS, сайты и контроллеры, роли FSMO, топология и состояние репликации.</p></article>
           <article><span class="feature-icon" aria-hidden="true">◫</span><h3>Серверные службы</h3><p>Файловые ресурсы, Kea DHCP, CUPS и файловые кластеры. Управление systemd через D-Bus.</p></article>
           <article><span class="feature-icon" aria-hidden="true">✓</span><h3>Аудит и безопасность</h3><p>JSON-аудит Samba AD, поиск и экспорт событий, журнал действий, подтверждение изменений и Kerberos SSO.</p></article>
-          <article><span class="feature-icon" aria-hidden="true">↻</span><h3>Развёртывание</h3><p>Мастера установки helper, подключения серверов по SSH и HTTPS, создания домена и обслуживания DC.</p></article>
+          <article><span class="feature-icon" aria-hidden="true">↻</span><h3>Развёртывание</h3><p>Мастера установки helper, подключения серверов по SSH и HTTPS, создания домена и обслуживания DC. Проверка релизов GitHub, обновление панели и загрузка RPM helper.</p></article>
         </div>
       </div>
     </section>
     <section id="screenshots" class="shell gallery-section">
       <div class="section-head"><h2>Интерфейс в работе</h2><p>Скриншоты из документации проекта.</p></div>
       <div class="gallery">
+        <figure><a href="assets/accounts.png"><img src="assets/accounts.png" alt="Сроки действия паролей и блокировки" loading="lazy"></a><figcaption>Состояние учётных записей</figcaption></figure>
+        <figure><a href="assets/locked.png"><img src="assets/locked.png" alt="Неудачные попытки входа и разблокировка" loading="lazy"></a><figcaption>Заблокированные пользователи</figcaption></figure>
         <figure><a href="assets/users.png"><img src="assets/users.png" alt="Управление пользователями Samba AD" width="1440" height="560" loading="lazy"></a><figcaption>Управление пользователями</figcaption></figure>
         <figure><a href="assets/topology.png"><img src="assets/topology.png" alt="Интерактивная карта контроллеров и репликации" width="1440" height="1000" loading="lazy"></a><figcaption>Топология домена</figcaption></figure>
         <figure><a href="assets/gpo.png"><img src="assets/gpo.png" alt="Управление деревом групповых политик" loading="lazy"></a><figcaption>Групповые политики</figcaption></figure>

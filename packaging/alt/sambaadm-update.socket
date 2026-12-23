@@ -1,0 +1,13 @@
+[Unit]
+Description=sambaadm online updates
+
+[Socket]
+ListenStream=/run/sambaadm-update.sock
+SocketMode=0660
+SocketGroup=sambaadm
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

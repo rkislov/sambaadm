@@ -1,0 +1,118 @@
+package web
+
+import (
+	"bufio"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"sambaadm/internal/auth"
+	"sambaadm/internal/updates"
+)
+
+type updatePage struct {
+	Current, Error, Status     string
+	Latest                     updates.Release
+	Newer, Install, Enrollment bool
+	Missing                    []string
+}
+
+func (s *Server) onlineUpdates(w http.ResponseWriter, r *http.Request) {
+	if !requireRole(w, r, auth.CanAdmin) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if r.Method == "POST" {
+		action := r.PostFormValue("action")
+		target := r.PostFormValue("target")
+		var err error
+		switch action {
+		case "install":
+			if r.PostFormValue("confirm") != "yes" || !(updates.Release{Tag: target}).Newer(updates.Current()) {
+				http.Error(w, "Проверьте версию и подтвердите установку", 400)
+				return
+			}
+			err = requestInstall(target)
+		case "helper":
+			if target != "x86_64" && target != "aarch64" {
+				http.Error(w, "Недопустимая архитектура", 400)
+				return
+			}
+			err = s.fetchHelper(r, target)
+		default:
+			http.Error(w, "Неизвестная операция", 400)
+			return
+		}
+		if err != nil {
+			if s.audit != nil {
+				s.audit.Failure(sessionFrom(r).Username, "updates."+action, target, r.RemoteAddr, err)
+			}
+			http.Error(w, err.Error(), 502)
+			return
+		}
+		if s.audit != nil {
+			s.audit.Success(sessionFrom(r).Username, "updates."+action, target, r.RemoteAddr)
+		}
+		http.Redirect(w, r, "/settings/updates", 303)
+		return
+	}
+	data := updatePage{Current: updates.Current(), Enrollment: s.cfg.Server.EnrollmentDir != ""}
+	if status, err := os.ReadFile(updates.Status); err == nil {
+		data.Status = string(status)
+	}
+	latest, err := updates.Check(r.Context(), "")
+	if err != nil {
+		data.Error = err.Error()
+	} else {
+		data.Latest = latest
+		data.Newer = latest.Newer(data.Current)
+		_, rpmErr := latest.Find(latest.ServerRPM())
+		socket, sockErr := os.Stat(updates.Socket)
+		data.Install = data.Newer && rpmErr == nil && sockErr == nil && socket.Mode()&os.ModeSocket != 0
+	}
+	for _, arch := range []string{"x86_64", "aarch64"} {
+		if _, err := s.helperPackage(arch); err != nil {
+			data.Missing = append(data.Missing, arch)
+		}
+	}
+	s.render(w, "settings/updates.html", s.page(r, "nav.settings", data))
+}
+func requestInstall(tag string) error {
+	c, err := net.DialTimeout("unix", updates.Socket, 3*time.Second)
+	if err != nil {
+		return fmt.Errorf("служба обновлений недоступна")
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	if _, err = c.Write([]byte(tag)); err != nil {
+		return err
+	}
+	if err = c.(*net.UnixConn).CloseWrite(); err != nil {
+		return err
+	}
+	reply, err := bufio.NewReader(c).ReadString('\n')
+	if err != nil || reply != "OK\n" {
+		return fmt.Errorf("служба не подтвердила запрос, проверьте состояние обновления")
+	}
+	return nil
+}
+func (s *Server) fetchHelper(r *http.Request, arch string) error {
+	if _, err := s.installDir(); err != nil {
+		return err
+	}
+	if _, err := s.helperPackage(arch); err == nil {
+		return nil
+	}
+	release, err := updates.Check(r.Context(), updates.Current())
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(s.cfg.Server.EnrollmentDir, "packages")
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	return release.Download(r.Context(), dir, true, arch)
+}

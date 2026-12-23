@@ -214,6 +214,8 @@ func (s *Server) buildRouter() chi.Router {
 		r.Get("/surveys", s.surveyPage)
 		r.Get("/diagnostics", s.handleDiagnostics)
 		r.Post("/diagnostics/run", s.handleDiagnosticsRun)
+		r.Get("/settings/updates", s.onlineUpdates)
+		r.Post("/settings/updates", s.onlineUpdates)
 		r.Get("/settings/certificates", s.handleCertificates)
 		r.Get("/dns/routing", s.handleDNSRouting)
 		r.Get("/dhcp", s.handleKea)

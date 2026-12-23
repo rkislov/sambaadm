@@ -1,0 +1,46 @@
+{{define "settings/updates.html"}}
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>{{template "head" .}}</head>
+<body>
+{{template "nav" .}}
+<main class="container setup-page">
+  <a href="/settings">← Настройки</a>
+  <h1>Обновления sambaadm</h1>
+  {{with .Content}}
+  <section class="setup-card">
+    <h2>Установлена версия {{.Current}}</h2>
+    {{if .Status}}<p role="status">{{.Status}}</p>{{end}}
+    <a class="btn" href="/settings/updates">Проверить ещё раз</a>
+    {{if .Error}}<p class="error">{{.Error}}</p>{{else}}
+    <h2>{{if .Newer}}Доступно обновление{{else}}Последний стабильный релиз{{end}} · {{.Latest.Tag}}</h2>
+    <a href="https://github.com/rkislov/sambaadm/releases/tag/{{.Latest.Tag}}">Открыть на GitHub ↗</a>
+    <div class="release-notes">{{range .Latest.Lines}}<div>{{.}}</div>{{end}}</div>
+    {{if .Install}}
+    <form method="post" action="/settings/updates">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="target" value="{{.Latest.Tag}}">
+      <label><input type="checkbox" name="confirm" value="yes" required> Подтверждаю обновление панели и перезапуск службы. После перезапуска обновлю страницу для проверки результата.</label>
+      <button type="submit" name="action" value="install">Установить {{.Latest.Tag}}</button>
+    </form>
+    {{else if .Newer}}<p>Для установки нужен RPM текущей архитектуры с SHA-256 и активный сокет sambaadm-update.socket.</p>{{end}}
+    {{end}}
+  </section>
+  <section class="setup-card" id="helper">
+    <h2>Установщики helper · {{.Current}}</h2>
+    {{if .Enrollment}}
+    {{range .Missing}}
+    <form method="post" action="/settings/updates">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="target" value="{{.}}">
+      <button name="action" value="helper" type="submit">Скачать RPM для {{.}} с GitHub</button>
+    </form>
+    {{else}}<p>Оба пакета доступны локально.</p>{{end}}
+    {{else}}<p>Укажите server.enrollment_dir для хранения пакетов.</p>{{end}}
+    <a href="/settings/helpers">К установке helper</a>
+  </section>
+  {{end}}
+</main>
+{{template "footer" .}}
+</body></html>
+{{end}}

@@ -43,6 +43,7 @@ install -m755 %{payload_dir}/samba-domain-init %buildroot/usr/sbin/samba-domain-
 install -m755 %{payload_dir}/sambaadm-setup %buildroot/usr/sbin/sambaadm-setup
 install -m755 %{payload_dir}/sambaadm-renew-certificates %buildroot/usr/sbin/sambaadm-renew-certificates
 install -m755 %{payload_dir}/sambaadm-package %buildroot/usr/sbin/sambaadm-package
+install -m644 %{payload_dir}/sambaadm-update.socket %{payload_dir}/sambaadm-update@.service %buildroot/lib/systemd/system/
 install -m644 %{payload_dir}/sambaadm.service %buildroot/lib/systemd/system/sambaadm.service
 install -m640 %{payload_dir}/config.yaml %buildroot/etc/sambaadm/config.yaml
 install -m600 %{payload_dir}/env %buildroot/etc/sambaadm/env
@@ -66,6 +67,7 @@ echo 'Новый контроллер или файловый сервер: sudo
 
 %preun
 if [ "$1" -eq 0 ] && [ -d /run/systemd/system ]; then
+    systemctl disable --now sambaadm-update.socket || :
     systemctl stop sambaadm.service || :
     systemctl disable sambaadm.service || :
 fi
@@ -86,6 +88,8 @@ fi
 /usr/sbin/samba-server-init
 /usr/sbin/sambaadm-renew-certificates
 /usr/libexec/sambaadm-prepare-logs
+/lib/systemd/system/sambaadm-update.socket
+/lib/systemd/system/sambaadm-update@.service
 /lib/systemd/system/sambaadm.service
 %dir %attr(0750,root,sambaadm) /etc/sambaadm
 %config(noreplace) %attr(0640,root,sambaadm) /etc/sambaadm/config.yaml
