@@ -178,6 +178,7 @@ var serveCmd = &cobra.Command{
 		}
 		monitorCtx, stopMonitor := context.WithCancel(cmd.Context())
 		defer stopMonitor()
+		go srv.MonitorUpdates(monitorCtx)
 		go srv.MonitorHA(monitorCtx)
 		go srv.MonitorHAMail(monitorCtx)
 		go srv.MonitorPrinting(monitorCtx)

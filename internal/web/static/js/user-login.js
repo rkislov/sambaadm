@@ -9,6 +9,11 @@ window.sambaadmUserLogin=function({container,request,path,canUnlock,current,onCh
   body.replaceChildren();body.append(el('p',model.login+' · DC: '+model.controller),el('p','Проверено: '+window.sambaadmFormatTime(model.observedAt),'muted'));
   for(const check of model.checks||[]){const row=el('section','','login-check login-check-'+check.state);row.append(el('h4',check.title),el('p',check.detail));body.append(row);}
   if(model.resultantPSO){const policy=el('section','','login-check');policy.append(el('h4','Результирующая парольная политика (PSO)'),el('p',model.resultantPSO,'mono'));body.append(policy);}
+  if (canUnlock) {
+    const link = el('a', 'Диагностика блокировок по всем контроллерам');
+    link.href = '/users/lockouts?login=' + encodeURIComponent(model.login);
+    body.append(link);
+  }
   if(canUnlock&&model.canUnlock){
    const form=el('form','','workspace-form'),label=el('label','Подтверждаю снятие блокировки пользователя '+model.login),confirm=el('input'),unlock=el('button','Разблокировать пользователя');confirm.type='checkbox';confirm.required=true;label.prepend(confirm);unlock.type='submit';form.append(label,unlock);body.append(form);
    form.addEventListener('submit',async event=>{event.preventDefault();if(working||!form.reportValidity())return;working=true;unlock.disabled=true;refresh.disabled=true;notice.textContent='Снимаем блокировку и проверяем результат…';const id=++serial;

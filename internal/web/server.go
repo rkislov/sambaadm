@@ -55,6 +55,8 @@ type Server struct {
 	enrollMu            sync.Mutex
 	helperInstallMu     sync.Mutex
 	helperInstallActive bool
+	panelUpdating       bool
+	release             releaseMonitor
 	surveyMu            sync.Mutex
 	cfg                 *config.Config
 	svcs                *service.Services
@@ -179,6 +181,7 @@ func (s *Server) buildRouter() chi.Router {
 		r.Use(s.shareNodeContext)
 		r.Get("/", s.handleDashboard)
 		r.Get("/users", s.handleWorkspace)
+		r.Get("/users/lockouts", s.lockouts)
 		r.Get("/users/security-dashboard", s.handleUserSecurityDashboard)
 		r.Get("/users/new", s.handleUserCreateForm)
 		r.Post("/users", s.handleUserCreatePost)
@@ -584,6 +587,11 @@ func (s *Server) page(r *http.Request, titleKey string, content any) pageData {
 		pd.SSOUser = sess.AuthMethod == "kerberos"
 		pd.User = sess.Username
 		pd.Role = sess.Role
+		if auth.CanAdmin(sess.Role) {
+			s.release.mu.Lock()
+			pd.AvailableUpdate = s.release.available
+			s.release.mu.Unlock()
+		}
 		pd.CSRF = sess.CSRFToken
 		pd.HelperSession = s.sessions.HasHelperCredentials(sess.ID)
 		pd.LegacyCN = sess.AllowLegacyCN
@@ -593,20 +601,21 @@ func (s *Server) page(r *http.Request, titleKey string, content any) pageData {
 }
 
 type pageData struct {
-	HostNode       string
-	SSOEnabled     bool
-	SSOAuto        bool
-	SSOUser        bool
-	LegacyCN       bool
-	SkipLDAPVerify bool
-	HelperSession  bool
-	Title          string
-	User           string
-	Role           auth.Role
-	Lang           i18n.Lang
-	CSRF           string
-	Active         string
-	Content        any
-	Flash          string
-	Error          string
+	AvailableUpdate string
+	HostNode        string
+	SSOEnabled      bool
+	SSOAuto         bool
+	SSOUser         bool
+	LegacyCN        bool
+	SkipLDAPVerify  bool
+	HelperSession   bool
+	Title           string
+	User            string
+	Role            auth.Role
+	Lang            i18n.Lang
+	CSRF            string
+	Active          string
+	Content         any
+	Flash           string
+	Error           string
 }

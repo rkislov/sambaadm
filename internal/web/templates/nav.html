@@ -62,6 +62,7 @@
     <a href="https://github.com/rkislov/sambaadm/blob/main/docs/caja-plugin.md" target="_blank" rel="noopener noreferrer"><span class="nav-tile-icon">▣</span><span>Плагин Caja</span></a>
   </nav></details>
   <div class="user">
+    {{if .AvailableUpdate}}<a href="/settings/updates">Обновить до {{.AvailableUpdate}}</a>{{end}}
     {{if canRead .Role}}
     <button id="ha-notification-bell" type="button" aria-haspopup="dialog" aria-controls="ha-notifications"
             aria-label="{{if eq .Lang "ru"}}Уведомления{{else}}Notifications{{end}}">

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"sambaadm/internal/config"
 	"sambaadm/internal/filecluster"
 	"sambaadm/internal/policy"
+	"sambaadm/internal/version"
 )
 
 type HostOperation struct {
@@ -178,7 +180,7 @@ func (s *Services) HelperDispatch(ctx context.Context, cfg *config.Config, metho
 		return helperCertificate(ctx, cfg, method, raw)
 	}
 	if method == "health" {
-		return map[string]any{"protocol": agent.Version, "credential_protocol": agent.CredentialVersion, "node": cfg.Helper.Node}, nil
+		return map[string]any{"protocol": agent.Version, "credential_protocol": agent.CredentialVersion, "node": cfg.Helper.Node, "version": version.Version, "arch": runtime.GOARCH}, nil
 	}
 	if method == "rodc.preload" {
 		return runLocalRODCPreload(ctx, cfg.Helper.Node, raw)

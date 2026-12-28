@@ -2,6 +2,7 @@ package web
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -14,6 +15,10 @@ import (
 )
 
 type updatePage struct {
+	Scheduled                  bool
+	NodeError                  string
+	Nodes                      []helperUpdateRow
+	History                    []updateHistory
 	Current, Error, Status     string
 	Latest                     updates.Release
 	Newer, Install, Enrollment bool
@@ -30,12 +35,31 @@ func (s *Server) onlineUpdates(w http.ResponseWriter, r *http.Request) {
 		target := r.PostFormValue("target")
 		var err error
 		switch action {
+		case "schedule":
+			if target != "on" && target != "off" {
+				http.Error(w, "Некорректное расписание", 400)
+				return
+			}
+			err = s.setScheduled(target == "on")
 		case "install":
 			if r.PostFormValue("confirm") != "yes" || !(updates.Release{Tag: target}).Newer(updates.Current()) {
 				http.Error(w, "Проверьте версию и подтвердите установку", 400)
 				return
 			}
-			err = requestInstall(target)
+			s.helperInstallMu.Lock()
+			running := s.helperInstallActive || s.panelUpdating
+			if !running {
+				s.panelUpdating = true
+			}
+			s.helperInstallMu.Unlock()
+			if running {
+				http.Error(w, "Дождитесь завершения установки helper", 409)
+				return
+			}
+			err = s.requestInstall(target)
+			if err != nil {
+				s.finishPanelUpdate()
+			}
 		case "helper":
 			if target != "x86_64" && target != "aarch64" {
 				http.Error(w, "Недопустимая архитектура", 400)
@@ -63,7 +87,12 @@ func (s *Server) onlineUpdates(w http.ResponseWriter, r *http.Request) {
 	if status, err := os.ReadFile(updates.Status); err == nil {
 		data.Status = string(status)
 	}
-	latest, err := updates.Check(r.Context(), "")
+	data.Scheduled = s.scheduled()
+	data.History = s.recentUpdates()
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	s.helperOverview(ctx, &data)
+	latest, err := s.checkRelease(r.Context())
 	if err != nil {
 		data.Error = err.Error()
 	} else {
@@ -80,12 +109,22 @@ func (s *Server) onlineUpdates(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "settings/updates.html", s.page(r, "nav.settings", data))
 }
-func requestInstall(tag string) error {
+func (s *Server) finishPanelUpdate() {
+	s.helperInstallMu.Lock()
+	s.panelUpdating = false
+	s.helperInstallMu.Unlock()
+}
+func (s *Server) requestInstall(tag string) error {
 	c, err := net.DialTimeout("unix", updates.Socket, 3*time.Second)
 	if err != nil {
 		return fmt.Errorf("служба обновлений недоступна")
 	}
-	defer c.Close()
+	accepted := false
+	defer func() {
+		if !accepted {
+			c.Close()
+		}
+	}()
 	c.SetDeadline(time.Now().Add(5 * time.Second))
 	if _, err = c.Write([]byte(tag)); err != nil {
 		return err
@@ -97,6 +136,16 @@ func requestInstall(tag string) error {
 	if err != nil || reply != "OK\n" {
 		return fmt.Errorf("служба не подтвердила запрос, проверьте состояние обновления")
 	}
+	// The socket closes when the independent RPM worker exits. Keep helper
+	// deployments blocked until then, even if the administrator closes the tab.
+	accepted = true
+	go func() {
+		defer c.Close()
+		defer s.finishPanelUpdate()
+		c.SetReadDeadline(time.Now().Add(20 * time.Minute))
+		var b [1]byte
+		_, _ = c.Read(b[:])
+	}()
 	return nil
 }
 func (s *Server) fetchHelper(r *http.Request, arch string) error {

@@ -36,6 +36,8 @@ type Release struct {
 	Assets            []Asset
 }
 
+func Stable(tag string) bool { return stable.MatchString(tag) }
+
 func Current() string { return "v" + strings.TrimPrefix(version.Version, "v") }
 func (r Release) Newer(current string) bool {
 	if !stable.MatchString(r.Tag) || !stable.MatchString(current) {

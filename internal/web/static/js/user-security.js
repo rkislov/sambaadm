@@ -45,6 +45,9 @@
       }
       if (canUnlock) {
         const td = make('td','');
+        const diagnostics = make('a', 'Диагностика');
+        diagnostics.href = '/users/lockouts?login=' + encodeURIComponent(row.login);
+        td.append(diagnostics, document.createTextNode(" "));
         if (row.lockout === 'locked' && row.revision) {
           const button = make('button','Разблокировать');
           button.type='button';button.disabled=busy;

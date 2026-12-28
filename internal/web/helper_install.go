@@ -32,6 +32,7 @@ import (
 	"sambaadm/internal/bootstrap"
 	"sambaadm/internal/config"
 	"sambaadm/internal/service"
+	"sambaadm/internal/updates"
 	"sambaadm/internal/version"
 )
 
@@ -43,6 +44,7 @@ type helperInstallNode struct {
 	Error       string   `json:"error,omitempty"`
 }
 type helperInstallJob struct {
+	Target  string              `json:"target,omitempty"`
 	ID      string              `json:"id"`
 	Actor   string              `json:"actor"`
 	Created time.Time           `json:"created"`
@@ -227,6 +229,7 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
+		UpdateOnly   bool     `json:"updateOnly"`
 		NewNode      string   `json:"newNode"`
 		Action       string   `json:"action"`
 		ID           string   `json:"id"`
@@ -256,16 +259,28 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "Некорректный порт SSH"})
 			return
 		}
-		dcs, e := s.svcs.Sites.Controllers(r.Context())
-		if e != nil {
-			upstreamError(w, e)
-			return
+		var target string
+		var err error
+		if in.UpdateOnly {
+			target = updates.Current()
+			if in.NewNode != "" || !updates.Stable(target) {
+				writeJSON(w, 400, map[string]string{"error": "Нужна релизная панель и зарегистрированные узлы"})
+				return
+			}
+			err = s.validateUpdateNodes(in.Nodes)
+		} else {
+			dcs, e := s.svcs.Sites.Controllers(r.Context())
+			if e != nil {
+				upstreamError(w, e)
+				return
+			}
+			err = validateHelperInstallNodes(in.Nodes, in.NewNode, dnsFromBaseDN(s.cfg.LDAP.BaseDN), dcs)
 		}
-		if err := validateHelperInstallNodes(in.Nodes, in.NewNode, dnsFromBaseDN(s.cfg.LDAP.BaseDN), dcs); err != nil {
+		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
-		j := &helperInstallJob{ID: uuid.NewString(), Actor: actor, Created: time.Now().UTC(), Status: "ready", Port: in.Port, Nodes: []helperInstallNode{}}
+		j := &helperInstallJob{Target: target, ID: uuid.NewString(), Actor: actor, Created: time.Now().UTC(), Status: "ready", Port: in.Port, Nodes: []helperInstallNode{}}
 		j.Nodes = make([]helperInstallNode, len(in.Nodes))
 		var probes sync.WaitGroup
 		for i, n := range in.Nodes {
@@ -284,17 +299,17 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 			}(i, n)
 		}
 		probes.Wait()
-		ready := false
+		ready := 0
 		for _, node := range j.Nodes {
 			if node.Phase == "ready" {
-				ready = true
+				ready++
 			}
 		}
-		if !ready {
+		if ready == 0 || (j.Target != "" && ready != len(j.Nodes)) {
 			j.Status = "failed"
 		}
 		s.helperInstallMu.Lock()
-		e = s.saveInstall(j)
+		e := s.saveInstall(j)
 		s.helperInstallMu.Unlock()
 		if e != nil {
 			upstreamError(w, e)
@@ -339,7 +354,12 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "План установки не найден"})
 		return
 	}
-	if s.helperInstallActive || j.Status != "ready" || time.Since(j.Created) > 15*time.Minute {
+	if j.Target != "" && (in.Replace || j.Target != updates.Current()) {
+		s.helperInstallMu.Unlock()
+		writeJSON(w, 409, map[string]string{"error": "Перепривязка или смена версии требует нового плана"})
+		return
+	}
+	if s.panelUpdating || s.helperInstallActive || j.Status != "ready" || time.Since(j.Created) > 15*time.Minute {
 		s.helperInstallMu.Unlock()
 		writeJSON(w, 409, map[string]string{"error": "План уже использован, истёк или другая установка ещё выполняется. Проверьте контроллеры заново."})
 		return
@@ -424,6 +444,10 @@ func (s *Server) runHelperInstall(j *helperInstallJob, user, password, rootPassw
 		s.helperInstallMu.Unlock()
 	}()
 	success := 0
+	action := "helper.install.node"
+	if j.Target != "" {
+		action = "helper.update.node"
+	}
 	for i := range j.Nodes {
 		if j.Nodes[i].Phase == "failed" {
 			continue
@@ -439,13 +463,23 @@ func (s *Server) runHelperInstall(j *helperInstallJob, user, password, rootPassw
 			s.helperInstallMu.Unlock()
 			s.installLog(j, i, "failed", safe)
 			if s.audit != nil {
-				s.audit.Failure(j.Actor, "helper.install.node", j.Nodes[i].Node, ip, errors.New(safe))
+				s.audit.Failure(j.Actor, action, j.Nodes[i].Node, ip, errors.New(safe))
+			}
+			if j.Target != "" {
+				for k := i + 1; k < len(j.Nodes); k++ {
+					s.installLog(j, k, "skipped", "Очередь остановлена после ошибки на предыдущем узле")
+				}
+				break
 			}
 		} else {
 			success++
-			s.installLog(j, i, "complete", "Helper установлен, подписанный запрос по HTTPS проверен, привязка готова")
+			message := "Helper установлен, подписанный запрос по HTTPS проверен, привязка готова"
+			if j.Target != "" {
+				message = "Helper " + j.Target + " проверен, привязка сохранена"
+			}
+			s.installLog(j, i, "complete", message)
 			if s.audit != nil {
-				s.audit.Success(j.Actor, "helper.install.node", j.Nodes[i].Node, ip)
+				s.audit.Success(j.Actor, action, j.Nodes[i].Node, ip)
 			}
 		}
 	}
@@ -651,6 +685,12 @@ func (s *Server) installOneHelper(ctx context.Context, j *helperInstallJob, i in
 		}
 	}
 	log := func(line string) { s.installLog(j, i, "", line, password, rootPassword) }
+	if j.Target != "" {
+		if !registered || replace {
+			return fmt.Errorf("регистрация изменилась, проверьте список узлов")
+		}
+		return s.upgradeHelper(ctx, j, i, client, &agent.Client{Config: cfg}, temp, arch, rootPassword, sha, log)
+	}
 	// Preflight is separate from installation: never alter a configured foreign helper silently.
 	preflight := "set -eu\ncommand -v apt-get >/dev/null || { echo Настройте репозитории ALT Linux; exit 1; }\nrepo_log=$(mktemp)\ntrap 'rm -f -- \"$repo_log\"' EXIT\nif ! apt-get update >\"$repo_log\" 2>&1; then cat \"$repo_log\"; echo Настройте доступные репозитории ALT Linux; exit 1; fi\nif grep -E '^(Err|E:|W:.*(failed|fetch|resolve))|Some index files failed' \"$repo_log\"; then echo Настройте доступные репозитории ALT Linux; exit 1; fi\nfor package in coreutils systemd shadow-utils openssl python3; do apt-cache policy \"$package\" | grep -E 'Candidate:.*[^[:space:]]' | grep -v '(none)' >/dev/null || { echo Недоступен пакет \"$package\". Настройте репозитории; exit 1; }; done\nif [ -s /etc/sambaadm-helper/config.yaml ]; then echo SAMBAADM_EXISTING; fi\ncommand -v rpm >/dev/null\ncommand -v systemctl >/dev/null\n\n"
 	preflight += "case \"$(testparm -s --parameter-name='server role' 2>/dev/null || :)\" in 'member server') printf '\\nSAMBAADM_ROLE=member\\n';; esac\n"

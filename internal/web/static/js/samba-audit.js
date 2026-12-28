@@ -155,6 +155,12 @@
       }
     });
   }
+  const account = new URLSearchParams(location.search).get('account');
+  if (account && account.length <= 256) {
+    filter.elements.account.value = account;
+    filter.scrollIntoView();
+    filter.requestSubmit();
+  }
   (async () => {
     try {
       const controllers = await api('/api/v1/sites/controllers');

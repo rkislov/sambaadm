@@ -1,7 +1,7 @@
 {{define "settings/updates.html"}}
 <!DOCTYPE html>
 <html lang="{{.Lang}}">
-<head>{{template "head" .}}</head>
+<head>{{template "head" .}}<script src="/static/js/update-center.js" defer></script></head>
 <body>
 {{template "nav" .}}
 <main class="container setup-page">
@@ -11,6 +11,16 @@
   <section class="setup-card">
     <h2>Установлена версия {{.Current}}</h2>
     {{if .Status}}<p role="status">{{.Status}}</p>{{end}}
+    <form method="post" action="/settings/updates">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="action" value="schedule">
+      {{if .Scheduled}}
+      <p>Проверка GitHub при запуске и каждые 6 часов включена. Администраторы увидят ссылку на новую версию в шапке панели.</p>
+      <button name="target" value="off">Отключить проверку по расписанию</button>
+      {{else}}
+      <button name="target" value="on">Проверять GitHub каждые 6 часов</button>
+      {{end}}
+    </form>
     <a class="btn" href="/settings/updates">Проверить ещё раз</a>
     {{if .Error}}<p class="error">{{.Error}}</p>{{else}}
     <h2>{{if .Newer}}Доступно обновление{{else}}Последний стабильный релиз{{end}} · {{.Latest.Tag}}</h2>
@@ -26,6 +36,28 @@
     {{else if .Newer}}<p>Для установки нужен RPM текущей архитектуры с SHA-256 и активный сокет sambaadm-update.socket.</p>{{end}}
     {{end}}
   </section>
+  <section class="setup-card">
+    <h2>Подключённые helper</h2>
+    {{if .NodeError}}<p class="error">{{.NodeError}}</p>{{end}}
+    {{if .Nodes}}
+    <form action="/settings/helpers" method="get" data-update-nodes>
+      <input type="hidden" name="mode" value="update">
+      <div class="console-table-panel">
+        <table>
+          <thead><tr><th>Узел</th><th>Роль</th><th>Версия</th><th>Архитектура</th><th>Состояние</th></tr></thead>
+          <tbody>{{range .Nodes}}
+            <tr><td><label><input type="checkbox" name="node" value="{{.Node}}" {{if not .Selectable}}disabled{{end}}> {{.Node}}</label></td><td>{{.Role}}</td><td>{{or .Version "—"}}</td><td>{{or .Arch "—"}}</td><td>{{.State}}</td></tr>
+          {{end}}</tbody>
+        </table>
+      </div>
+      {{if .Enrollment}}
+      <p>Выберите до 16 узлов. Мастер проверит SSH и обновит helper по очереди до версии панели. При ошибке очередь остановится.</p>
+      <button type="submit">Подготовить обновление выбранных узлов</button>
+      <span data-selection-count role="status"></span>
+      {{end}}
+    </form>
+    {{else}}<p>Нет зарегистрированных узлов.</p>{{end}}
+  </section>
   <section class="setup-card" id="helper">
     <h2>Установщики helper · {{.Current}}</h2>
     {{if .Enrollment}}
@@ -39,6 +71,17 @@
     {{else}}<p>Укажите server.enrollment_dir для хранения пакетов.</p>{{end}}
     <a href="/settings/helpers">К установке helper</a>
   </section>
+  {{if .History}}
+  <section class="setup-card">
+    <h2>Последние операции</h2>
+    <div class="console-table-panel">
+      <table>
+        <thead><tr><th>Время UTC</th><th>Администратор</th><th>Операция</th><th>Цель</th><th>Результат</th></tr></thead>
+        <tbody>{{range .History}}<tr><td>{{.Time.Format "02.01.2006 15:04:05"}}</td><td>{{.Actor}}</td><td>{{.Action}}</td><td>{{.Target}}</td><td>{{.Result}}</td></tr>{{end}}</tbody>
+      </table>
+    </div>
+  </section>
+  {{end}}
   {{end}}
 </main>
 {{template "footer" .}}
