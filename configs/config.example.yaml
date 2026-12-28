@@ -6,6 +6,15 @@ server:
   #   cert: /etc/sambaadm/server.crt
   #   key:  /etc/sambaadm/server.key
   metrics: true
+  # Optional control centre settings. Never put tokens or DSNs in this file.
+  history_days: 180
+  # operations_dsn_env: SAMBAADM_OPERATIONS_DSN
+  # legacy_os: ["Windows 7", "Windows XP"]
+  # metrics_token_env: SAMBAADM_METRICS_TOKEN
+  # domains:
+  #   - name: branch.example.org
+  #     url: https://panel.branch.example.org
+  #     token_env: SAMBAADM_BRANCH_TOKEN
   # Private local CA and uploaded LDAP trust; include in server backups.
   certificate_dir: /var/lib/sambaadm/certificates
   # Private logical domain object snapshots, local to the sambaadm server.

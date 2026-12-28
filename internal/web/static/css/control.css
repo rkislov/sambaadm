@@ -1,0 +1,102 @@
+[data-control] .setup-card {
+  margin-block: 1rem;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+[data-control] .ctrl-table {
+  overflow: auto;
+  max-height: 38rem;
+}
+[data-control] table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+[data-control] th,
+[data-control] td {
+  padding: 0.75rem;
+  vertical-align: top;
+  min-width: 6rem;
+  max-width: 38rem;
+  border-bottom: 1px solid #d5e0e5;
+  overflow-wrap: anywhere;
+}
+[data-control] th {
+  position: sticky;
+  top: 0;
+  background: #edf6f5;
+  color: #204344;
+}
+[data-control] summary {
+  cursor: pointer;
+  padding: 0.6rem 0;
+}
+[data-control] .ctrl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 0.75rem;
+}
+[data-control] .ctrl-cards div {
+  padding: 1rem;
+  border: 1px solid #badbd5;
+  border-top: 3px solid #148479;
+  border-radius: 0.7rem;
+}
+[data-control] .ctrl-cards strong {
+  font-size: 1.55rem;
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+[data-control] .bad {
+  color: #ae3e24;
+}
+[data-control] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 26rem;
+  overflow: auto;
+  padding: 0.75rem;
+}
+[data-control] button[aria-pressed='true'] {
+  background: #12665e;
+  color: white;
+}
+[data-control] input,
+[data-control] select,
+[data-control] textarea {
+  max-width: 100%;
+}
+[data-control] .ctrl-nodes {
+  display: flex;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+  margin: 1rem 0;
+}
+[data-control] [hidden] {
+  display: none !important;
+}
+[data-control] canvas {
+  width: 100%;
+  height: 220px;
+}
+[data-control][aria-busy='true'] button {
+  pointer-events: none;
+  opacity: 0.5;
+}
+@media print {
+  header,
+  nav,
+  footer,
+  button,
+  #control-tools {
+    display: none !important;
+  }
+  [data-control] .ctrl-table,
+  [data-control] pre {
+    max-height: none;
+    overflow: visible;
+  }
+  [data-control] tr {
+    break-inside: avoid;
+  }
+}

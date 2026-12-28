@@ -1,0 +1,286 @@
+{
+  "title": "sambaadm · Состояние доменов",
+  "uid": "sambaadm-ops",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "__inputs": [
+    {
+      "name": "DS_PROMETHEUS",
+      "label": "Prometheus",
+      "type": "datasource",
+      "pluginId": "prometheus",
+      "pluginName": "Prometheus"
+    }
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Helper",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_helper_up",
+          "legendFormat": "{{domain}} · {{dc}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Репликация",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_replication_ok",
+          "legendFormat": "{{domain}} · {{dc}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "DNS",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_dns_up",
+          "legendFormat": "{{domain}} · {{dc}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "LDAP",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_ldap_up",
+          "legendFormat": "{{domain}} · {{dc}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "LDAPS",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_ldaps_up",
+          "legendFormat": "{{domain}} · {{dc}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Kerberos",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_kerberos_up",
+          "legendFormat": "{{domain}} · {{dc}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Срок сертификата, дней",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_certificate_days",
+          "legendFormat": "{{domain}} · {{dc}}"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Смещение времени, с",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_clock_offset_seconds",
+          "legendFormat": "{{domain}} · {{dc}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Заблокированные записи",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_locked_users",
+          "legendFormat": "{{domain}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Возраст копии, ч",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_backup_age_hours",
+          "legendFormat": "{{domain}}"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Совпадение версий SYSVOL",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_sysvol_versions_match",
+          "legendFormat": "{{domain}}"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Возраст снимка, с",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 40,
+        "h": 8,
+        "w": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - sambaadm_snapshot_timestamp_seconds",
+          "legendFormat": "{{domain}}"
+        }
+      ]
+    }
+  ]
+}

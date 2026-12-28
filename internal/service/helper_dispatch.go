@@ -179,6 +179,15 @@ func (s *Services) HelperDispatch(ctx context.Context, cfg *config.Config, metho
 	if strings.HasPrefix(method, "certificate.") {
 		return helperCertificate(ctx, cfg, method, raw)
 	}
+	if method == "fleet.dependencies" {
+		return fleetDependencies(), nil
+	}
+	if method == "fleet.posture" {
+		return fleetPosture(ctx), nil
+	}
+	if method == "fleet.policies" {
+		return policyManifest(ctx, "/var/lib/samba/sysvol")
+	}
 	if method == "fleet.clock" {
 		return fleetClock(ctx), nil
 	}

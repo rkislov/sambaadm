@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -26,10 +27,12 @@ import (
 
 type FleetInput struct{ Action, Target, Value, Revision string }
 type FleetResult struct {
-	Summary, Revision, Policy, OS, CPU string
-	RAM, Disk, FreeDisk                uint64
-	Packages                           []string
-	Units                              []ServiceUnit
+	LDAPStrong, Signing, Samba, Routes, RAID, Updates, Repo string
+	Network, SMART, Disks                                   []string
+	Summary, Revision, Policy, OS, CPU                      string
+	RAM, Disk, FreeDisk                                     uint64
+	Packages                                                []string
+	Units                                                   []ServiceUnit
 }
 type FleetClock struct {
 	Time   time.Time
@@ -97,6 +100,7 @@ func fleetInventory(ctx context.Context, cfg *config.Config) FleetResult {
 		out.Packages = strings.FieldsFunc(string(raw), func(r rune) bool { return r == '\n' })
 		slices.Sort(out.Packages)
 	}
+	inspectFleet(ctx, &out)
 	out.Units = observeHostServices(ctx, cfg).Services
 	for _, unit := range FleetOptions()["service"] {
 		if value, e := systemd.Run(ctx, "show", "-p", "LoadState,ActiveState", "--value", unit); e == nil {
@@ -123,6 +127,27 @@ const fleetDir = "/etc/sambaadm-managed"
 
 func fleetFile(in FleetInput) (string, string, error) {
 	switch in.Action {
+	case "repository":
+		const path = "/etc/apt/sources.list.d/sambaadm.list"
+		if in.Value == "off" {
+			return path, "", nil
+		}
+		if in.Value == "p10" || in.Value == "p11" {
+			release, e := os.ReadFile("/etc/os-release")
+			if e != nil {
+				return "", "", e
+			}
+			for _, line := range strings.Split(string(release), "\n") {
+				if v, ok := strings.CutPrefix(line, "VERSION_ID="); ok && "p"+strings.Split(strings.Trim(v, "\""), ".")[0] == in.Value {
+					arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64", "386": "i586"}[runtime.GOARCH]
+					if arch == "" {
+						return "", "", errors.New("архитектура не поддерживается")
+					}
+					return path, fmt.Sprintf("rpm [alt] https://ftp.altlinux.org/pub/distributions/ALTLinux/%s/branch %s classic\nrpm [alt] https://ftp.altlinux.org/pub/distributions/ALTLinux/%s/branch noarch classic\n", in.Value, arch, in.Value), nil
+				}
+			}
+		}
+		return "", "", errors.New("укажите ветку установленной ОС p10 или p11")
 	case "ssh":
 		if in.Value == "" {
 			return fleetDir + "/authorized_keys", "", nil
@@ -243,7 +268,7 @@ func runFleet(ctx context.Context, cfg *config.Config, method string, in FleetIn
 		}
 		out.Summary = in.Value + " " + in.Target + "\n" + info
 		apply = func() error { _, err := systemd.Run(ctx, in.Value, in.Target); return err }
-	case "ca", "banner", "ssh":
+	case "ca", "banner", "ssh", "repository":
 		path, value, e := fleetFile(in)
 		if e != nil {
 			return out, e
@@ -271,7 +296,7 @@ func runFleet(ctx context.Context, cfg *config.Config, method string, in FleetIn
 			key, _, _, _, _ := ssh.ParseAuthorizedKey([]byte(value))
 			out.Summary += "\n" + ssh.FingerprintSHA256(key)
 		}
-		if in.Action == "banner" {
+		if in.Action == "banner" || in.Action == "repository" {
 			out.Summary += "\n" + value
 		}
 		apply = func() error {

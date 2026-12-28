@@ -2,7 +2,10 @@ package ldap
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"time"
 
 	"github.com/go-ldap/ldap/v3"
 )
@@ -34,6 +37,36 @@ func ScopeSubtree() *int {
 
 // Search performs a paged search and returns all entries.
 func (c *Client) Search(ctx context.Context, opts SearchOptions) ([]*ldap.Entry, error) {
+	return retryLDAPRead(ctx, c.service, func() ([]*ldap.Entry, error) { return c.searchOnce(ctx, opts) })
+}
+
+func retryLDAPRead[T any](ctx context.Context, service bool, read func() (T, error)) (T, error) {
+	for attempt := 0; ; attempt++ {
+		result, err := read()
+		if err == nil || !service || attempt >= 2 || !transientLDAPRead(err) {
+			return result, err
+		}
+		select {
+		case <-ctx.Done():
+			return result, ctx.Err()
+		case <-time.After(time.Duration(1<<attempt) * time.Second):
+		}
+	}
+}
+func transientLDAPRead(err error) bool {
+	var le *ldap.Error
+	if errors.As(err, &le) {
+		switch le.ResultCode {
+		case ldap.LDAPResultBusy, ldap.LDAPResultUnavailable, ldap.ErrorNetwork:
+			return true
+		default:
+			return false
+		}
+	}
+	var ne net.Error
+	return errors.As(err, &ne)
+}
+func (c *Client) searchOnce(ctx context.Context, opts SearchOptions) ([]*ldap.Entry, error) {
 	conn, err := c.Conn(ctx)
 	if err != nil {
 		return nil, err
@@ -112,6 +145,9 @@ func (c *Client) SearchOne(ctx context.Context, opts SearchOptions) (*ldap.Entry
 
 // RootDSE reads server metadata without applying the client's default base DN.
 func (c *Client) RootDSE(ctx context.Context, attrs ...string) (*ldap.Entry, error) {
+	return retryLDAPRead(ctx, c.service, func() (*ldap.Entry, error) { return c.rootOnce(ctx, attrs...) })
+}
+func (c *Client) rootOnce(ctx context.Context, attrs ...string) (*ldap.Entry, error) {
 	conn, err := c.Conn(ctx)
 	if err != nil {
 		return nil, err

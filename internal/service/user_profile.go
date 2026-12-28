@@ -121,6 +121,7 @@ func (s *UserService) Update(ctx context.Context, login string, in UpdateUserInp
 }
 
 type UserGroup struct {
+	Nested  bool   `json:"nested,omitempty"`
 	DN      string `json:"dn"`
 	Name    string `json:"name"`
 	Primary bool   `json:"primary"`
@@ -158,7 +159,7 @@ func (s *UserService) membershipsForEntry(ctx context.Context, entry *ldap.Entry
 		if name == "" {
 			name = g.GetAttributeValue("cn")
 		}
-		out = append(out, UserGroup{g.DN, name, len(primarySID) > 0 && string(primarySID) == string(g.GetRawAttributeValue("objectSid"))})
+		out = append(out, UserGroup{DN: g.DN, Name: name, Primary: len(primarySID) > 0 && string(primarySID) == string(g.GetRawAttributeValue("objectSid"))})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Primary != out[j].Primary {

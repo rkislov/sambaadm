@@ -40,6 +40,7 @@ type Options struct {
 
 // Server is the HTTP front-end (SSR UI + REST API).
 type Server struct {
+	center              controlCenter
 	operations          operationsStore
 	printingHistory     printingJournalStore
 	haHistory           haHistoryStore
@@ -160,6 +161,7 @@ func (s *Server) buildRouter() chi.Router {
 	r.Get("/healthz", s.handleHealthz)
 	if s.cfg.Server.Metrics {
 		r.Handle("/metrics", promhttp.Handler())
+		r.Get("/metrics/domain", s.domainMetrics)
 	}
 	r.Get("/api/openapi.yaml", s.handleOpenAPISpec)
 	r.Get("/api/docs", s.handleAPIDocs)
@@ -184,6 +186,7 @@ func (s *Server) buildRouter() chi.Router {
 		r.Get("/users", s.handleWorkspace)
 		r.Get("/users/lockouts", s.lockouts)
 		r.Get("/operations/{section}", s.operationsPage)
+		r.Get("/control/{section}", s.controlPage)
 		r.Get("/users/security-dashboard", s.handleUserSecurityDashboard)
 		r.Get("/users/new", s.handleUserCreateForm)
 		r.Post("/users", s.handleUserCreatePost)
@@ -362,6 +365,8 @@ func (s *Server) buildRouter() chi.Router {
 		r.Post("/shares/{name}/param", s.handleAPIShareParam)
 		r.Get("/users", s.handleAPIUsers)
 		r.Get("/operations/{section}", s.operationsAPI)
+		r.Get("/control/{section}", s.controlAPI)
+		r.Post("/control/{section}", s.controlAPI)
 		r.Post("/operations/{section}", s.operationsAPI)
 		r.Get("/user-security", s.handleAPIUserSecurityDashboard)
 		r.Post("/users", s.handleAPIUserCreate)

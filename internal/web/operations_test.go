@@ -201,4 +201,51 @@ func TestFleetSignedPlanBoundToActorAndTask(t *testing.T) {
 	if _, err = s.linuxFleet(ctx, input, "admin"); err == nil {
 		t.Fatal("replayed plan")
 	}
+	s.cfg.Server.SettingsDir = dir
+	s.cfg.LDAP.BaseDN = "DC=example,DC=org"
+	db, err := s.db(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.CloseOperations()
+	task = service.FleetInput{Action: "package", Target: "chrony"}
+	plan, err = s.systems(ctx, db, controlInput{Action: "plan", Task: task, Nodes: []string{node}, Wave: 1}, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	when := time.Now().UTC().Add(time.Minute)
+	later := controlInput{Action: "later", At: when, ID: plan.(fleetResponse).ID, Confirm: true}
+	if _, err = s.systems(ctx, db, later, "other"); err == nil {
+		t.Fatal("unauthorized schedule")
+	}
+	if _, err = s.systems(ctx, db, later, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	s.due(ctx, db, time.Now().UTC())
+	if len(applied) != 0 {
+		t.Fatal("early rollout")
+	}
+	for range 2 {
+		s.due(ctx, db, when.Add(time.Second))
+	}
+	task.Revision = "helper-snapshot"
+	if len(applied) != 1 || <-applied != task {
+		t.Fatal("expected exactly one approved rollout")
+	}
+	rows, err := records(ctx, db, "job", 10)
+	if err != nil || len(rows) != 1 {
+		t.Fatal(err, rows)
+	}
+	j := schedule{Kind: "inventory", Nodes: []string{node}, Cron: "0 * * * *", Timeout: 30, Enabled: true, Actor: "admin"}
+	if _, err = db.Put(ctx, "schedule", "inventory", "", time.Now(), j); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		s.due(ctx, db, time.Now().UTC())
+	}
+	rows, err = records(ctx, db, "job", 10)
+	if err != nil || len(rows) != 2 {
+		t.Fatal(err, rows)
+	}
+
 }

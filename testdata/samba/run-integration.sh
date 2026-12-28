@@ -64,6 +64,14 @@ for package in service web; do
 done
 if [ "${SAMBAADM_RODC:-0}" = 1 ]; then
  compose cp "$work/service.test" rodc:/tmp/service.test
+ # Wait for the RODC to serve its own directory after start/restart.
+ compose exec -T rodc sh -ec '
+   for i in $(seq 1 60); do
+     if ldapsearch -x -LLL -o nettimeout=2 -H ldap://127.0.0.1 -b "" -s base defaultNamingContext isSynchronized 2>/dev/null | grep -qi "^isSynchronized: TRUE"; then exit 0; fi
+     sleep 1
+   done
+   echo "RODC LDAP is not synchronized" >&2
+   exit 1'
  # Prove runtime preload uses native bindings, not the provisioning CLI.
  compose exec -T rodc mv /usr/bin/samba-tool /usr/bin/samba-tool.disabled
  compose exec -T -e SAMBAADM_IT=1 -e SAMBAADM_IT_MUTATE=SAMBAADM.TEST \

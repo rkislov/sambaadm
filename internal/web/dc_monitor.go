@@ -20,6 +20,7 @@ import (
 )
 
 type dcSnapshot struct {
+	Partners                          []string
 	Node, Helper, Replication, SYSVOL string
 	DNS, LDAP, Kerberos, LDAPS        bool
 	Certificate                       *time.Time
@@ -34,11 +35,14 @@ type monitorSettings struct {
 	Days     int
 }
 type monitorEvent struct {
+	Key           string
+	Cleared       bool
 	At            time.Time
 	Kind, Message string
 	Delivery      map[string]string
 }
 type domainSnapshot struct {
+	Counts   map[string]int
 	Settings monitorSettings
 	At       time.Time
 	Nodes    []dcSnapshot
@@ -115,6 +119,11 @@ func (s *Server) observeDC(ctx context.Context, node string) dcSnapshot {
 		wg.Go(func() {
 			if r, err := s.svcs.Repl.StatusFor(ctx, node); err == nil {
 				out.Replication = r.Health
+				for _, neighbor := range r.Neighbors {
+					if neighbor.Health == "degraded" {
+						out.Partners = append(out.Partners, neighbor.Partner+" · "+neighbor.Partition+" · "+neighbor.ResultDescription)
+					}
+				}
 			}
 		})
 	}
@@ -186,6 +195,10 @@ func (s *Server) monitorDomain(ctx context.Context, in opsInput, scheduled bool)
 			}
 			s.deliverEvents(ctx, state.Settings, state.Events[first:])
 		}
+		if err := s.keepScan(ctx, &state, first); err != nil {
+			state.Warnings = append(state.Warnings, "Ошибка записи истории проверок")
+			slog.Warn("domain history unavailable")
+		}
 		if len(state.Events) > 500 {
 			state.Events = state.Events[len(state.Events)-500:]
 		}
@@ -213,6 +226,7 @@ func (s *Server) MonitorOperations(ctx context.Context) {
 
 func (s *Server) scanDomain(ctx context.Context, m *monitorState) {
 	m.At = time.Now().UTC()
+	m.Counts = nil
 	m.Warnings = nil
 	m.Nodes = nil
 	m.Roles = nil
@@ -231,6 +245,7 @@ func (s *Server) scanDomain(ctx context.Context, m *monitorState) {
 		m.Nodes = make([]dcSnapshot, len(nodes))
 		probeNodes(len(nodes), func(i int) { m.Nodes[i] = s.observeDC(ctx, nodes[i]) })
 		m.inspectNodes()
+		s.detectFailures(ctx, m)
 	}
 	if s.svcs != nil {
 		if s.svcs.Domain != nil {
@@ -239,6 +254,7 @@ func (s *Server) scanDomain(ctx context.Context, m *monitorState) {
 		if s.svcs.Users != nil {
 			accounts, e := s.svcs.Users.MonitorAccounts(ctx, s.loginController())
 			if e == nil {
+				m.Counts = accounts.Counts
 				m.accounts(accounts)
 			} else {
 				m.Warnings = append(m.Warnings, "Не удалось проверить блокировки и администраторов")
@@ -261,6 +277,7 @@ func (s *Server) scanDomain(ctx context.Context, m *monitorState) {
 	if len(m.Roles) == 0 {
 		m.Warnings = append(m.Warnings, "Нет данных о ролях FSMO")
 	}
+	m.signal("backup", "full", m.Backup == nil || m.At.Sub(*m.Backup) > 24*time.Hour, "Нет подтверждённой полной копии за сутки")
 	if m.Backup == nil {
 		m.Warnings = append(m.Warnings, "Среди 10 последних заданий нет подтверждённой полной копии")
 	} else if m.At.Sub(*m.Backup) > 24*time.Hour {
@@ -287,7 +304,7 @@ func (m *monitorState) signal(kind, key string, bad bool, message string) {
 		delete(m.Incidents, id)
 		message = "Проблема снята · " + previous
 	}
-	m.Events = append(m.Events, monitorEvent{At: m.At, Kind: kind, Message: message})
+	m.Events = append(m.Events, monitorEvent{At: m.At, Kind: kind, Message: message, Key: key, Cleared: !bad})
 }
 func (m *monitorState) accounts(report *service.UserSecurityDashboard) {
 	admins := []string{}
@@ -332,7 +349,13 @@ func (m *monitorState) inspectNodes() {
 		m.signal("replication", name, n.Replication != "healthy" && !(len(m.Nodes) == 1 && n.Replication == "no-partners"), name+" · репликация "+n.Replication)
 		m.signal("network", name, !n.LDAPS || !n.DNS || !n.LDAP || !n.Kerberos, fmt.Sprintf("%s · DNS=%t LDAP=%t LDAPS=%t Kerberos=%t", name, n.DNS, n.LDAP, n.LDAPS, n.Kerberos))
 		if n.Certificate != nil {
-			m.signal("certificate", name, n.Certificate.Before(m.At.AddDate(0, 0, m.Settings.Days)), name+" · срок сертификата LDAPS до "+n.Certificate.Format("02.01.2006"))
+			days := m.Settings.Days
+			for _, threshold := range []int{30, 14, 7, 1, 0} {
+				if threshold < days && !n.Certificate.After(m.At.AddDate(0, 0, threshold)) {
+					days = threshold
+				}
+			}
+			m.signal("certificate", name, !n.Certificate.After(m.At.AddDate(0, 0, m.Settings.Days)), fmt.Sprintf("%s · LDAPS до %s · порог %d дн.", name, n.Certificate.Format("02.01.2006"), days))
 		}
 		if n.Drift != nil {
 			m.signal("clock", name, *n.Drift > 30000 || *n.Drift < -30000, name+" · расхождение времени свыше 30 с")

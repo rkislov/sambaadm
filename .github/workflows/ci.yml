@@ -120,6 +120,8 @@ jobs:
         run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/kea.cjs
       - name: Domain search and direct object cards
         run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/domain-search.cjs
+      - name: Domain control center workflows
+        run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/control.cjs
       - name: User login diagnosis and unlock
         run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/user-login.cjs
       - name: PSO management and resultant user policy

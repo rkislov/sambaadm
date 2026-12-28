@@ -24,6 +24,7 @@ type operationsStore struct {
 	plans   map[string]fleetPlan
 }
 type opsInput struct {
+	Wave       int
 	Action, ID string
 	Confirm    bool
 	Settings   monitorSettings
@@ -142,6 +143,7 @@ func (s *Server) directoryHistory(ctx context.Context, in opsInput, actor, ip st
 }
 
 type fleetPlan struct {
+	Wave      int
 	Actor     string
 	Expires   time.Time
 	Task      service.FleetInput
@@ -149,6 +151,7 @@ type fleetPlan struct {
 	Revisions map[string]string
 }
 type fleetRow struct {
+	Version     string
 	Node, Error string
 	Result      service.FleetResult
 }
@@ -175,7 +178,7 @@ func (s *Server) linuxFleet(ctx context.Context, in opsInput, actor string) (any
 			delete(store.plans, k)
 		}
 	}
-	p := fleetPlan{Actor: actor, Nodes: in.Nodes, Task: in.Task, Revisions: map[string]string{}}
+	p := fleetPlan{Wave: in.Wave, Actor: actor, Nodes: in.Nodes, Task: in.Task, Revisions: map[string]string{}}
 	p.Task.Revision = ""
 	switch in.Action {
 	case "apply":
@@ -193,7 +196,7 @@ func (s *Server) linuxFleet(ctx context.Context, in opsInput, actor string) (any
 		p.Task = service.FleetInput{}
 	}
 	if in.Action == "plan" {
-		if !slices.Contains([]string{"time", "banner", "ssh", "ca", "service", "package"}, p.Task.Action) {
+		if !slices.Contains([]string{"time", "banner", "ssh", "ca", "service", "package", "repository"}, p.Task.Action) {
 			return nil, errOperation
 		}
 		options := service.FleetOptions()
@@ -211,6 +214,10 @@ func (s *Server) linuxFleet(ctx context.Context, in opsInput, actor string) (any
 			return nil, errOperation
 		}
 	}
+	return s.executeFleet(ctx, in, p, nodes, actor)
+}
+func (s *Server) executeFleet(ctx context.Context, in opsInput, p fleetPlan, nodes []string, actor string) (any, error) {
+	store := &s.operations
 	if len(p.Nodes) == 0 || len(p.Nodes) > 64 {
 		return nil, errors.New("Выберите от 1 до 64 узлов")
 	}
@@ -220,12 +227,23 @@ func (s *Server) linuxFleet(ctx context.Context, in opsInput, actor string) (any
 		}
 	}
 	out := fleetResponse{}
-	for _, node := range p.Nodes {
+	if p.Wave < 0 || p.Wave > 64 {
+		return nil, errOperation
+	}
+	failed := false
+	for i, node := range p.Nodes {
+		if in.Action == "apply" && failed && p.Wave > 0 && i%p.Wave == 0 {
+			for _, skip := range p.Nodes[i:] {
+				out.Rows = append(out.Rows, fleetRow{Node: skip, Error: "Пропущено после ошибки предыдущей группы"})
+			}
+			break
+		}
 		row := fleetRow{Node: node}
 		task := p.Task
 		task.Revision = p.Revisions[node]
 		err := s.svcs.Helpers.Call(ctx, node, "fleet."+in.Action, task, &row.Result)
 		if err != nil {
+			failed = true
 			row.Error = fmt.Sprintf("Ответ helper не получен или операция не выполнена: %v", err)
 		} else if row.Result.Revision != "" {
 			p.Revisions[node] = row.Result.Revision
@@ -236,6 +254,11 @@ func (s *Server) linuxFleet(ctx context.Context, in opsInput, actor string) (any
 				result = "failure"
 			}
 			s.audit.Log(audit.Event{Actor: actor, Action: "fleet." + in.Action, Target: node, Result: result, Details: map[string]string{"operation": task.Action, "target": task.Target, "revision": task.Revision}})
+		}
+		if in.Action == "apply" {
+			if db, e := s.db(ctx); e == nil {
+				_ = logRecord(ctx, db, "configuration", map[string]any{"Node": node, "Action": task.Action, "Target": task.Target, "Revision": task.Revision, "Success": err == nil, "Actor": actor})
+			}
 		}
 		out.Rows = append(out.Rows, row)
 	}

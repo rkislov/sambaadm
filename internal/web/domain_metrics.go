@@ -1,0 +1,168 @@
+package web
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+)
+
+type nodeMetrics struct {
+	Node                                            string
+	Helper, Replication, DNS, LDAP, LDAPS, Kerberos int
+	CertificateDays, DriftSeconds                   *float64
+}
+type domainMetricsReport struct {
+	Domain         string
+	At             time.Time
+	Nodes          []nodeMetrics
+	Locked, SYSVOL *int
+	BackupHours    *float64
+}
+
+func intFlag(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
+func (s *Server) metricsReport(ctx context.Context) (domainMetricsReport, error) {
+	m := domainMetricsReport{Domain: dnsFromBaseDN(s.cfg.LDAP.BaseDN), Nodes: []nodeMetrics{}}
+	v, e := s.monitorDomain(ctx, opsInput{}, false)
+	if e != nil {
+		return m, e
+	}
+	snap := v.(domainSnapshot)
+	m.At = snap.At
+	if snap.Counts != nil {
+		x := snap.Counts["locked"]
+		m.Locked = &x
+	}
+	if snap.Backup != nil {
+		x := time.Since(*snap.Backup).Hours()
+		m.BackupHours = &x
+	}
+	known := len(snap.Nodes) > 0
+	hashes := map[string]bool{}
+	for _, n := range snap.Nodes {
+		if n.SYSVOL == "" {
+			known = false
+		}
+		hashes[n.SYSVOL] = true
+		node := nodeMetrics{Node: n.Node, Helper: intFlag(n.Helper != ""), Replication: intFlag(n.Replication == "healthy" || len(snap.Nodes) == 1 && n.Replication == "no-partners"), DNS: intFlag(n.DNS), LDAP: intFlag(n.LDAP), LDAPS: intFlag(n.LDAPS), Kerberos: intFlag(n.Kerberos)}
+		if n.Certificate != nil {
+			x := time.Until(*n.Certificate).Hours() / 24
+			node.CertificateDays = &x
+		}
+		if n.Drift != nil {
+			x := float64(*n.Drift) / 1000
+			node.DriftSeconds = &x
+		}
+		m.Nodes = append(m.Nodes, node)
+	}
+	if known {
+		x := intFlag(len(hashes) == 1)
+		m.SYSVOL = &x
+	}
+	return m, nil
+}
+func (s *Server) domainMetrics(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	token := os.Getenv(s.cfg.Server.MetricsTokenEnv)
+	if len(token) < 32 || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+		http.Error(w, "Unauthorized", 401)
+		return
+	}
+	m, e := s.metricsReport(r.Context())
+	if e != nil || m.At.IsZero() {
+		http.Error(w, "No snapshot", 503)
+		return
+	}
+	if r.URL.Query().Get("format") == "json" {
+		writeJSON(w, 200, m)
+		return
+	}
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	metric := func(key, node string, value any) {
+		labels := fmt.Sprintf("domain=%q", m.Domain)
+		if node != "" {
+			labels += fmt.Sprintf(",dc=%q", node)
+		}
+		fmt.Fprintf(w, "sambaadm_%s{%s} %v\n", key, labels, value)
+	}
+	metric("snapshot_timestamp_seconds", "", m.At.Unix())
+	if m.Locked != nil {
+		metric("locked_users", "", *m.Locked)
+	}
+	if m.SYSVOL != nil {
+		metric("sysvol_versions_match", "", *m.SYSVOL)
+	}
+	if m.BackupHours != nil {
+		metric("backup_age_hours", "", *m.BackupHours)
+	}
+	for _, n := range m.Nodes {
+		for name, val := range map[string]int{"helper_up": n.Helper, "replication_ok": n.Replication, "dns_up": n.DNS, "ldap_up": n.LDAP, "ldaps_up": n.LDAPS, "kerberos_up": n.Kerberos} {
+			metric(name, n.Node, val)
+		}
+		if n.CertificateDays != nil {
+			metric("certificate_days", n.Node, *n.CertificateDays)
+		}
+		if n.DriftSeconds != nil {
+			metric("clock_offset_seconds", n.Node, *n.DriftSeconds)
+		}
+	}
+}
+
+type siteStatus struct {
+	Label, URL, Status string
+	Report             *domainMetricsReport
+}
+
+func (s *Server) domainSites(ctx context.Context) []siteStatus {
+	local, _ := s.metricsReport(ctx)
+	sites := make([]siteStatus, len(s.cfg.Server.Domains)+1)
+	sites[0] = siteStatus{local.Domain, "/operations/health", "Текущий домен", &local}
+	probeNodes(len(sites)-1, func(i int) {
+		peer := s.cfg.Server.Domains[i]
+		row := &sites[i+1]
+		row.Label = peer.Name
+		row.Status = "Проверьте настройки"
+		u, e := url.Parse(peer.URL)
+		if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || strings.Trim(u.Path, "/") != "" {
+			return
+		}
+		row.URL = "https://" + u.Host + "/operations/health"
+		token := os.Getenv(peer.TokenEnv)
+		if len(token) < 32 {
+			return
+		}
+		req, e := http.NewRequestWithContext(ctx, "GET", "https://"+u.Host+"/metrics/domain?format=json", nil)
+		if e != nil {
+			return
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
+		client := http.Client{Timeout: 6 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		row.Status = "Нет ответа"
+		res, e := client.Do(req)
+		if e != nil {
+			return
+		}
+		defer res.Body.Close()
+		var report domainMetricsReport
+		if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&report) != nil || !strings.EqualFold(report.Domain, peer.Name) || report.At.IsZero() {
+			return
+		}
+		row.Status = "Доступен"
+		row.Report = &report
+		if time.Since(report.At) > 15*time.Minute {
+			row.Status = "Устаревший снимок"
+		}
+	})
+	return sites
+}

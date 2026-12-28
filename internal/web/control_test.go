@@ -1,0 +1,237 @@
+package web
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sambaadm/internal/config"
+	ldapproto "sambaadm/internal/ldap"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/xuri/excelize/v2"
+	"sambaadm/internal/audit"
+	"sambaadm/internal/auth"
+	"sambaadm/internal/opsdb"
+	"sambaadm/internal/service"
+)
+
+func TestControlAccess(t *testing.T) {
+	s := testWorkspaceServer(t)
+	s.cfg.Server.SettingsDir = t.TempDir()
+	s.cfg.LDAP.BaseDN = "DC=example,DC=org"
+	defer s.CloseOperations()
+	for _, role := range []auth.Role{auth.RoleAdmin, auth.RoleHelpdesk, auth.RoleReadonly} {
+		sess, _ := s.sessions.Create("admin", "CN=test", role)
+		for section := range controlPages {
+			for _, method := range []string{"GET", "POST"} {
+				if role == auth.RoleAdmin && method == "GET" && section == "person" {
+					continue
+				}
+				req := httptest.NewRequest(method, "/api/v1/control/"+section, strings.NewReader(`{"Action":"test"}`))
+				req.AddCookie(&http.Cookie{Name: "sambaadm_session", Value: sess.ID})
+				rr := httptest.NewRecorder()
+				s.Router().ServeHTTP(rr, req)
+				want := 403
+				if method == "GET" && role == auth.RoleAdmin {
+					want = 200
+				}
+				if rr.Code != want {
+					t.Fatalf("%v %v %v %d %v", role, section, method, rr.Code, rr.Body)
+				}
+			}
+		}
+	}
+}
+func TestControlRecords(t *testing.T) {
+	ctx := t.Context()
+	db, e := opsdb.Open(ctx, t.TempDir(), "example.org", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	evt := monitorEvent{Kind: "lock", Key: "user", Message: "locked", At: time.Now()}
+	if e = trackIncident(ctx, db, evt); e != nil {
+		t.Fatal(e)
+	}
+	rows, e := records(ctx, db, "incident", 10)
+	if e != nil || len(rows) != 1 {
+		t.Fatal(e, rows)
+	}
+	in := controlInput{Action: "edit", ID: rows[0].ID, Revision: rows[0].Revision, Status: "working", Owner: "admin", Priority: "normal", Comment: "checking"}
+	if _, e = incidentAction(ctx, db, in, "admin"); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = incidentAction(ctx, db, in, "other"); !errors.Is(e, opsdb.Conflict) {
+		t.Fatal(e)
+	}
+	evt.Cleared = true
+	if e = trackIncident(ctx, db, evt); e != nil {
+		t.Fatal(e)
+	}
+	var item incident
+	if _, e = db.Get(ctx, "incident", in.ID, &item); e != nil || item.Status != "closed" || item.Owner != "admin" || len(item.Notes) != 3 {
+		t.Fatal(e, item)
+	}
+}
+func TestControlImport(t *testing.T) {
+	csv := func(v string) ([]personRow, error) {
+		return parsePeople(base64.StdEncoding.EncodeToString([]byte(v)), "csv", personRow{Department: "IT"})
+	}
+	for _, v := range []string{"login,password\na,b", "login\na\nA", "login,mail\na,=formula", "login,login\na,b", "mail\na"} {
+		if _, e := csv(v); e == nil {
+			t.Fatal(v)
+		}
+	}
+	rows, e := csv("\ufefflogin;ou\na;OU=Test,DC=example,DC=org")
+	if e != nil || len(rows) != 1 || rows[0].Department != "IT" || rows[0].OU == "" {
+		t.Fatal(e, rows)
+	}
+	file := excelize.NewFile()
+	defer file.Close()
+	file.SetCellValue("Sheet1", "A1", "login")
+	file.SetCellValue("Sheet1", "A2", "user")
+	data, e := file.WriteToBuffer()
+	if e != nil {
+		t.Fatal(e)
+	}
+	rows, e = parsePeople(base64.StdEncoding.EncodeToString(data.Bytes()), "xlsx", personRow{})
+	if e != nil || len(rows) != 1 || rows[0].Login != "user" {
+		t.Fatal(e, rows)
+	}
+}
+func TestControlSchedule(t *testing.T) {
+	ctx := t.Context()
+	db, e := opsdb.Open(ctx, t.TempDir(), "example.org", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer db.Close()
+	j := schedule{Cron: "0 6 1 * *", Kind: "backup", Timeout: 300, Retries: 1}
+	if _, e = parseSchedule(j); e == nil {
+		t.Fatal("write retry accepted")
+	}
+	j.Kind = "sysvol"
+	j.Enabled = true
+	j.Lease = time.Now().Add(-time.Minute)
+	if _, e = db.Put(ctx, "schedule", "one", "", time.Now(), j); e != nil {
+		t.Fatal(e)
+	}
+	s := testWorkspaceServer(t)
+	for range 2 {
+		s.due(ctx, db, time.Now().UTC())
+	}
+	rows, e := records(ctx, db, "job", 10)
+	if e != nil || len(rows) != 1 || !strings.Contains(string(rows[0].Data), "interrupted") {
+		t.Fatal(e, rows)
+	}
+	_, e = s.scheduleAPI(ctx, db, controlInput{Action: "create", Schedule: j}, service.EmployeeActor{})
+	if e == nil {
+		t.Fatal("no confirmation")
+	}
+	diff, e := comparePolicies([]string{"a", "b"}, []map[string]string{{"a": "1", "b": "2"}, {"a": "2", "c": "2"}})
+	if e != nil || len(diff) != 3 {
+		t.Fatal(e, diff)
+	}
+}
+func TestControlMetrics(t *testing.T) {
+	s := testWorkspaceServer(t)
+	dir := t.TempDir()
+	s.cfg.Server.SettingsDir = dir
+	s.cfg.Server.Metrics = true
+	s.router = s.buildRouter()
+	s.cfg.LDAP.BaseDN = "DC=example,DC=org"
+	s.cfg.Server.MetricsTokenEnv = "TEST_METRICS_TOKEN"
+	token := strings.Repeat("x", 32)
+	t.Setenv(s.cfg.Server.MetricsTokenEnv, token)
+	state := monitorState{domainSnapshot: domainSnapshot{At: time.Now().UTC(), Counts: map[string]int{"locked": 2}, Nodes: []dcSnapshot{{Node: "dc.example.org", Helper: "test", SYSVOL: "abc"}}, Settings: monitorSettings{Email: "secret"}}}
+	if e := saveHAJSON(filepath.Join(dir, "domain-monitor.json"), state); e != nil {
+		t.Fatal(e)
+	}
+	for _, test := range []struct {
+		suffix, token string
+		status        int
+	}{{"", "", 401}, {"", token, 200}, {"?format=json", token, 200}} {
+		req := httptest.NewRequest("GET", "/metrics/domain"+test.suffix, nil)
+		req.Header.Set("Authorization", "Bearer "+test.token)
+		rr := httptest.NewRecorder()
+		s.Router().ServeHTTP(rr, req)
+		if rr.Code != test.status || strings.Contains(rr.Body.String(), "secret") {
+			t.Fatal(rr.Code, rr.Body)
+		}
+		if test.suffix != "" && !json.Valid(rr.Body.Bytes()) {
+			t.Fatal(rr.Body)
+		}
+		if test.suffix == "" && test.status == 200 && !strings.Contains(rr.Body.String(), "sambaadm_locked_users") {
+			t.Fatal(rr.Body)
+		}
+	}
+}
+
+func TestIntegrationControlPeople(t *testing.T) {
+	if os.Getenv("SAMBAADM_IT") != "1" || os.Getenv("SAMBAADM_IT_MUTATE") != "SAMBAADM.TEST" {
+		t.Skip("requires disposable Samba lab")
+	}
+	s := testWorkspaceServer(t)
+	s.cfg.LDAP = config.LDAPConfig{URI: os.Getenv("SAMBAADM_IT_URI"), BaseDN: "DC=sambaadm,DC=test", Bind: config.BindConfig{User: os.Getenv("SAMBAADM_IT_USER"), Type: "simple", PasswordEnv: "SAMBAADM_PASSWORD"}}
+	s.ldap = ldapproto.NewServiceClient(s.cfg.LDAP, s.cfg.BindPassword)
+	defer s.ldap.Close()
+	s.cfg.Server.SettingsDir = t.TempDir()
+	logger, err := audit.New(filepath.Join(t.TempDir(), "audit.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logger.Close()
+	s.audit = logger
+	s.svcs = service.NewWithOptions(s.ldap, s.audit, service.ServiceOptions{Username: s.cfg.LDAP.Bind.User, Password: s.cfg.BindPassword})
+	ctx := t.Context()
+	db, e := s.db(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.CloseOperations()
+	actor := service.EmployeeActor{Name: "test", DN: "CN=test", ID: "test"}
+	login := "itbatch" + time.Now().Format("150405")
+	defer func() { s.svcs.Users.Delete(ctx, login, "test", "") }()
+	run := func(kind, dep string) {
+		input := controlInput{Action: "preview", Kind: kind, File: base64.StdEncoding.EncodeToString([]byte("login;department\n" + login + ";" + dep)), Format: "csv"}
+		raw, e := s.people(ctx, db, input, actor)
+		if e != nil {
+			t.Fatal(e)
+		}
+		b := raw.(*personBatch)
+		if b.ID == "" {
+			t.Fatal(b.Rows)
+		}
+		apply := controlInput{Action: "apply", Confirm: true, ID: b.ID}
+		if _, e = s.people(ctx, db, apply, service.EmployeeActor{Name: "other"}); e == nil {
+			t.Fatal("another actor used a plan")
+		}
+		raw, e = s.people(ctx, db, apply, actor)
+		if e != nil {
+			t.Fatal(e)
+		}
+		item := raw.(*personBatch).Rows[0]
+		if item.Error != "" || item.Plan == nil || item.Plan.State != "completed" {
+			t.Fatal(item.Error, item.Plan)
+		}
+		if _, e = s.people(ctx, db, apply, actor); e == nil {
+			t.Fatal("plan reused")
+		}
+		u, e := s.svcs.Users.Show(ctx, login)
+		if e != nil || u.Enabled || dep != "" && u.Department != dep {
+			t.Fatal(e, u)
+		}
+	}
+	run("join", "IT")
+	run("transfer", "QA")
+	if _, e := s.person(ctx, login); e != nil {
+		t.Fatal(e)
+	}
+	run("offboard", "")
+}

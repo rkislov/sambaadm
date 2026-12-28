@@ -90,6 +90,8 @@ func (s *Server) deliverEvents(ctx context.Context, cfg monitorSettings, events 
 		status[name] = "ошибка доставки"
 		if s.sendDomainAlert(ctx, cfg, name, text, events[0].At) {
 			status[name] = "отправлено"
+		} else if s.queueDelivery(ctx, cfg, name, text, events[0].At) {
+			status[name] = "ожидает повтора"
 		}
 	}
 }

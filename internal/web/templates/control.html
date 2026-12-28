@@ -1,0 +1,32 @@
+{{define "control.html"}}
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+ {{template "head" .}}
+ <link rel="stylesheet" href="/static/css/user-security.css">
+ <link rel="stylesheet" href="/static/css/control.css">
+ <script src="/static/js/control.js" defer></script>
+</head>
+<body>
+ {{template "nav" .}}
+ <main class="container setup-page" data-control="{{.Content}}">
+ <a href="/users/security-dashboard">← Безопасность домена</a>
+ <h1>{{.Title}}</h1>
+ <nav class="user-security-tools operations-nav" aria-label="Управление доменом">
+ <a href="/control/incidents">Инциденты</a>
+ <a href="/control/score">Оценка</a>
+ <a href="/control/person">Сотрудник</a>
+ <a href="/control/people">Кадровые операции</a>
+ <a href="/control/automation">Планировщик</a>
+ <a href="/control/history">История</a>
+ <a href="/control/systems">Парк Linux</a>
+ <a href="/control/support">Диагностика</a>
+ <a href="/control/domains">Домены</a>
+ </nav>
+ <div id="control-tools" class="user-security-tools"></div>
+ <p role="status" id="control-message" aria-live="polite"></p>
+ <div id="control-body"></div>
+ </main>
+ {{template "footer" .}}
+</body></html>
+{{end}}

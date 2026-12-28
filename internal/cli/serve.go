@@ -177,7 +177,9 @@ var serveCmd = &cobra.Command{
 			}()
 		}
 		monitorCtx, stopMonitor := context.WithCancel(cmd.Context())
-		defer stopMonitor()
+		finished := make(chan struct{})
+		go func() { defer close(finished); srv.MonitorAutomation(monitorCtx) }()
+		defer func() { stopMonitor(); <-finished; srv.CloseOperations() }()
 		go srv.MonitorUpdates(monitorCtx)
 		go srv.MonitorOperations(monitorCtx)
 		go srv.MonitorHA(monitorCtx)

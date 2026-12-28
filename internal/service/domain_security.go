@@ -164,7 +164,7 @@ func (s *UserService) lapsReview(ctx context.Context, out *UserSecurityDashboard
 	for _, m := range modes {
 		attrs = append(attrs, m.expiry)
 	}
-	entries, err := s.ldap.Search(ctx, ldaproto.SearchOptions{Filter: "(&(objectClass=computer)(userAccountControl:1.2.840.113556.1.4.803:=4096)(!(userAccountControl:1.2.840.113556.1.4.803:=2))(!(primaryGroupID=521)))", Attributes: attrs})
+	entries, err := s.ldap.Search(ctx, ldaproto.SearchOptions{Filter: memberComputerFilter, Attributes: attrs})
 	if err != nil {
 		out.Warnings["laps"] = "Не удалось прочитать сроки LAPS"
 		return

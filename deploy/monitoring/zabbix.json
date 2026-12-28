@@ -1,0 +1,304 @@
+{
+  "zabbix_export": {
+    "version": "7.0",
+    "template_groups": [
+      {
+        "uuid": "19a721d71e47453fa360c65e5b7f0015",
+        "name": "Templates/Applications"
+      }
+    ],
+    "templates": [
+      {
+        "uuid": "19a721d71e47453fa360c65e5b7f0001",
+        "template": "Sambaadm by HTTP",
+        "name": "Sambaadm by HTTP",
+        "groups": [
+          {
+            "name": "Templates/Applications"
+          }
+        ],
+        "macros": [
+          {
+            "macro": "{$SAMBAADM.URL}",
+            "value": "https://panel.example.org:8443"
+          },
+          {
+            "macro": "{$SAMBAADM.TOKEN}",
+            "type": "SECRET_TEXT"
+          }
+        ],
+        "items": [
+          {
+            "uuid": "19a721d71e47453fa360c65e5b7f0002",
+            "name": "Sambaadm snapshot",
+            "type": "HTTP_AGENT",
+            "key": "sambaadm.snapshot",
+            "delay": "1m",
+            "value_type": "TEXT",
+            "history": "0",
+            "trends": "0",
+            "url": "{$SAMBAADM.URL}/metrics/domain?format=json",
+            "headers": [
+              {
+                "name": "Authorization",
+                "value": "Bearer {$SAMBAADM.TOKEN}"
+              }
+            ],
+            "verify_peer": "YES",
+            "verify_host": "YES",
+            "follow_redirects": "NO"
+          },
+          {
+            "uuid": "19a721d71e47453fa360c65e5b7f0003",
+            "name": "Заблокированные записи",
+            "type": "DEPENDENT",
+            "key": "sambaadm.locked_users",
+            "delay": "0",
+            "value_type": "FLOAT",
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.Locked"
+                ],
+                "error_handler": "DISCARD_VALUE"
+              }
+            ],
+            "master_item": {
+              "key": "sambaadm.snapshot"
+            }
+          },
+          {
+            "uuid": "19a721d71e47453fa360c65e5b7f0004",
+            "name": "Возраст копии, ч",
+            "type": "DEPENDENT",
+            "key": "sambaadm.backup_age_hours",
+            "delay": "0",
+            "value_type": "FLOAT",
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.BackupHours"
+                ],
+                "error_handler": "DISCARD_VALUE"
+              }
+            ],
+            "master_item": {
+              "key": "sambaadm.snapshot"
+            }
+          },
+          {
+            "uuid": "19a721d71e47453fa360c65e5b7f0005",
+            "name": "Совпадение версий SYSVOL",
+            "type": "DEPENDENT",
+            "key": "sambaadm.sysvol_versions_match",
+            "delay": "0",
+            "value_type": "FLOAT",
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.SYSVOL"
+                ],
+                "error_handler": "DISCARD_VALUE"
+              }
+            ],
+            "master_item": {
+              "key": "sambaadm.snapshot"
+            }
+          }
+        ],
+        "discovery_rules": [
+          {
+            "uuid": "19a721d71e47453fa360c65e5b7f0006",
+            "name": "Domain controller discovery",
+            "type": "DEPENDENT",
+            "key": "sambaadm.discovery",
+            "delay": "0",
+            "master_item": {
+              "key": "sambaadm.snapshot"
+            },
+            "preprocessing": [
+              {
+                "type": "JSONPATH",
+                "parameters": [
+                  "$.Nodes"
+                ],
+                "error_handler": "DISCARD_VALUE"
+              }
+            ],
+            "lld_macro_paths": [
+              {
+                "lld_macro": "{#DC}",
+                "path": "$.Node"
+              }
+            ],
+            "item_prototypes": [
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0007",
+                "name": "{#DC} · Helper",
+                "type": "DEPENDENT",
+                "key": "sambaadm.helper_up[{#DC}]",
+                "delay": "0",
+                "value_type": "FLOAT",
+                "preprocessing": [
+                  {
+                    "type": "JSONPATH",
+                    "parameters": [
+                      "$.Nodes[?(@.Node == \"{#DC}\")].Helper.first()"
+                    ],
+                    "error_handler": "DISCARD_VALUE"
+                  }
+                ],
+                "master_item": {
+                  "key": "sambaadm.snapshot"
+                }
+              },
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0008",
+                "name": "{#DC} · Репликация",
+                "type": "DEPENDENT",
+                "key": "sambaadm.replication_ok[{#DC}]",
+                "delay": "0",
+                "value_type": "FLOAT",
+                "preprocessing": [
+                  {
+                    "type": "JSONPATH",
+                    "parameters": [
+                      "$.Nodes[?(@.Node == \"{#DC}\")].Replication.first()"
+                    ],
+                    "error_handler": "DISCARD_VALUE"
+                  }
+                ],
+                "master_item": {
+                  "key": "sambaadm.snapshot"
+                }
+              },
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0009",
+                "name": "{#DC} · DNS",
+                "type": "DEPENDENT",
+                "key": "sambaadm.dns_up[{#DC}]",
+                "delay": "0",
+                "value_type": "FLOAT",
+                "preprocessing": [
+                  {
+                    "type": "JSONPATH",
+                    "parameters": [
+                      "$.Nodes[?(@.Node == \"{#DC}\")].DNS.first()"
+                    ],
+                    "error_handler": "DISCARD_VALUE"
+                  }
+                ],
+                "master_item": {
+                  "key": "sambaadm.snapshot"
+                }
+              },
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0010",
+                "name": "{#DC} · LDAP",
+                "type": "DEPENDENT",
+                "key": "sambaadm.ldap_up[{#DC}]",
+                "delay": "0",
+                "value_type": "FLOAT",
+                "preprocessing": [
+                  {
+                    "type": "JSONPATH",
+                    "parameters": [
+                      "$.Nodes[?(@.Node == \"{#DC}\")].LDAP.first()"
+                    ],
+                    "error_handler": "DISCARD_VALUE"
+                  }
+                ],
+                "master_item": {
+                  "key": "sambaadm.snapshot"
+                }
+              },
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0011",
+                "name": "{#DC} · LDAPS",
+                "type": "DEPENDENT",
+                "key": "sambaadm.ldaps_up[{#DC}]",
+                "delay": "0",
+                "value_type": "FLOAT",
+                "preprocessing": [
+                  {
+                    "type": "JSONPATH",
+                    "parameters": [
+                      "$.Nodes[?(@.Node == \"{#DC}\")].LDAPS.first()"
+                    ],
+                    "error_handler": "DISCARD_VALUE"
+                  }
+                ],
+                "master_item": {
+                  "key": "sambaadm.snapshot"
+                }
+              },
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0012",
+                "name": "{#DC} · Kerberos",
+                "type": "DEPENDENT",
+                "key": "sambaadm.kerberos_up[{#DC}]",
+                "delay": "0",
+                "value_type": "FLOAT",
+                "preprocessing": [
+                  {
+                    "type": "JSONPATH",
+                    "parameters": [
+                      "$.Nodes[?(@.Node == \"{#DC}\")].Kerberos.first()"
+                    ],
+                    "error_handler": "DISCARD_VALUE"
+                  }
+                ],
+                "master_item": {
+                  "key": "sambaadm.snapshot"
+                }
+              },
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0013",
+                "name": "{#DC} · Срок сертификата, дней",
+                "type": "DEPENDENT",
+                "key": "sambaadm.certificate_days[{#DC}]",
+                "delay": "0",
+                "value_type": "FLOAT",
+                "preprocessing": [
+                  {
+                    "type": "JSONPATH",
+                    "parameters": [
+                      "$.Nodes[?(@.Node == \"{#DC}\")].CertificateDays.first()"
+                    ],
+                    "error_handler": "DISCARD_VALUE"
+                  }
+                ],
+                "master_item": {
+                  "key": "sambaadm.snapshot"
+                }
+              },
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0014",
+                "name": "{#DC} · Смещение времени, с",
+                "type": "DEPENDENT",
+                "key": "sambaadm.clock_offset_seconds[{#DC}]",
+                "delay": "0",
+                "value_type": "FLOAT",
+                "preprocessing": [
+                  {
+                    "type": "JSONPATH",
+                    "parameters": [
+                      "$.Nodes[?(@.Node == \"{#DC}\")].DriftSeconds.first()"
+                    ],
+                    "error_handler": "DISCARD_VALUE"
+                  }
+                ],
+                "master_item": {
+                  "key": "sambaadm.snapshot"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

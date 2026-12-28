@@ -90,6 +90,7 @@
       cells[0].replaceChildren(link(row.login || row.name,(computer ? '/computers' : '/users')+'?q='+name+'&object='+name));
       if (computer) actions.append(link('Управление LAPS','/computers/laps?computer='+name));
       else if (canUnlock) {
+        if (root.dataset.admin === 'true') actions.append(link('Сводка','/control/person?login='+name));
         actions.append(link('Диагностика','/users/lockouts?login='+name));
         if (row.lockout === 'locked' && row.revision) {
           const button = make('button','Разблокировать');

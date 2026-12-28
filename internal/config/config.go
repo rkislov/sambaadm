@@ -77,17 +77,27 @@ type GPOConfig struct {
 	SyncMode           string        `mapstructure:"sync_mode"`   // drs | smb | both (legacy rsync aliases smb)
 }
 
+type DomainPeer struct {
+	Name     string `mapstructure:"name"`
+	URL      string `mapstructure:"url"`
+	TokenEnv string `mapstructure:"token_env"`
+}
 type ServerConfig struct {
-	PublicURL      string    `mapstructure:"public_url"`
-	HTTPRedirect   string    `mapstructure:"http_redirect"`
-	BackupDir      string    `mapstructure:"backup_dir"`
-	SettingsDir    string    `mapstructure:"settings_dir"`
-	CertificateDir string    `mapstructure:"certificate_dir"`
-	EnrollmentDir  string    `mapstructure:"enrollment_dir"`
-	SurveyDir      string    `mapstructure:"survey_dir"`
-	Listen         string    `mapstructure:"listen"`
-	TLS            TLSConfig `mapstructure:"tls"`
-	Metrics        bool      `mapstructure:"metrics"`
+	OperationsDSNEnv string       `mapstructure:"operations_dsn_env"`
+	HistoryDays      int          `mapstructure:"history_days"`
+	Domains          []DomainPeer `mapstructure:"domains"`
+	LegacyOS         []string     `mapstructure:"legacy_os"`
+	MetricsTokenEnv  string       `mapstructure:"metrics_token_env"`
+	PublicURL        string       `mapstructure:"public_url"`
+	HTTPRedirect     string       `mapstructure:"http_redirect"`
+	BackupDir        string       `mapstructure:"backup_dir"`
+	SettingsDir      string       `mapstructure:"settings_dir"`
+	CertificateDir   string       `mapstructure:"certificate_dir"`
+	EnrollmentDir    string       `mapstructure:"enrollment_dir"`
+	SurveyDir        string       `mapstructure:"survey_dir"`
+	Listen           string       `mapstructure:"listen"`
+	TLS              TLSConfig    `mapstructure:"tls"`
+	Metrics          bool         `mapstructure:"metrics"`
 }
 
 type TLSConfig struct {
@@ -218,6 +228,7 @@ func Load(cfgFile string) (*Config, error) {
 }
 
 func setDefaults(v *viper.Viper) {
+	v.SetDefault("server.history_days", 180)
 	v.SetDefault("server.backup_dir", "/var/lib/sambaadm/backups")
 	v.SetDefault("helper.state_dir", "/var/lib/sambaadm-helper")
 	for _, key := range []string{"ldap.allow_legacy_cn", "ldap.ca_cert", "ldap.base_dn", "ldap.bind.user", "server.tls.cert", "server.tls.key", "audit.file", "logging.file"} {
