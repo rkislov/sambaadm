@@ -1,0 +1,78 @@
+{{define "operations.html"}}
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+ {{template "head" .}}
+ <link rel="stylesheet" href="/static/css/user-security.css">
+ <script src="/static/js/operations.js" defer></script>
+</head>
+<body>
+ {{template "nav" .}}
+ <main class="container setup-page" data-operations="{{.Content}}">
+ <h1>{{if eq .Content "health"}}Здоровье контроллеров{{else if eq .Content "alerts"}}Уведомления домена{{else if eq .Content "changes"}}Изменения каталога{{else}}Управление Linux{{end}}</h1>
+ {{template "operations-nav" .}}
+ <p role="status" id="notice">Загрузка…</p>
+ {{if eq .Content "health"}}
+ <div class="user-security-tools">
+ <button class="btn-primary" id="scan">Проверить сейчас</button><a href="/repl">Репликация</a><a href="/gpo/sysvol-sync">Синхронизация SYSVOL</a><a href="/operations/alerts">Настроить мониторинг</a>
+ </div>
+ <div id="snapshot"></div>
+ <section class="setup-card"><h2>Загрузка ресурсов</h2>
+ <div class="user-security-tools">
+ <label>Контроллер<select id="dc"></select></label>
+ <label>Интервал<select id="period"><option value="1">Сутки</option><option value="7">Неделя</option><option value="30">30 дней</option></select></label>
+ </div>
+ <canvas id="chart" width="1080" height="240" aria-label="Загрузка процессора, памяти и диска в процентах"></canvas>
+ <p id="legend"></p>
+ </section>
+ {{else if eq .Content "alerts"}}
+ <section class="setup-card"><h2>Проверки и доставка</h2>
+ <form id="settings">
+ <label><input type="checkbox" name="Enabled"> Проверять домен каждые 5 минут и отправлять новые события, в том числе при ручной проверке</label>
+ <p class="muted">Блокировки, состав администраторов, доступность DC и служб, репликация, версии политик, часы, сертификаты и онлайн-обновления.</p>
+ <div class="user-security-tools">
+ <label>До истечения сертификата, дней<input name="Days" type="number" min="1" max="365" required></label>
+ <label>Получатель email<input name="Email" type="email" placeholder="admin@example.org"></label>
+ <a href="/settings/ha-mail">SMTP</a><a href="/settings/updates">Проверка обновлений</a></div>
+ <div id="channels"></div>
+ <p class="muted">Без выбранных каналов события остаются в панели. Адреса интеграций задаются в окружении сервера. Сводка может содержать имена узлов и логины.</p>
+ <button class="btn-primary">Сохранить</button>
+ </form></section>
+ <section class="setup-card"><h2>Последние события</h2><div id="events"></div></section>
+ {{else if eq .Content "changes"}}
+ <div class="user-security-tools">
+ <label>Объект, автор, атрибут или значение<input type="search" id="query"></label>
+ <button id="clear">Сбросить</button><button id="csv">Скачать CSV</button><a href="/audit/samba">События Samba</a></div>
+ <p class="muted">Изменения профиля, состояния учётной записи и членства в группах через sambaadm среди последних 2 000 записей аудита. Нажмите на объект для просмотра его истории. Для профиля можно вернуть все поля одной операции, если версия объекта не изменилась.</p>
+ <section class="setup-card" id="history"></section>
+ {{else}}
+ <section class="setup-card">
+ <h2>Подключённые узлы</h2>
+ <div id="nodes"></div>
+ <div class="user-security-tools"><button id="select">Выбрать все / снять выбор</button>
+ <button class="btn-primary" id="inventory">Собрать инвентаризацию</button>
+ <a href="/settings/helpers">Подключить helper</a><a href="/settings/certificates">Сертификаты подключений</a></div>
+ </section>
+ <section class="setup-card">
+ <h2>Проверка соответствия</h2>
+ <div class="user-security-tools"><label>Обязательный пакет<input id="package" value="gpupdate"></label>
+ <label>Активная служба<select id="unit"></select></label><button id="csv" disabled>Отчёт CSV</button></div>
+ <div id="report"></div>
+ </section>
+ <section class="setup-card"><h2>Групповая операция</h2>
+ <form id="task"><div class="user-security-tools">
+ <label>Операция<select id="action"><option value="package">Установить / обновить пакет APT</option><option value="service">Управление systemd по D-Bus</option><option value="ssh">Заменить управляемый ключ SSH</option><option value="ca">Установить доверенный CA</option><option value="time">Настроить источники chrony</option><option value="banner">Изменить приветствие Linux</option></select></label>
+ <label id="targetLabel">Объект<select id="target"></select></label>
+ <label id="verbLabel">Действие<select id="verb"></select></label>
+ </div>
+ <label id="valueLabel"><span id="hint"></span><textarea rows="5" id="value" maxlength="16000"></textarea></label>
+ <p class="muted">Предварительный просмотр действует 5 минут. Изменения применяются последовательно. Сбой на одном узле не отменяет выполненных операций на других.</p>
+ <button class="btn-primary">Проверить изменения</button></form>
+ <div id="preview"></div>
+ <button id="apply" hidden>Подтвердить и применить</button>
+ </section>
+ {{end}}
+ </main>
+ {{template "footer" .}}
+</body></html>
+{{end}}

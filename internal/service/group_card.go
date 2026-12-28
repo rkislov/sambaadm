@@ -301,6 +301,6 @@ func (s *GroupService) ChangeMember(ctx context.Context, name string, in GroupMe
 		}
 		return nil, e
 	}
-	s.audit.Success(actor, action, g.DN+" / "+in.MemberDN, ip)
+	logMembership(s.audit, actor, g.DN, in.MemberDN, ip, remove)
 	return s.Details(ctx, name)
 }

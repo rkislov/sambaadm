@@ -21,6 +21,7 @@ ReadWritePaths=-/etc/samba -/var/lib/samba -/var/cache/samba -/var/log/samba -/s
 ReadWritePaths=-/etc/kea -/var/lib/kea -/var/log/kea
 ReadWritePaths=-/etc/bind -/var/lib/bind -/etc/named -/var/named
 ReadWritePaths=-/etc/pki/ca-trust/source/anchors -/etc/pki/ca-trust/extracted
+ReadWritePaths=-/etc/sambaadm-managed -/etc/chrony
 UMask=0077
 
 [Install]

@@ -162,7 +162,7 @@ func (s *GroupService) AddMember(ctx context.Context, group, memberDN, actor, ip
 		s.audit.Failure(actor, "group.add-member", g.DN, ip, err)
 		return err
 	}
-	s.audit.Success(actor, "group.add-member", g.DN+" + "+memberDN, ip)
+	logMembership(s.audit, actor, g.DN, memberDN, ip, false)
 	return nil
 }
 
@@ -176,7 +176,7 @@ func (s *GroupService) RemoveMember(ctx context.Context, group, memberDN, actor,
 		s.audit.Failure(actor, "group.remove-member", g.DN, ip, err)
 		return err
 	}
-	s.audit.Success(actor, "group.remove-member", g.DN+" - "+memberDN, ip)
+	logMembership(s.audit, actor, g.DN, memberDN, ip, true)
 	return nil
 }
 

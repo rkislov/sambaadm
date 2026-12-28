@@ -150,12 +150,20 @@ func haMailTitle(event string) string {
 func haMailMessage(from string, item haMailDelivery, id, publicURL string) []byte {
 	n := item.Event
 	title := haMailTitle(haMailEvent(n))
+	if n.Type == "domain-alert" {
+		title = "События домена"
+	}
 	_, domain, _ := strings.Cut(from, "@")
 	var message bytes.Buffer
 	fmt.Fprintf(&message, "From: <%s>\r\nTo: <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%s@%s>\r\n",
 		from, item.To, mime.QEncoding.Encode("UTF-8", "Samba Admin · "+title), n.At.Format(time.RFC1123Z), id, domain)
 	message.WriteString("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
 	content := quotedprintable.NewWriter(&message)
+	if n.Type == "domain-alert" {
+		fmt.Fprintln(content, n.Node)
+		_ = content.Close()
+		return message.Bytes()
+	}
 	if n.Type == "smtp-test" {
 		fmt.Fprint(content, "Тестовое письмо из Samba Admin. Оно отправлено при проверке настроек SMTP.\r\n")
 		_ = content.Close()

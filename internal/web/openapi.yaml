@@ -4063,10 +4063,56 @@
                 "403": {"description": "Admin and CSRF required"}
                 "409": {"description": "Stale plan"}
                 "502": {"description": "Preflight LDAP, DRS or helper failure"}
+    "/operations/{section}":
+        "parameters":
+            - {"name": "section", "in": "path", "required": true, "schema": {"type": "string", "enum": ["health", "alerts", "changes", "linux"]}}
+        "get":
+            "summary": "Снимок здоровья DC и уведомления, история каталога или список Linux-узлов"
+            "responses":
+                "200": {"description": "health и alerts возвращают Settings, At, Nodes, Roles, Trends и Events. changes возвращает массив изменений. linux возвращает Nodes и Options."}
+                "403": {"description": "Требуется роль admin"}
+        "post":
+            "summary": "Проверка DC, настройка уведомлений, возврат полей профиля или групповая операция Linux"
+            "description": "health поддерживает scan, alerts поддерживает save, changes поддерживает restore, linux поддерживает inventory, plan и apply. Для save, restore и apply требуется Confirm. Для restore передайте ID записи, для apply одноразовый ID плана."
+            "parameters":
+                - {"name": "X-CSRF-Token", "in": "header", "required": true, "schema": {"type": "string"}}
+            "requestBody":
+                "required": true
+                "content":
+                    "application/json":
+                        "schema":
+                            "type": "object"
+                            "additionalProperties": false
+                            "required": ["Action"]
+                            "properties":
+                                "Action": {"type": "string", "enum": ["scan","save","restore","inventory","plan","apply"]}
+                                "ID": {"type": "string"}
+                                "Confirm": {"type": "boolean"}
+                                "Nodes": {"type": "array", "uniqueItems": true, "maxItems": 64, "items": {"type": "string"}}
+                                "Settings":
+                                    "type": "object"
+                                    "properties":
+                                        "Enabled": {"type": "boolean"}
+                                        "Days": {"type": "integer","minimum": 1,"maximum": 365}
+                                        "Email": {"type": "string"}
+                                        "Channels": {"type": "array", "items": {"type":"string","enum":["email","telegram","webhook","zabbix","syslog"]}}
+                                "Task":
+                                    "type": "object"
+                                    "properties":
+                                        "Action": {"type":"string","enum":["service","package","time","banner","ssh","ca"]}
+                                        "Target": {"type":"string"}
+                                        "Value": {"type":"string"}
+            "responses":
+                "200": {"description": "Результат операции. Для Linux проверьте Error у каждой строки Rows. ID появляется только для полностью подготовленного плана."}
+                "400": {"description": "Ошибка запроса, нет подтверждения, устарел план или состояние объекта"}
+                "403": {"description": "Требуются admin и CSRF"}
     "/user-security":
         "get":
             "summary": "Account security dashboard from the configured controller"
+            "description": "scope=domain returns all user rows with categories and lastLogon, counts and warnings. Admin also receives administrator membership and LAPS expiry exceptions without passwords."
             "parameters":
+                - {"name": "scope", "in": "query", "schema": {"type": "string", "enum": ["domain"]}}
+                - {"name": "inactive", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 3650, "default": 90}}
                 - {"name": "days", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 365, "default": 14}}
             "responses": {"200": {"description": "Password expiry and confirmed lockout summary, including per-DC failed password counts"}, "400": {"description": "Invalid expiry warning interval"}, "403": {"description": "Authenticated directory role required"}}
     "/users/{login}/login-status":

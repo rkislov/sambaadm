@@ -18,16 +18,17 @@ var ErrUserConflict = errors.New("user changed; reload the profile before saving
 var ErrUserInput = errors.New("invalid user profile")
 
 type UpdateUserInput struct {
-	Attributes  map[string]string `json:"attributes"`
-	Revision    string            `json:"revision"`
-	DisplayName *string           `json:"displayName"`
-	Mail        *string           `json:"mail"`
-	Description *string           `json:"description"`
-	GivenName   *string           `json:"givenName"`
-	Surname     *string           `json:"surname"`
-	Telephone   *string           `json:"telephone"`
-	Department  *string           `json:"department"`
-	Title       *string           `json:"title"`
+	expectedGUID, expectedDN string
+	Attributes               map[string]string `json:"attributes"`
+	Revision                 string            `json:"revision"`
+	DisplayName              *string           `json:"displayName"`
+	Mail                     *string           `json:"mail"`
+	Description              *string           `json:"description"`
+	GivenName                *string           `json:"givenName"`
+	Surname                  *string           `json:"surname"`
+	Telephone                *string           `json:"telephone"`
+	Department               *string           `json:"department"`
+	Title                    *string           `json:"title"`
 }
 
 func (s *UserService) Update(ctx context.Context, login string, in UpdateUserInput, actor, ip string) (*User, error) {
@@ -71,19 +72,29 @@ func (s *UserService) Update(ctx context.Context, login string, in UpdateUserInp
 			return nil, fmt.Errorf("%w: invalid mail", ErrUserInput)
 		}
 	}
-	u, e := s.Show(ctx, login)
+	before, e := s.findByLogin(ctx, login)
 	if e != nil {
 		return nil, e
 	}
-	if u.Revision != in.Revision {
+	u := entryToUser(before)
+	if u.Revision != in.Revision || in.expectedGUID != "" && (changeGUID(before) != in.expectedGUID || u.DN != in.expectedDN) {
 		return nil, ErrUserConflict
 	}
-	assertion, _ := ldap.CompileFilter("(uSNChanged=" + in.Revision + ")")
+	filter := "(uSNChanged=" + in.Revision + ")"
+	if id := before.GetEqualFoldRawAttributeValue("objectGUID"); len(id) == 16 {
+		filter = "(&(objectGUID=" + ldap.EscapeFilter(string(id)) + ")" + filter + ")"
+	}
+	assertion, err := ldap.CompileFilter(filter)
+	if err != nil {
+		return nil, ErrUserConflict
+	}
 	req := ldap.NewModifyRequest(u.DN, []ldap.Control{ldap.NewControlString("1.3.6.1.1.12", true, string(assertion.Bytes()))})
+	delta := DirectoryDelta{Login: login, GUID: changeGUID(before)}
 	for _, f := range fields {
 		if f.value == nil {
 			continue
 		}
+		delta.record(before, f.attr, *f.value)
 		values := []string{}
 		if *f.value != "" {
 			values = []string{*f.value}
@@ -97,8 +108,16 @@ func (s *UserService) Update(ctx context.Context, login string, in UpdateUserInp
 		}
 		return nil, e
 	}
-	s.audit.Success(actor, "user.update", u.DN, ip)
-	return s.Show(ctx, login)
+	after, err := s.findByLogin(ctx, login)
+	if err == nil && delta.matches(after) && after.DN == u.DN && after.GetEqualFoldAttributeValue("uSNChanged") != in.Revision {
+		delta.Revision = after.GetEqualFoldAttributeValue("uSNChanged")
+	}
+	logDelta(s.audit, actor, "user.update", u.DN, ip, delta)
+	if err != nil {
+		return nil, err
+	}
+	result := entryToUser(after)
+	return &result, nil
 }
 
 type UserGroup struct {

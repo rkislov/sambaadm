@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"sambaadm/internal/auth"
+	"sambaadm/internal/service"
 )
 
 func (s *Server) handleUserSecurityDashboard(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +35,22 @@ func (s *Server) handleAPIUserSecurityDashboard(w http.ResponseWriter, r *http.R
 		writeJSON(w, 503, map[string]string{"error": "Каталог пользователей недоступен"})
 		return
 	}
-	report, err := s.svcs.Users.SecurityDashboard(r.Context(), s.loginController(), days)
+	var report *service.UserSecurityDashboard
+	var err error
+	if r.URL.Query().Get("scope") == "domain" {
+		inactive, e := strconv.Atoi(r.URL.Query().Get("inactive"))
+		if r.URL.Query().Get("inactive") == "" {
+			inactive = 90
+			e = nil
+		}
+		if e != nil || inactive < 1 || inactive > 3650 {
+			writeJSON(w, 400, map[string]string{"error": "Укажите срок неактивности от 1 до 3650 дней"})
+			return
+		}
+		report, err = s.svcs.Users.DomainSecurity(r.Context(), s.loginController(), days, inactive, auth.CanAdmin(sessionFrom(r).Role))
+	} else {
+		report, err = s.svcs.Users.SecurityDashboard(r.Context(), s.loginController(), days)
+	}
 	if err != nil {
 		upstreamError(w, err)
 		return

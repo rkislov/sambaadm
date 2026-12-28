@@ -13,6 +13,8 @@ import (
 )
 
 type UserSecurityRow struct {
+	LastLogon     *time.Time `json:"lastLogon,omitempty"`
+	Categories    []string   `json:"categories,omitempty"`
 	Login         string     `json:"login"`
 	Name          string     `json:"name"`
 	Enabled       *bool      `json:"enabled"`
@@ -27,16 +29,20 @@ type UserSecurityRow struct {
 }
 
 type UserSecurityDashboard struct {
-	Controller string            `json:"controller"`
-	ObservedAt time.Time         `json:"observedAt"`
-	Days       int               `json:"days"`
-	Total      int               `json:"total"`
-	Expired    int               `json:"expired"`
-	Expiring   int               `json:"expiring"`
-	MustChange int               `json:"mustChange"`
-	Locked     int               `json:"locked"`
-	Unknown    int               `json:"unknown"`
-	Rows       []UserSecurityRow `json:"rows"`
+	Counts       map[string]int    `json:"counts,omitempty"`
+	Computers    []LAPSReview      `json:"computers,omitempty"`
+	Warnings     map[string]string `json:"warnings,omitempty"`
+	InactiveDays int               `json:"inactiveDays,omitempty"`
+	Controller   string            `json:"controller"`
+	ObservedAt   time.Time         `json:"observedAt"`
+	Days         int               `json:"days"`
+	Total        int               `json:"total"`
+	Expired      int               `json:"expired"`
+	Expiring     int               `json:"expiring"`
+	MustChange   int               `json:"mustChange"`
+	Locked       int               `json:"locked"`
+	Unknown      int               `json:"unknown"`
+	Rows         []UserSecurityRow `json:"rows"`
 }
 
 func userSecurityRow(entry *ldap.Entry, now time.Time, days int) UserSecurityRow {
@@ -92,6 +98,10 @@ func userSecurityRow(entry *ldap.Entry, now time.Time, days int) UserSecurityRow
 }
 
 func (s *UserService) SecurityDashboard(ctx context.Context, controller string, days int) (*UserSecurityDashboard, error) {
+	return s.domainSecurity(ctx, controller, days, 0, false, false)
+}
+
+func (s *UserService) domainSecurity(ctx context.Context, controller string, days, inactive int, admin, includeLAPS bool) (*UserSecurityDashboard, error) {
 	if days < 1 || days > 365 {
 		return nil, fmt.Errorf("days must be between 1 and 365")
 	}
@@ -99,13 +109,28 @@ func (s *UserService) SecurityDashboard(ctx context.Context, controller string, 
 		Filter: "(&(objectCategory=person)(objectClass=user))",
 		Attributes: []string{"sAMAccountName", "displayName", "objectGUID", "uSNChanged",
 			"userAccountControl", "msDS-User-Account-Control-Computed", "lockoutTime",
-			"badPwdCount", "badPasswordTime", "pwdLastSet", "msDS-UserPasswordExpiryTimeComputed"},
+			"badPwdCount", "badPasswordTime", "pwdLastSet", "msDS-UserPasswordExpiryTimeComputed", "lastLogon", "lastLogonTimestamp", "primaryGroupID"},
 	})
 	if err != nil {
 		return nil, err
 	}
 	now := time.Now().UTC()
 	out := &UserSecurityDashboard{Controller: controller, ObservedAt: now, Days: days, Rows: []UserSecurityRow{}}
+	var admins adminMembership
+	if inactive > 0 {
+		out.InactiveDays = inactive
+		out.Counts = map[string]int{}
+		out.Warnings = map[string]string{}
+		if admin {
+			admins, err = s.adminMembership(ctx)
+			if err != nil {
+				out.Warnings["admins"] = "Не удалось прочитать состав группы администраторов домена"
+			}
+			if includeLAPS {
+				s.lapsReview(ctx, out)
+			}
+		}
+	}
 	for _, entry := range entries {
 		row := userSecurityRow(entry, now, days)
 		if row.Login == "" {
@@ -113,6 +138,9 @@ func (s *UserService) SecurityDashboard(ctx context.Context, controller string, 
 		}
 		out.Total++
 		active := row.Enabled == nil || *row.Enabled
+		if inactive > 0 && row.Enabled == nil {
+			active = false
+		}
 		issue := false
 		if active {
 			switch row.Password {
@@ -135,9 +163,18 @@ func (s *UserService) SecurityDashboard(ctx context.Context, controller string, 
 			out.Unknown++
 			issue = true
 		}
-		if issue {
+		if inactive > 0 {
+			row.classify(entry, now, inactive, admins)
+			for _, key := range row.Categories {
+				out.Counts[key]++
+			}
+		}
+		if issue || inactive > 0 {
 			out.Rows = append(out.Rows, row)
 		}
+	}
+	if inactive > 0 {
+		out.Unknown = out.Counts["unknown"]
 	}
 	sort.Slice(out.Rows, func(i, j int) bool { return out.Rows[i].Login < out.Rows[j].Login })
 	return out, nil

@@ -208,11 +208,27 @@ func (s *UserService) setEnabled(ctx context.Context, login string, enabled bool
 	if enabled {
 		action = "user.enable"
 	}
-	if err := s.setEnabledDN(ctx, e.DN, enabled); err != nil {
+	raw := e.GetEqualFoldAttributeValue(ldapproto.AttrUserAccountCtrl)
+	uac, err := strconv.Atoi(raw)
+	if err != nil {
+		return fmt.Errorf("invalid account state")
+	}
+	if enabled {
+		uac &^= ldapproto.UACAccountDisable
+	} else {
+		uac |= ldapproto.UACAccountDisable
+	}
+	controls, err := assertion(e.GetEqualFoldAttributeValue("uSNChanged"))
+	if err != nil {
+		return ErrUserConflict
+	}
+	req := ldap.NewModifyRequest(e.DN, controls)
+	req.Replace(ldapproto.AttrUserAccountCtrl, []string{strconv.Itoa(uac)})
+	if err := s.ldap.Modify(ctx, req); err != nil {
 		s.audit.Failure(actor, action, e.DN, ip, err)
 		return err
 	}
-	s.audit.Success(actor, action, e.DN, ip)
+	logDelta(s.audit, actor, action, e.DN, ip, DirectoryDelta{Login: login, Changes: []FieldChange{{"userAccountControl", raw, strconv.Itoa(uac)}}})
 	return nil
 }
 

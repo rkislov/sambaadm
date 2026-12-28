@@ -179,6 +179,16 @@ func (s *Services) HelperDispatch(ctx context.Context, cfg *config.Config, metho
 	if strings.HasPrefix(method, "certificate.") {
 		return helperCertificate(ctx, cfg, method, raw)
 	}
+	if method == "fleet.clock" {
+		return fleetClock(ctx), nil
+	}
+	if strings.HasPrefix(method, "fleet.") {
+		var in FleetInput
+		if err := decodeHost(raw, &in); err != nil {
+			return nil, err
+		}
+		return runFleet(ctx, cfg, method, in)
+	}
 	if method == "health" {
 		return map[string]any{"protocol": agent.Version, "credential_protocol": agent.CredentialVersion, "node": cfg.Helper.Node, "version": version.Version, "arch": runtime.GOARCH}, nil
 	}
