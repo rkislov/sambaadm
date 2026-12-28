@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="sambaadm — единая панель управления Samba Active Directory на русском языке. Веб-интерфейс, CLI и REST API.">
   <title>sambaadm — управление Samba Active Directory</title>
-  <link rel="stylesheet" href="styles.css?v=0.64.0">
+  <link rel="stylesheet" href="styles.css?v=0.65.0">
 </head>
 <body>
   <header class="top">
@@ -25,7 +25,7 @@
       <div class="hero-copy">
         <span class="eyebrow"><span class="indicator"></span> Открытый проект для Samba AD</span>
         <h1>Управление доменом.<br><em>В одном интерфейсе.</em></h1>
-        <p>Следите за безопасностью учётных записей и состоянием контроллеров Samba AD. Управляйте политиками, DNS и Linux-серверами из русскоязычной веб-панели.</p>
+        <p>Разбирайте инциденты, проверяйте безопасность Samba AD и планируйте обслуживание контроллеров. Управляйте пользователями, политиками, DNS и Linux-серверами из русскоязычной веб-панели.</p>
         <div class="hero-actions">
           <a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать последнюю версию <span>↗</span></a>
           <a class="secondary" href="https://github.com/rkislov/sambaadm/blob/main/docs/quick-install.md">Начать установку <span>→</span></a>
@@ -51,7 +51,14 @@
       </div>
     </section>
     <section id="screenshots" class="shell gallery-section">
-      <div class="section-head"><h2>Что нового в v0.64.0</h2><p>Пять вкладок раздела «Безопасность домена» на демонстрационных данных. Нажмите на скриншот, чтобы открыть его целиком.</p></div>
+      <div class="section-head"><h2>Центр управления доменом · v0.65.0</h2><p>Назначайте ответственных за инциденты, разбирайте причины снижения оценки безопасности и запускайте проверки по расписанию.</p></div>
+      <div class="gallery control">
+        <figure><a href="assets/control-incidents.png"><img src="assets/control-incidents.png" alt="Повторная блокировка пользователя, выбор приоритета и ответственного" width="1366" height="880" loading="lazy"></a><figcaption>Инциденты</figcaption></figure>
+        <figure><a href="assets/control-score.png"><img src="assets/control-score.png" alt="Оценка домена, вес проверки и рекомендации администратору" width="1366" height="880" loading="lazy"></a><figcaption>Оценка безопасности</figcaption></figure>
+        <figure><a href="assets/control-automation.png"><img src="assets/control-automation.png" alt="Настройка расписания, таймаута и уведомлений о выполнении задач" width="1366" height="880" loading="lazy"></a><figcaption>Планировщик</figcaption></figure>
+      </div>
+      <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md">Настроить центр управления →</a></p>
+      <div class="section-head"><h2>Безопасность и состояние домена</h2><p>На снимках показаны демонстрационные данные. Нажмите на изображение, чтобы открыть его целиком.</p></div>
       <div class="gallery highlights">
         <figure><a href="assets/domain-security.png"><img src="assets/domain-security.png" alt="Сводка по 12 категориям, фильтры, поиск и разблокировка пользователей" width="1440" height="960" loading="lazy"></a><figcaption>Безопасность домена</figcaption></figure>
         <figure><a href="assets/dc-health.png"><img src="assets/dc-health.png" alt="Проверки двух контроллеров, роли FSMO и графики нагрузки за сутки" width="1440" height="1503" loading="lazy"></a><figcaption>Здоровье контроллеров</figcaption></figure>
