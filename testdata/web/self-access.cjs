@@ -15,7 +15,7 @@ const server = http.createServer((req, res) => {
   const p = new URL(req.url, 'http://localhost').pathname,
     file = p.startsWith('/static/')
       ? path.join(repo, 'internal/web', p)
-      : path.join(dir, 'admin-' + p.slice(1) + '.html');
+      : path.join(dir, 'portal-' + p.slice(1) + '.html');
   if (!fs.existsSync(file)) {
     res.writeHead(404).end();
     return;

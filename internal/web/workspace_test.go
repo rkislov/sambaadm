@@ -141,9 +141,12 @@ func TestWorkspaceBrowserFixtures(t *testing.T) {
 	s.cfg.Server.EnrollmentDir = filepath.Join(dir, "enrollment")
 	s.cfg.LDAP.URI = "ldaps://dc1.example.org:636"
 	s.svcs = service.NewWithOptions(ldapproto.NewClient(config.LDAPConfig{BaseDN: "DC=example,DC=com"}), nil, service.ServiceOptions{})
-	for _, role := range []auth.Role{auth.RoleAdmin, auth.RoleHelpdesk, auth.RoleReadonly} {
+	for _, role := range []auth.Role{auth.RoleAdmin, auth.RoleHelpdesk, auth.RoleReadonly, auth.RolePortal} {
 		sess, _ := s.sessions.Create("fixture@example.com", "CN=fixture", role)
 		for _, path := range []string{"", "me", "shares/new", "settings", "settings/helpers", "settings/certificates", "audit/samba", "diagnostics", "users/security-dashboard", "control/tasks", "control/rights", "control/map", "control/recovery", "control/pki", "control/policies", "control/score", "control/incidents", "control/person", "control/people", "control/history", "control/automation", "control/support", "control/domains", "control/systems", "operations/health", "operations/linux", "operations/changes", "operations/alerts", "users", "groups", "computers", "ou", "dns", "dns/routing", "gpo", "domain", "sites", "repl", "trusts", "shares", "printers"} {
+			if role == auth.RolePortal && path != "me" {
+				continue
+			}
 			if (strings.HasPrefix(path, "control/") || strings.HasPrefix(path, "operations/") || path == "diagnostics" || path == "audit/samba" || path == "dns/routing" || strings.HasPrefix(path, "settings/")) && role != auth.RoleAdmin {
 				continue
 			}

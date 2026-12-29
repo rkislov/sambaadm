@@ -12,7 +12,16 @@ const fixtures = {
   rights: [{ Share: 'office', Principal: '@staff', Rule: 'write list', Risk: true }],
   map: {
     At,
-    Nodes: [{ Node, Site: 'Office', LDAP: true, LDAPS: true, Partners: ['dc02'] }],
+    Nodes: [
+      {
+        Node,
+        Site: 'Office',
+        LDAP: true,
+        LDAPS: true,
+        Partners: ['dc02'],
+        Links: [{ partner: 'dc02', direction: 'outbound', partition: 'DC=example,DC=org' }],
+      },
+    ],
     Events: [{ At, Kind: 'spray', Message: 'DC' }],
   },
   recovery: { Jobs: [{ At, Node, Verified: true, ID: 'backup' }] },
@@ -126,6 +135,14 @@ const fixtures = {
       if (k === 'map') {
         await p.locator('.domain-clusters button').first().click();
         await p.getByText('Партнёры репликации').waitFor();
+        const flow = await p
+          .locator('#control-body table')
+          .first()
+          .locator('tbody tr')
+          .first()
+          .locator('td')
+          .allTextContents();
+        assert.deepEqual(flow.slice(0, 2), [Node, 'dc02']);
         await p.getByLabel('Поиск по событиям').fill('other');
         await p.locator('#control-body').getByText('Нет записей').waitFor();
         await p.locator('.my-settings summary').click();

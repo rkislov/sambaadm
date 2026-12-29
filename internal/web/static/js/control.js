@@ -1000,8 +1000,8 @@
                 ? table(
                     ['Источник', 'Получатель', 'Раздел', 'Состояние', 'Последний успех'],
                     n.Links.map((l) => [
-                      l.partner,
-                      n.Node,
+                      l.direction === 'outbound' ? n.Node : l.partner,
+                      l.direction === 'outbound' ? l.partner : n.Node,
                       l.partition,
                       l.resultDescription || l.health,
                       l.lastSuccess || '—',

@@ -57,6 +57,7 @@ html.night
   :is(
     .setup-card,
     .topbar,
+    .app-navigation > summary,
     .app-navigation-panel,
     dialog,
     article,

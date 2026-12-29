@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="sambaadm — единая панель управления Samba Active Directory на русском языке. Веб-интерфейс, CLI и REST API.">
   <title>sambaadm — управление Samba Active Directory</title>
-  <link rel="stylesheet" href="styles.css?v=0.65.0">
+  <link rel="stylesheet" href="styles.css?v=0.66.0">
 </head>
 <body>
   <header class="top">
@@ -25,7 +25,7 @@
       <div class="hero-copy">
         <span class="eyebrow"><span class="indicator"></span> Открытый проект для Samba AD</span>
         <h1>Управление доменом.<br><em>В одном интерфейсе.</em></h1>
-        <p>Разбирайте инциденты, проверяйте безопасность Samba AD и планируйте обслуживание контроллеров. Управляйте пользователями, политиками, DNS и Linux-серверами из русскоязычной веб-панели.</p>
+        <p>Проверяйте репликацию на карте домена, согласовывайте временный доступ сотрудников и следите за сроками сертификатов. Управляйте каталогом Samba AD и рабочими станциями Альт из веб-панели на русском языке.</p>
         <div class="hero-actions">
           <a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать последнюю версию <span>↗</span></a>
           <a class="secondary" href="https://github.com/rkislov/sambaadm/blob/main/docs/quick-install.md">Начать установку <span>→</span></a>
@@ -33,8 +33,8 @@
         <div class="platform"><span>ALT Linux p10 / p11</span><span>Web · CLI · REST API</span></div>
       </div>
       <figure class="hero-shot">
-        <div class="window"><span></span><span></span><span></span><span class="window-title">sambaadm / Обзор домена</span></div>
-        <img src="assets/domain-dashboard.png" alt="Реальный веб-интерфейс sambaadm со службами и статусом репликации" width="1440" height="1266" fetchpriority="high">
+        <div class="window"><span></span><span></span><span></span><span class="window-title">sambaadm / Карта домена</span></div>
+        <img src="assets/infra-map.png" alt="Сайты и репликация трёх контроллеров Samba AD" width="1440" height="1535" fetchpriority="high">
       </figure>
     </section>
     <section class="features-section" id="features">
@@ -42,7 +42,7 @@
         <div class="section-head"><h2>Инструменты администратора</h2><p>Повседневные операции и обслуживание домена.</p></div>
         <div class="features">
           <article><span class="feature-icon" aria-hidden="true">◎</span><h3>Каталог и пользователи</h3><p>Учётные записи, группы, компьютеры, OU, LAPS, восстановление удалённых объектов и диагностика входа. Контроль срока паролей, поиск и разблокировка учётных записей.</p></article>
-          <article><span class="feature-icon" aria-hidden="true">▤</span><h3>Групповые политики</h3><p>Редактор параметров GPO, моделирование, управление шаблонами и синхронизация SYSVOL.</p></article>
+          <article><span class="feature-icon" aria-hidden="true">▤</span><h3>Групповые политики</h3><p>Сравнение версий настроек ALT, возврат отдельных параметров, назначение GPO нескольким OU и синхронизация SYSVOL.</p></article>
           <article><span class="feature-icon" aria-hidden="true">⌘</span><h3>DNS и репликация</h3><p>Зоны и маршрутизация DNS, сайты, роли FSMO, топология и репликация. Проверки контроллеров, сроки сертификатов и графики нагрузки.</p></article>
           <article><span class="feature-icon" aria-hidden="true">◫</span><h3>Серверные службы</h3><p>Файловые ресурсы, Kea DHCP, CUPS и кластеры. Инвентаризация Linux, установка пакетов и управление systemd через D-Bus.</p></article>
           <article><span class="feature-icon" aria-hidden="true">✓</span><h3>Аудит и безопасность</h3><p>История изменений профилей и групп, диагностика блокировок и экспорт событий Samba AD. Уведомления по почте, в Telegram, через webhook, Zabbix или Syslog.</p></article>
@@ -51,6 +51,15 @@
       </div>
     </section>
     <section id="screenshots" class="shell gallery-section">
+      <div class="section-head"><h2>Карта домена и временный доступ · v0.66.0</h2><p>Сотрудник запрашивает доступ на нужный срок. Согласующий проверяет основание, а панель отзывает членство в группе по истечении срока.</p></div>
+      <div class="gallery highlights infrastructure">
+        <figure><a href="assets/infra-map.png"><img src="assets/infra-map.png" alt="Карта сайтов и партнёры репликации выбранного контроллера" width="1440" height="1535" loading="lazy"></a><figcaption>Карта домена и репликация</figcaption></figure>
+        <figure><a href="assets/infra-me.png"><img src="assets/infra-me.png" alt="Подача заявки и действующие права сотрудника" width="1440" height="1000" loading="lazy"></a><figcaption>Личный кабинет сотрудника</figcaption></figure>
+        <figure><a href="assets/infra-rights.png"><img src="assets/infra-rights.png" alt="Поиск групп с широким доступом к файловым ресурсам" width="1440" height="1000" loading="lazy"></a><figcaption>Матрица доступа к ресурсам SMB</figcaption></figure>
+        <figure><a href="assets/infra-pki.png"><img src="assets/infra-pki.png" alt="Сроки сертификатов LDAPS, HTTPS и удостоверяющих центров" width="1440" height="1000" loading="lazy"></a><figcaption>Реестр сертификатов в тёмной теме</figcaption></figure>
+      </div>
+      <p>На снимках показаны демонстрационные данные. Нажмите на изображение, чтобы открыть его целиком.</p>
+      <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/infrastructure.md">Настроить портал, TOTP и доступ по OU →</a></p>
       <div class="section-head"><h2>Центр управления доменом · v0.65.0</h2><p>Назначайте ответственных за инциденты, разбирайте причины снижения оценки безопасности и запускайте проверки по расписанию.</p></div>
       <div class="gallery control">
         <figure><a href="assets/control-incidents.png"><img src="assets/control-incidents.png" alt="Повторная блокировка пользователя, выбор приоритета и ответственного" width="1366" height="880" loading="lazy"></a><figcaption>Инциденты</figcaption></figure>
@@ -58,7 +67,7 @@
         <figure><a href="assets/control-automation.png"><img src="assets/control-automation.png" alt="Настройка расписания, таймаута и уведомлений о выполнении задач" width="1366" height="880" loading="lazy"></a><figcaption>Планировщик</figcaption></figure>
       </div>
       <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md">Настроить центр управления →</a></p>
-      <div class="section-head"><h2>Безопасность и состояние домена</h2><p>На снимках показаны демонстрационные данные. Нажмите на изображение, чтобы открыть его целиком.</p></div>
+      <div class="section-head"><h2>Безопасность и состояние домена</h2><p>Проверяйте учётные записи, доступность служб и историю изменений.</p></div>
       <div class="gallery highlights">
         <figure><a href="assets/domain-security.png"><img src="assets/domain-security.png" alt="Сводка по 12 категориям, фильтры, поиск и разблокировка пользователей" width="1440" height="960" loading="lazy"></a><figcaption>Безопасность домена</figcaption></figure>
         <figure><a href="assets/dc-health.png"><img src="assets/dc-health.png" alt="Проверки двух контроллеров, роли FSMO и графики нагрузки за сутки" width="1440" height="1503" loading="lazy"></a><figcaption>Здоровье контроллеров</figcaption></figure>
