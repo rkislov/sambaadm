@@ -60,6 +60,7 @@ type Server struct {
 	panelUpdating       bool
 	release             releaseMonitor
 	surveyMu            sync.Mutex
+	metricsTokenMu      sync.Mutex
 	cfg                 *config.Config
 	svcs                *service.Services
 	sessions            *auth.Store
@@ -227,6 +228,9 @@ func (s *Server) buildRouter() chi.Router {
 		r.Get("/surveys", s.surveyPage)
 		r.Get("/diagnostics", s.handleDiagnostics)
 		r.Post("/diagnostics/run", s.handleDiagnosticsRun)
+		r.Get("/settings/integrations", s.integrations)
+		r.Get("/settings/integrations/download/{name}", s.integrationDownload)
+		r.Post("/settings/integrations/token", s.integrationToken)
 		r.Get("/settings/updates", s.onlineUpdates)
 		r.Post("/settings/updates", s.onlineUpdates)
 		r.Post("/settings/updates/mirror", s.uploadMirror)

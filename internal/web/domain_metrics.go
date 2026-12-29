@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -74,8 +73,7 @@ func (s *Server) metricsReport(ctx context.Context) (domainMetricsReport, error)
 }
 func (s *Server) domainMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	token := os.Getenv(s.cfg.Server.MetricsTokenEnv)
-	if len(token) < 32 || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+token)) != 1 {
+	if !s.authorizeMetrics(r) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}

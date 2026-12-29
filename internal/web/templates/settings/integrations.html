@@ -1,0 +1,87 @@
+{{define "settings/integrations.html"}}
+<!DOCTYPE html>
+<html lang="{{.Lang}}">
+<head>
+  {{template "head" .}}
+  <link rel="stylesheet" href="/static/css/integrations.css">
+  <script src="/static/js/integrations.js" defer></script>
+</head>
+<body>
+  {{template "nav" .}}
+  <main class="container integrations">
+    <h1>Интеграции</h1>
+    <p>Подключите мониторинг домена через Zabbix или Grafana с Prometheus.</p>
+    {{with .Content}}
+    {{if not .Enabled}}<p class="alert error">Метрики выключены. Укажите <code>metrics: true</code> в разделе <code>server</code> и перезапустите sambaadm.</p>{{end}}
+    {{if not .TLS}}<p class="alert error">Для управления токеном и проверки метрик откройте панель по HTTPS. Для шаблонов укажите адрес с доверенным сертификатом.</p>{{end}}
+    <section>
+      <h2>Шаблоны мониторинга</h2>
+      <form method="get" action="/settings/integrations/download/zabbix.json">
+        <label>Адрес панели для системы мониторинга
+          <input type="url" name="origin" value="{{.Origin}}" required placeholder="https://panel.example.org:8443" pattern="https://(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.\-]+)(:[0-9]{1,5})?/?" title="Укажите адрес HTTPS без пути и параметров">
+        </label>
+        <p class="muted">Адрес используется только в скачиваемых файлах. Токен добавьте отдельно.</p>
+        <div class="integration-files">
+          <div>
+            <h3>Zabbix 7.0</h3>
+            <p>Импортируйте шаблон, привяжите его к узлу и задайте секретный макрос <code>{$SAMBAADM.TOKEN}</code>. Адрес уже заполнен.</p>
+            <button type="submit">Скачать zabbix.json</button>
+          </div>
+          <div>
+            <h3>Prometheus</h3>
+            <p>Добавьте задание в <code>scrape_configs</code>. Сохраните токен в файле <code>/etc/prometheus/secrets/sambaadm.token</code>.</p>
+            <button type="submit" formaction="/settings/integrations/download/prometheus.yml">Скачать prometheus.yml</button>
+          </div>
+          <div>
+            <h3>Grafana</h3>
+            <p>Импортируйте дашборд и выберите источник Prometheus. Панели отфильтрованы по адресу сервера из задания.</p>
+            <button type="submit" formaction="/settings/integrations/download/grafana.json">Скачать grafana.json</button>
+          </div>
+        </div>
+      </form>
+    </section>
+    <noscript>Для работы с токеном и проверки метрик включите JavaScript.</noscript>
+    <section id="metrics-access" data-id="{{.ID}}">
+      <h2>Токен доступа</h2>
+      {{if .KeyError}}<p class="alert error">Не удалось прочитать токен. Проверьте каталог server.settings_dir и файл metrics-token.json.</p>
+      {{else}}
+      <p id="key-state">{{if .ID}}Токен панели активен.{{else}}Токен панели ещё не создан.{{end}}</p>
+      {{end}}
+      {{if .Env}}<p class="muted">Также активен токен из переменной окружения. Управление токеном панели на него не влияет.</p>{{end}}
+      {{if and .TLS (not .KeyError)}}
+      <div class="integration-tools">
+        {{if .Enabled}}<button type="button" class="btn-primary" id="issue-key">{{if .ID}}Заменить токен{{else}}Сгенерировать токен{{end}}</button>{{end}}
+        <button type="button" id="revoke-key" class="btn-danger" {{if not .ID}}hidden{{end}}>Отозвать токен</button>
+      </div>
+      <div id="issued-key" hidden>
+        <p>Сохраните токен сейчас. После закрытия страницы его нельзя посмотреть повторно.</p>
+        <div class="integration-tools">
+          <input id="new-key" aria-label="Новый токен" readonly autocomplete="off" spellcheck="false">
+          <button type="button" id="copy-key">Скопировать</button>
+          <button type="button" id="hide-key">Скрыть</button>
+        </div>
+      </div>
+      <p id="key-result" role="status"></p>
+      {{end}}
+    </section>
+    {{if and .Enabled .TLS}}
+    <section id="metrics-check">
+      <h2>Проверка метрик</h2>
+      <p>Браузер запросит оба формата по адресу <code id="check-origin"></code>. Доступ с сервера мониторинга проверьте отдельно.</p>
+      <div class="integration-tools">
+        <label>Токен для проверки<input id="check-key" type="password" placeholder="Вставьте токен без Bearer" autocomplete="off" spellcheck="false"></label>
+        <button type="button" class="btn-primary" id="check-button">Проверить метрики</button>
+      </div>
+      <div aria-live="polite">
+        <p>Prometheus · <strong id="prom-status">Не проверено</strong></p>
+        <p>Zabbix JSON · <strong id="json-status">Не проверено</strong></p>
+      </div>
+      <p class="muted">Если снимка нет или он устарел, откройте <a href="/operations/health">состояние контроллеров</a> и нажмите «Проверить сейчас».</p>
+    </section>
+    {{end}}
+    {{end}}
+  </main>
+  {{template "footer" .}}
+</body>
+</html>
+{{end}}

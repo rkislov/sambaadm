@@ -11,6 +11,7 @@
   <main class="container" data-console-sections>
     <h1>{{t .Lang "settings.title"}}</h1>
     <div class="console-sections">
+    {{if canAdmin .Role}}<section id="monitoring-integrations" class="setup-card"><h2>Интеграции</h2><p class="muted">Шаблоны Zabbix, Prometheus и Grafana, токен доступа и проверка метрик домена.</p><a class="btn" href="/settings/integrations">Настроить мониторинг</a></section>{{end}}
 	{{if canAdmin .Role}}<section id="updates" class="setup-card"><h2>Обновления</h2><a href="/settings/updates">Версии узлов, обновление панели и helper</a></section>{{end}}
     {{if canAdmin .Role}}<section id="time-settings" class="setup-card"><h2>Время и NTP</h2><p class="muted">Внутренние источники времени и локальная опора изолированного стенда; просмотр состояния и предпросмотр изменений.</p><a class="btn" href="/settings/time">Настройки времени</a></section>{{end}}
     {{if canAdmin .Role}}<section id="connection-settings" class="setup-card"><h2>Сертификаты и подключения</h2><p class="muted">LDAP контроллера, доверенные центры сертификации и HTTPS-helper.</p><a class="btn" href="/settings/certificates">Управлять сертификатами</a><a class="btn" href="/settings/helpers">Установить helper на контроллеры</a></section>{{end}}

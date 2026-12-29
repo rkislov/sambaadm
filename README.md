@@ -381,11 +381,13 @@ sambaadm acl get|set <path>
 | `/shares`, `/printers` | общие папки Samba и принтеры на управляемом узле |
 | `/surveys` | материалы автономного обследования |
 | `/settings/helpers` | регистрация управляемых узлов |
+| `/settings/integrations` | [Интеграции](docs/control.md#внешний-мониторинг) для администраторов — шаблоны Zabbix, Prometheus и Grafana с адресом панели, выпуск и отзыв токена, проверка метрик |
 | `/audit` | журнал аудита |
 | `/settings` | настройки интерфейса и редактора GPO |
 | `/api/v1/users`, `/api/docs` | пример ресурса REST API и встроенная документация OpenAPI |
 | `/healthz` | liveness |
 | `/metrics` | Prometheus |
+| `/metrics/domain` | метрики домена для Prometheus и Zabbix, требуется Bearer-токен |
 
 Фронтенд — серверный HTML (`html/template`) + HTMX; CSS/JS вшиты в бинарник через `embed`. Node.js в рантайме не нужен.
 
