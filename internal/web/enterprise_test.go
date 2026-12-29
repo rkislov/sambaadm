@@ -74,6 +74,16 @@ func TestEnterpriseDevices(t *testing.T) {
 	if e = saveFleetSnapshot(ctx, db, row, now); e != nil {
 		t.Fatal(e)
 	}
+	s.cfg.Server.Workstations = []string{row.Node}
+	s.cfg.Server.ForbiddenPackages = []string{"foo", "bar"}
+	overview, e := s.fleetOverview(ctx, db, controlInput{Filter: fleetFilter{State: "forbidden"}})
+	if e != nil {
+		t.Fatal(e)
+	}
+	devices := overview.(map[string]any)["Devices"].([]fleetDevice)
+	if len(devices) != 1 || len(devices[0].Forbidden) != 1 || devices[0].Forbidden[0] != "foo" {
+		t.Fatal(devices)
+	}
 	var v fleetDevice
 	if _, e = db.Get(ctx, "device", row.Node, &v.fleetSnapshot); e != nil {
 		t.Fatal(e)

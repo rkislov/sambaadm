@@ -6,6 +6,12 @@ server:
   #   cert: /etc/sambaadm/server.crt
   #   key:  /etc/sambaadm/server.key
   metrics: true
+  # home_node: fs.example.com
+  # job_resources:
+  #   бухгалтер: [finance-share, finance-printer]
+  # standby: true
+  # standby_sync: true # shared domain monitor state in PostgreSQL
+  # forbidden_packages: [example-package]
   # Optional control centre settings. Never put tokens or DSNs in this file.
   history_days: 180
   # operations_dsn_env: SAMBAADM_OPERATIONS_DSN
@@ -37,6 +43,7 @@ ldap:
     password_env: SAMBAADM_PASSWORD
 
 auth:
+  # manager_approval: true # delegated approvers must manage the requester in AD
   # Дополнительный SSO; вход по логину и паролю остаётся доступен.
   # sso:
   #   enabled: true

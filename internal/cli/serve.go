@@ -114,7 +114,7 @@ var serveCmd = &cobra.Command{
 		if cfg.Server.Standby {
 			slog.Info("waiting for database leadership")
 			var e error
-			leader, e = opsdb.WaitLeader(cmd.Context(), cfg.Server.OperationsDSNEnv, cfg.LDAP.BaseDN)
+			leader, e = web.WaitForLeadership(cmd.Context(), cfg)
 			if e != nil {
 				return e
 			}

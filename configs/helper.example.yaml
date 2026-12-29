@@ -1,6 +1,10 @@
 # Installed as /etc/sambaadm-helper/config.yaml (root:root 0600).
 # Configure separately on EACH managed host, including the main file server.
 helper:
+  # home_root: /srv/samba/homes
+  # home_domain: EXAMPLE
+  # managed_wheel: [localoperator] # workstation only, requires dual_fleet on panel
+  # usb_storage_policy: false # opt-in UDisks rules for new devices
   node: dc1.example.com
   trusted_keys: [] # e.g. /etc/sambaadm-helper/management.pub
   listen: "127.0.0.1:8444"

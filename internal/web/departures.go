@@ -10,7 +10,7 @@ import (
 	"sambaadm/internal/service"
 )
 
-type departingUser struct{ Login, ID, Revision string }
+type departingUser struct{ Login, ID, Revision, HomeNode string }
 type departure struct {
 	Actor         service.EmployeeActor
 	Approved, Due time.Time
@@ -47,13 +47,19 @@ func (s *Server) runDepartures(ctx context.Context, db *opsdb.Store, now time.Ti
 			if e != nil || plan == nil || plan.State != "completed" {
 				break
 			}
+			if item.HomeNode != "" {
+				if _, e := s.applyHome(ctx, item.HomeNode, item.Login, "offboard", item.ID); e != nil {
+					job.Result = "AD изменён. Проверьте домашнюю папку. "
+					break
+				}
+			}
 			done++
 		}
 		if done == len(d.Items) {
 			job.Status = "ok"
 		}
 		job.Finished = time.Now().UTC()
-		job.Result = fmt.Sprintf("Обработано %d из %d", done, len(d.Items))
+		job.Result += fmt.Sprintf("Обработано %d из %d", done, len(d.Items))
 		if done < len(d.Items) {
 			job.Result += " · остановлено на " + d.Items[done].Login + " · проверьте журнал и актуальность плана"
 		}

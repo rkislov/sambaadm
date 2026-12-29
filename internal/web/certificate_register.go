@@ -134,5 +134,5 @@ func (s *Server) certificateRegister(ctx context.Context, in controlInput) (any,
 	} else {
 		warnings = append(warnings, "Мониторинг недоступен")
 	}
-	return map[string]any{"Items": items, "Warnings": warnings, "External": s.cfg.Server.ExternalCA != ""}, nil
+	return map[string]any{"Items": items, "Warnings": warnings, "External": s.cfg.Server.ExternalCA != "", "CUS": os.Getenv("SAMBAADM_CUS_GOST_API") != ""}, nil
 }

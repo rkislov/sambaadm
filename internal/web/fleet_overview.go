@@ -2,9 +2,8 @@ package web
 
 import (
 	"context"
-	"database/sql"
+
 	"encoding/json"
-	"errors"
 	"net"
 	"slices"
 	"strings"
@@ -23,6 +22,8 @@ type fleetSnapshot struct {
 }
 type fleetFilter struct{ Text, OU, OS, Package, State string }
 type fleetDevice struct {
+	Forbidden      []string
+	PackageUnknown bool
 	fleetSnapshot
 	DN, State                     string
 	Registered, Wake, Workstation bool
@@ -85,6 +86,10 @@ func matchStation(a fleetDevice, f fleetFilter) bool {
 	switch f.State {
 	case "":
 		return true
+	case "forbidden":
+		return len(a.Forbidden) > 0
+	case "unverified":
+		return a.PackageUnknown
 	case "updates":
 		return a.Updates > 0
 	case "policy":
@@ -215,6 +220,35 @@ func (s *Server) fleetOverview(ctx context.Context, db *opsdb.Store, in controlI
 		v.fleetSnapshot = a
 		index[name] = v
 	}
+	matching := map[string]bool{}
+	if len(cfg.ForbiddenPackages) > 0 || in.Filter.Package != "" {
+		deny := packagePolicy(cfg.ForbiddenPackages)
+		for k, v := range index {
+			v.PackageUnknown = len(deny) > 0 && v.Registered
+			index[k] = v
+		}
+		e := db.WalkIDs(ctx, "packageIndex", time.Time{}, time.Now().Add(time.Minute), func(id string, at time.Time, raw []byte) error {
+			k := strings.ToLower(id)
+			v, ok := index[k]
+			if !ok || v.At.IsZero() {
+				return nil
+			}
+			var packages []string
+			if json.Unmarshal(raw, &packages) != nil {
+				return errOperation
+			}
+			v.PackageUnknown = len(deny) > 0 && (len(packages) == 0 || !v.OK || time.Since(at) > 24*time.Hour)
+			v.Forbidden = deny.blocked(packages)
+			index[k] = v
+			if in.Filter.Package != "" && v.Registered {
+				matching[k] = slices.ContainsFunc(packages, func(p string) bool { return strings.HasPrefix(p, in.Filter.Package+" ") })
+			}
+			return nil
+		})
+		if e != nil {
+			return nil, e
+		}
+	}
 	now := time.Now()
 	counts := map[string]int{}
 	var matches []string
@@ -222,6 +256,12 @@ func (s *Server) fleetOverview(ctx context.Context, db *opsdb.Store, in controlI
 		v.State = fleetState(v, now)
 		index[k] = v
 		counts[v.State]++
+		if len(v.Forbidden) > 0 {
+			counts["forbidden"]++
+		}
+		if v.PackageUnknown {
+			counts["unverified"]++
+		}
 		if v.PolicyFailure {
 			counts["policy"]++
 		}
@@ -237,17 +277,8 @@ func (s *Server) fleetOverview(ctx context.Context, db *opsdb.Store, in controlI
 		if !matchStation(v, in.Filter) {
 			continue
 		}
-		if in.Filter.Package != "" {
-			if !v.Registered || v.At.IsZero() {
-				continue
-			}
-			var packages []string
-			if _, e = db.Get(ctx, "packageIndex", v.Node, &packages); e != nil && !errors.Is(e, sql.ErrNoRows) {
-				return nil, e
-			}
-			if !slices.ContainsFunc(packages, func(p string) bool { return strings.HasPrefix(p, in.Filter.Package+" ") }) {
-				continue
-			}
+		if in.Filter.Package != "" && !matching[k] {
+			continue
 		}
 		matches = append(matches, k)
 	}
@@ -265,6 +296,7 @@ func (s *Server) deviceProfile(ctx context.Context, db *opsdb.Store, node string
 	var packages []string
 	if _, e := db.Get(ctx, "packageIndex", node, &packages); e == nil {
 		out["Packages"] = packages
+		out["Forbidden"] = packagePolicy(s.cfg.Server.ForbiddenPackages).blocked(packages)
 	}
 	if s.svcs != nil && s.svcs.Computers != nil {
 		c, e := s.svcs.Computers.List(ctx, node)
@@ -299,4 +331,59 @@ func (s *Server) deviceProfile(ctx context.Context, db *opsdb.Store, node string
 		}
 	}
 	return out, nil
+}
+
+type packageSet map[string]bool
+
+func packagePolicy(names []string) packageSet {
+	p := packageSet{}
+	for _, name := range names {
+		if v := strings.TrimSpace(name); v != "" {
+			p[v] = true
+		}
+	}
+	return p
+}
+func (p packageSet) blocked(packages []string) []string {
+	var out []string
+	if len(p) == 0 {
+		return nil
+	}
+	for _, line := range packages {
+		name, _, _ := strings.Cut(line, " ")
+		if p[name] {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func (s *Server) softwareFinding(ctx context.Context, db *opsdb.Store) service.Finding {
+	f := service.Finding{Name: "Запрещённое ПО", Weight: 5, Advice: "Сверьте результаты инвентаризации за сутки и согласуйте удаление"}
+	pending := map[string]bool{}
+	for _, node := range s.fullBackupNodes() {
+		pending[strings.ToLower(node)] = true
+	}
+	policy := packagePolicy(s.cfg.Server.ForbiddenPackages)
+	f.Unknown = len(pending) == 0
+	now := time.Now()
+	e := db.WalkIDs(ctx, "packageIndex", now.Add(-24*time.Hour), now.Add(time.Minute), func(node string, _ time.Time, raw []byte) error {
+		key := strings.ToLower(node)
+		if !pending[key] {
+			return nil
+		}
+		var packages []string
+		if json.Unmarshal(raw, &packages) != nil || len(packages) == 0 {
+			return nil
+		}
+		delete(pending, key)
+		for _, pkg := range policy.blocked(packages) {
+			f.Objects = append(f.Objects, node+" · "+pkg)
+		}
+		return nil
+	})
+	f.Unknown = f.Unknown || e != nil || len(pending) > 0
+	slices.Sort(f.Objects)
+	return f
 }

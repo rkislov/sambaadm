@@ -25,6 +25,14 @@
           {
             "macro": "{$SAMBAADM.TOKEN}",
             "type": "SECRET_TEXT"
+          },
+          {
+            "macro": "{$SAMBAADM.LOCKED}",
+            "value": "5"
+          },
+          {
+            "macro": "{$SAMBAADM.BACKUP.HOURS}",
+            "value": "24"
           }
         ],
         "items": [
@@ -66,7 +74,15 @@
             ],
             "master_item": {
               "key": "sambaadm.snapshot"
-            }
+            },
+            "triggers": [
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0201",
+                "expression": "last(/Sambaadm by HTTP/sambaadm.locked_users)>={$SAMBAADM.LOCKED}",
+                "priority": "WARNING",
+                "name": "Заблокированы учётные записи"
+              }
+            ]
           },
           {
             "uuid": "19a721d71e47453fa360c65e5b7f0004",
@@ -86,7 +102,15 @@
             ],
             "master_item": {
               "key": "sambaadm.snapshot"
-            }
+            },
+            "triggers": [
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0202",
+                "expression": "last(/Sambaadm by HTTP/sambaadm.backup_age_hours)>{$SAMBAADM.BACKUP.HOURS}",
+                "priority": "HIGH",
+                "name": "Просрочена резервная копия"
+              }
+            ]
           },
           {
             "uuid": "19a721d71e47453fa360c65e5b7f0005",
@@ -106,7 +130,15 @@
             ],
             "master_item": {
               "key": "sambaadm.snapshot"
-            }
+            },
+            "triggers": [
+              {
+                "uuid": "19a721d71e47453fa360c65e5b7f0203",
+                "expression": "last(/Sambaadm by HTTP/sambaadm.sysvol_versions_match)=0",
+                "priority": "HIGH",
+                "name": "Различаются версии SYSVOL"
+              }
+            ]
           }
         ],
         "discovery_rules": [

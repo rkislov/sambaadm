@@ -100,3 +100,12 @@ html.night body :is(.bad, .error, [role='alert']) {
   background: var(--error-bg) !important;
   color: var(--error-ink) !important;
 }
+.arrange-widgets > div {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  cursor: grab;
+}
+.arrange-widgets button {
+  padding: 0.25rem 0.55rem;
+}

@@ -79,6 +79,31 @@ const path = require('node:path');
     await button('Сгенерировать токен').waitFor();
     await page.setViewportSize({width:390,height:844});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+    await page.goto(PANEL_URL + '/control/reports');
+    await button('Построить').click();
+    await page.getByRole('link',{name:'Скачать PDF'}).waitFor();
+    await page.locator('#control-tools select').first().selectOption('security');
+    await button('Построить').click();
+    await page.locator('a[href*="kind=security"][href*="format=xlsx"]').waitFor();
+    await page.getByText('Столбцы для просмотра и скачивания').click();
+    await page.getByRole('checkbox',{name:'Результат',exact:true}).uncheck();
+    const href = await page.getByRole('link',{name:'Скачать PDF'}).getAttribute('href');
+    assert.equal(new URL(href,PANEL_URL).searchParams.get('columns'),'0,2');
+    for (const ext of ['pdf','xlsx']) {
+      const [download] = await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'Скачать '+ext.toUpperCase()}).click()]);
+      assert.equal(download.suggestedFilename(),'sambaadm-security-7.'+ext);
+    }
+    await page.route('**/test-widgets',route=>route.fulfill({contentType:'text/html',body:
+       '<html lang="ru"><meta name="preferences" content="test"><main class="dashboard-home"><section id="dashboard-services"></section><section id="domain-dashboard"></section></main><script src="/static/js/preferences.js"></script></html>'}));
+    await page.goto(PANEL_URL + '/test-widgets');
+    await page.locator('.my-settings summary').click();
+    await button('Службы · Ниже').click();
+    await page.reload();
+    const first = () => page.locator('main > section').first().getAttribute('id');
+    assert.equal(await first(),'domain-dashboard');
+    await page.locator('.my-settings summary').click();
+    await page.locator('[data-widget=dashboard-services]').dragTo(page.locator('[data-widget=domain-dashboard]'));
+    assert.equal(await first(),'dashboard-services');
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -30,6 +30,10 @@ type Config struct {
 }
 
 type HelperServerConfig struct {
+	HomeRoot             string    `mapstructure:"home_root"`
+	HomeDomain           string    `mapstructure:"home_domain"`
+	ManagedWheel         []string  `mapstructure:"managed_wheel"`
+	USBStoragePolicy     bool      `mapstructure:"usb_storage_policy"`
 	Workstation          bool      `mapstructure:"workstation"`
 	KeaDDNSConfig        string    `mapstructure:"kea_ddns_config"`
 	KeaDDNSKeytab        string    `mapstructure:"kea_ddns_keytab"`
@@ -104,33 +108,37 @@ type WakeTarget struct {
 	Destination string `mapstructure:"destination"`
 }
 type ServerConfig struct {
-	TLSMonitors      []TLSMonitor  `mapstructure:"tls_monitors"`
-	RenewLDAPS       []string      `mapstructure:"renew_ldaps"`
-	HRInbox          string        `mapstructure:"hr_inbox"`
-	Wake             []WakeTarget  `mapstructure:"wake"`
-	PolicyHistory    bool          `mapstructure:"policy_history"`
-	Standby          bool          `mapstructure:"standby"`
-	ExternalCA       string        `mapstructure:"external_ca"`
-	Archive          ArchiveTarget `mapstructure:"archive"`
-	OfficeHours      string        `mapstructure:"office_hours"`
-	Timezone         string        `mapstructure:"timezone"`
-	CriticalGroups   []string      `mapstructure:"critical_groups"`
-	Workstations     []string      `mapstructure:"workstations"`
-	OperationsDSNEnv string        `mapstructure:"operations_dsn_env"`
-	HistoryDays      int           `mapstructure:"history_days"`
-	Domains          []DomainPeer  `mapstructure:"domains"`
-	LegacyOS         []string      `mapstructure:"legacy_os"`
-	MetricsTokenEnv  string        `mapstructure:"metrics_token_env"`
-	PublicURL        string        `mapstructure:"public_url"`
-	HTTPRedirect     string        `mapstructure:"http_redirect"`
-	BackupDir        string        `mapstructure:"backup_dir"`
-	SettingsDir      string        `mapstructure:"settings_dir"`
-	CertificateDir   string        `mapstructure:"certificate_dir"`
-	EnrollmentDir    string        `mapstructure:"enrollment_dir"`
-	SurveyDir        string        `mapstructure:"survey_dir"`
-	Listen           string        `mapstructure:"listen"`
-	TLS              TLSConfig     `mapstructure:"tls"`
-	Metrics          bool          `mapstructure:"metrics"`
+	HomeNode          string              `mapstructure:"home_node"`
+	JobResources      map[string][]string `mapstructure:"job_resources"`
+	TLSMonitors       []TLSMonitor        `mapstructure:"tls_monitors"`
+	RenewLDAPS        []string            `mapstructure:"renew_ldaps"`
+	ForbiddenPackages []string            `mapstructure:"forbidden_packages"`
+	HRInbox           string              `mapstructure:"hr_inbox"`
+	Wake              []WakeTarget        `mapstructure:"wake"`
+	PolicyHistory     bool                `mapstructure:"policy_history"`
+	StandbySync       bool                `mapstructure:"standby_sync"`
+	Standby           bool                `mapstructure:"standby"`
+	ExternalCA        string              `mapstructure:"external_ca"`
+	Archive           ArchiveTarget       `mapstructure:"archive"`
+	OfficeHours       string              `mapstructure:"office_hours"`
+	Timezone          string              `mapstructure:"timezone"`
+	CriticalGroups    []string            `mapstructure:"critical_groups"`
+	Workstations      []string            `mapstructure:"workstations"`
+	OperationsDSNEnv  string              `mapstructure:"operations_dsn_env"`
+	HistoryDays       int                 `mapstructure:"history_days"`
+	Domains           []DomainPeer        `mapstructure:"domains"`
+	LegacyOS          []string            `mapstructure:"legacy_os"`
+	MetricsTokenEnv   string              `mapstructure:"metrics_token_env"`
+	PublicURL         string              `mapstructure:"public_url"`
+	HTTPRedirect      string              `mapstructure:"http_redirect"`
+	BackupDir         string              `mapstructure:"backup_dir"`
+	SettingsDir       string              `mapstructure:"settings_dir"`
+	CertificateDir    string              `mapstructure:"certificate_dir"`
+	EnrollmentDir     string              `mapstructure:"enrollment_dir"`
+	SurveyDir         string              `mapstructure:"survey_dir"`
+	Listen            string              `mapstructure:"listen"`
+	TLS               TLSConfig           `mapstructure:"tls"`
+	Metrics           bool                `mapstructure:"metrics"`
 }
 
 type TLSConfig struct {
@@ -161,17 +169,18 @@ type SSOConfig struct {
 	Realm     string `mapstructure:"realm"`
 }
 type AuthConfig struct {
-	ControlRoles bool          `mapstructure:"control_roles"`
-	DualFleet    bool          `mapstructure:"dual_fleet"`
-	PortalOnly   bool          `mapstructure:"portal_only"`
-	TOTPEnv      string        `mapstructure:"totp_env"`
-	TOTPRequired string        `mapstructure:"totp_required"`
-	SelfUnlock   bool          `mapstructure:"self_unlock"`
-	AccessGroups []string      `mapstructure:"access_groups"`
-	Delegations  []Delegation  `mapstructure:"delegations"`
-	SSO          SSOConfig     `mapstructure:"sso"`
-	SessionTTL   time.Duration `mapstructure:"session_ttl"`
-	Roles        RolesConfig   `mapstructure:"roles"`
+	ControlRoles    bool          `mapstructure:"control_roles"`
+	ManagerApproval bool          `mapstructure:"manager_approval"`
+	DualFleet       bool          `mapstructure:"dual_fleet"`
+	PortalOnly      bool          `mapstructure:"portal_only"`
+	TOTPEnv         string        `mapstructure:"totp_env"`
+	TOTPRequired    string        `mapstructure:"totp_required"`
+	SelfUnlock      bool          `mapstructure:"self_unlock"`
+	AccessGroups    []string      `mapstructure:"access_groups"`
+	Delegations     []Delegation  `mapstructure:"delegations"`
+	SSO             SSOConfig     `mapstructure:"sso"`
+	SessionTTL      time.Duration `mapstructure:"session_ttl"`
+	Roles           RolesConfig   `mapstructure:"roles"`
 }
 
 type Delegation struct {

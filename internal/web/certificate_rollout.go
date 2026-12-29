@@ -157,7 +157,7 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, 400, map[string]string{"error": "invalid request"})
 		return
 	}
-	if in.Action != "import" && in.Action != "plan" && in.Action != "apply" && in.Action != "rollback" {
+	if in.Action != "cus-gost" && in.Action != "gateway" && in.Action != "import" && in.Action != "plan" && in.Action != "apply" && in.Action != "rollback" {
 		writeJSON(w, 400, map[string]string{"error": "invalid rollout action"})
 		return
 	}
@@ -173,9 +173,42 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	switch in.Action {
-	case "import":
+	case "import", "gateway", "cus-gost":
 		job, e := s.loadCertificateRollout(in.ID)
 		ca, _, ce := s.externalAuthority()
+		if in.Action == "gateway" || in.Action == "cus-gost" {
+			if r.TLS == nil || !in.Confirm || e != nil || ce != nil || job.Actor != sessionFrom(r).Username {
+				writeJSON(w, 403, map[string]string{"error": "Недоступный план или нет подтверждения"})
+				return
+			}
+			if in.Action == "cus-gost" {
+				statuses := map[string]string{}
+				ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+				defer cancel()
+				in.Issued, e = cusRequests(ctx, job, ca, statuses)
+				if s.audit != nil {
+					if e != nil {
+						s.audit.Failure(job.Actor, "certificate.cus-gost", job.ID, r.RemoteAddr, errOperation)
+					} else {
+						s.audit.Success(job.Actor, "certificate.cus-gost", job.ID, r.RemoteAddr)
+					}
+				}
+				if e != nil {
+					writeJSON(w, 409, map[string]any{"error": e.Error(), "states": statuses})
+					return
+				}
+				if len(in.Issued) != len(job.Nodes) {
+					writeJSON(w, 200, map[string]any{"status": "awaiting-ca", "states": statuses})
+					return
+				}
+			} else {
+				in.Issued, e = issueViaGateway(r.Context(), job)
+			}
+			if e != nil {
+				writeJSON(w, 502, map[string]string{"error": "Проверьте шлюз УЦ и статус запроса перед повтором"})
+				return
+			}
+		}
 		if e != nil || ce != nil || job.Actor != sessionFrom(r).Username || importIssued(job, ca, in.Issued) != nil {
 			writeJSON(w, 409, map[string]string{"error": "Проверьте срок плана, УЦ, имена узлов и соответствие сертификатов запросам"})
 			return

@@ -10,6 +10,7 @@
   {{template "nav" .}}
   <main class="container integrations">
     <h1>Интеграции</h1>
+    <a href="/control/reports">Доступность контроллеров и отчёты PDF / Excel</a>
     <p>Подключите мониторинг домена через Zabbix или Grafana с Prometheus.</p>
     {{with .Content}}
     {{if not .Enabled}}<p class="alert error">Метрики выключены. Укажите <code>metrics: true</code> в разделе <code>server</code> и перезапустите sambaadm.</p>{{end}}
@@ -38,19 +39,28 @@
             <button type="submit" formaction="/settings/integrations/download/grafana.json">Скачать grafana.json</button>
           </div>
         </div>
+        {{if .TLS}}<details><summary>Импорт через API</summary>
+          <p>Используется адрес server.public_url. Разрешено только создание. Существующие объекты не перезаписываются. Для Grafana задайте UID источника Prometheus в окружении службы.</p>
+          <button type="button" data-import="zabbix" {{if not .Zabbix}}disabled{{end}}>Импортировать в Zabbix</button>
+          <button type="button" data-import="grafana" {{if not .Grafana}}disabled{{end}}>Создать дашборд Grafana</button>
+          <p>Если кнопка недоступна, настройте SAMBAADM_ZABBIX_API или SAMBAADM_GRAFANA_API.</p>
+          <p id="import-result" role="status"></p></details>{{end}}
       </form>
     </section>
     <noscript>Для работы с токеном и проверки метрик включите JavaScript.</noscript>
-    <section id="metrics-access" data-id="{{.ID}}">
+    <section id="metrics-access" data-id="{{.ID}}" data-slot="{{.Slot}}">
       <h2>Токен доступа</h2>
+      <nav class="integration-tools"><a href="?slot=prometheus#metrics-access">Prometheus</a><a href="?slot=zabbix#metrics-access">Zabbix</a><a href="/settings/integrations#metrics-access">Общий</a></nav>
+      <p>Выбран {{if eq .Slot "zabbix"}}Zabbix · только JSON{{else if eq .Slot "prometheus"}}Prometheus · только текст{{else}}общий токен для обоих форматов{{end}}.</p>
+      {{if .Usage}}<details id="key-history"><summary>Последние обращения по часам</summary>{{range .Usage}}<p>{{.}}</p>{{end}}</details>{{end}}
       {{if .KeyError}}<p class="alert error">Не удалось прочитать токен. Проверьте каталог server.settings_dir и файл metrics-token.json.</p>
       {{else}}
-      <p id="key-state">{{if .ID}}Токен панели активен.{{else}}Токен панели ещё не создан.{{end}}</p>
+      <p id="key-state">{{if .ID}}Срок действия · {{.Expires}}{{else}}Токен панели ещё не создан.{{end}}</p>
       {{end}}
       {{if .Env}}<p class="muted">Также активен токен из переменной окружения. Управление токеном панели на него не влияет.</p>{{end}}
       {{if and .TLS (not .KeyError)}}
       <div class="integration-tools">
-        {{if .Enabled}}<button type="button" class="btn-primary" id="issue-key">{{if .ID}}Заменить токен{{else}}Сгенерировать токен{{end}}</button>{{end}}
+        {{if .Enabled}}<label>Срок, дней<input id="key-days" type="number" min="1" max="365" value="90"></label><button type="button" class="btn-primary" id="issue-key">{{if .ID}}Заменить токен{{else}}Сгенерировать токен{{end}}</button>{{end}}
         <button type="button" id="revoke-key" class="btn-danger" {{if not .ID}}hidden{{end}}>Отозвать токен</button>
       </div>
       <div id="issued-key" hidden>
@@ -67,7 +77,7 @@
     {{if and .Enabled .TLS}}
     <section id="metrics-check">
       <h2>Проверка метрик</h2>
-      <p>Браузер запросит оба формата по адресу <code id="check-origin"></code>. Доступ с сервера мониторинга проверьте отдельно.</p>
+      <p>Браузер запросит выбранные форматы по адресу <code id="check-origin"></code>. Доступ с сервера мониторинга проверьте отдельно.</p>
       <div class="integration-tools">
         <label>Токен для проверки<input id="check-key" type="password" placeholder="Вставьте токен без Bearer" autocomplete="off" spellcheck="false"></label>
         <button type="button" class="btn-primary" id="check-button">Проверить метрики</button>

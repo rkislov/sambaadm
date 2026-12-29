@@ -71,9 +71,27 @@ func (s *Server) metricsReport(ctx context.Context) (domainMetricsReport, error)
 	}
 	return m, nil
 }
+
+type metricUse struct{ ID, Format, Peer string }
+
+// Keep the last successful read per hour, without the token or request headers.
+func (s *Server) recordRead(r *http.Request, id string) {
+	if id == "" || r.TLS == nil {
+		return
+	}
+	format := "prometheus"
+	if r.URL.Query().Get("format") == "json" {
+		format = "zabbix"
+	}
+	now := time.Now().UTC()
+	if db, err := s.db(r.Context()); err == nil {
+		_, _ = db.Put(r.Context(), "metricUse", id+"-"+format+"-"+now.Format("2006010215"), "*", now, metricUse{id, format, auditPeer(r)})
+	}
+}
 func (s *Server) domainMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	if !s.authorizeMetrics(r) {
+	id, ok := s.authorizeMetrics(r)
+	if !ok {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
@@ -82,6 +100,7 @@ func (s *Server) domainMetrics(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "No snapshot", 503)
 		return
 	}
+	s.recordRead(r, id)
 	if r.URL.Query().Get("format") == "json" {
 		writeJSON(w, 200, m)
 		return
@@ -123,9 +142,13 @@ type siteStatus struct {
 }
 
 func (s *Server) domainSites(ctx context.Context) []siteStatus {
-	local, _ := s.metricsReport(ctx)
+	local, err := s.metricsReport(ctx)
 	sites := make([]siteStatus, len(s.cfg.Server.Domains)+1)
 	sites[0] = siteStatus{local.Domain, "/operations/health", "Текущий домен", &local}
+	if err != nil || local.At.IsZero() {
+		sites[0].Report = nil
+		sites[0].Status = "Нет снимка текущего домена"
+	}
 	probeNodes(len(sites)-1, func(i int) {
 		peer := s.cfg.Server.Domains[i]
 		row := &sites[i+1]

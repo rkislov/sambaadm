@@ -6,10 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"sambaadm/deploy/monitoring"
@@ -17,20 +20,29 @@ import (
 )
 
 type metricsCredential struct {
-	ID     string
-	Digest string
+	ID      string
+	Expires time.Time
+	Digest  string
 }
 
-func (s *Server) metricsKeyPath() string {
-	return filepath.Join(s.cfg.Server.SettingsDir, "metrics-token.json")
+func (s *Server) metricsKeyPath() string { return s.slotPath("") }
+func (s *Server) slotPath(slot string) string {
+	name := "metrics-token.json"
+	if slot != "" {
+		name = "metrics-" + slot + ".json"
+	}
+	return filepath.Join(s.cfg.Server.SettingsDir, name)
 }
-
-func (s *Server) metricsKey() (metricsCredential, error) {
+func allowedSlot(slot string) bool { return slot == "" || slot == "prometheus" || slot == "zabbix" }
+func (s *Server) metricsKey(slot string) (metricsCredential, error) {
 	var key metricsCredential
+	if !allowedSlot(slot) {
+		return key, errOperation
+	}
 	if !filepath.IsAbs(s.cfg.Server.SettingsDir) {
 		return key, errors.New("invalid settings directory")
 	}
-	raw, err := os.ReadFile(s.metricsKeyPath())
+	raw, err := os.ReadFile(s.slotPath(slot))
 	if errors.Is(err, os.ErrNotExist) {
 		return key, nil
 	}
@@ -48,19 +60,30 @@ func metricsDigest(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *Server) authorizeMetrics(r *http.Request) bool {
+func (s *Server) authorizeMetrics(r *http.Request) (string, bool) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || len(token) < 32 {
-		return false
+		return "", false
 	}
 	if secureEqual(token, os.Getenv(s.cfg.Server.MetricsTokenEnv)) {
-		return true
+		return "", true
 	}
 	if r.TLS == nil || len(token) != 64 {
-		return false
+		return "", false
 	}
-	key, err := s.metricsKey()
-	return err == nil && secureEqual(key.Digest, metricsDigest(token))
+	slot := "prometheus"
+	if r.URL.Query().Get("format") == "json" {
+		slot = "zabbix"
+	}
+	digest := metricsDigest(token)
+	for _, name := range []string{slot, ""} {
+		key, err := s.metricsKey(name)
+		if err != nil || !secureEqual(key.Digest, digest) || !key.Expires.IsZero() && !time.Now().Before(key.Expires) {
+			continue
+		}
+		return key.ID, true
+	}
+	return "", false
 }
 
 func (s *Server) integrations(w http.ResponseWriter, r *http.Request) {
@@ -78,11 +101,41 @@ func (s *Server) integrations(w http.ResponseWriter, r *http.Request) {
 	} else {
 		origin = ""
 	}
-	key, err := s.metricsKey()
+	slot := r.URL.Query().Get("slot")
+	if !allowedSlot(slot) {
+		http.NotFound(w, r)
+		return
+	}
+	key, err := s.metricsKey(slot)
+	expires := "без срока"
+	if !key.Expires.IsZero() {
+		expires = key.Expires.UTC().Format("02.01.2006 15:04 UTC")
+		if !time.Now().Before(key.Expires) {
+			expires += " · истёк"
+		}
+	}
+	usage := []string{}
+	if key.ID != "" {
+		if db, e := s.db(r.Context()); e == nil {
+			if rows, e := records(r.Context(), db, "metricUse", 500); e == nil {
+				for _, row := range rows {
+					var v metricUse
+					if json.Unmarshal(row.Data, &v) == nil && v.ID == key.ID {
+						usage = append(usage, fmt.Sprintf("%s · %s · %s", row.At.UTC().Format("02.01 15:04 UTC"), v.Format, v.Peer))
+						if len(usage) == 10 {
+							break
+						}
+					}
+				}
+			}
+		}
+	}
 	data := struct {
-		Origin, ID                  string
+		Origin, ID, Slot, Expires   string
+		Usage                       []string
+		Zabbix, Grafana             bool
 		Enabled, TLS, Env, KeyError bool
-	}{origin, key.ID, s.cfg.Server.Metrics, r.TLS != nil, len(os.Getenv(s.cfg.Server.MetricsTokenEnv)) >= 32, err != nil}
+	}{origin, key.ID, slot, expires, usage, os.Getenv("SAMBAADM_ZABBIX_API") != "", os.Getenv("SAMBAADM_GRAFANA_API") != "", s.cfg.Server.Metrics, r.TLS != nil, len(os.Getenv(s.cfg.Server.MetricsTokenEnv)) >= 32, err != nil}
 	s.render(w, "settings/integrations.html", s.page(r, "Интеграции", data))
 }
 
@@ -130,7 +183,20 @@ func (s *Server) integrationToken(w http.ResponseWriter, r *http.Request) {
 	}
 	s.metricsTokenMu.Lock()
 	defer s.metricsTokenMu.Unlock()
-	key, err := s.metricsKey()
+	slot := r.PostFormValue("slot")
+	if !allowedSlot(slot) {
+		fail(400, "Неизвестный тип токена")
+		return
+	}
+	days := 90
+	if v := r.PostFormValue("days"); v != "" && action != "revoke" {
+		days, _ = strconv.Atoi(v)
+		if days < 1 || days > 365 {
+			fail(400, "Срок от 1 до 365 дней")
+			return
+		}
+	}
+	key, err := s.metricsKey(slot)
 	if err != nil {
 		fail(500, "Ошибка чтения токена. Проверьте server.settings_dir.")
 		return
@@ -141,21 +207,21 @@ func (s *Server) integrationToken(w http.ResponseWriter, r *http.Request) {
 	}
 	var token string
 	if action == "revoke" {
-		err = os.Remove(s.metricsKeyPath())
+		err = os.Remove(s.slotPath(slot))
 		key = metricsCredential{}
 	} else {
 		var secret [32]byte
 		rand.Read(secret[:])
 		token = hex.EncodeToString(secret[:])
-		key = metricsCredential{ID: rand.Text(), Digest: metricsDigest(token)}
-		err = saveHAJSON(s.metricsKeyPath(), key)
+		key = metricsCredential{ID: rand.Text(), Digest: metricsDigest(token), Expires: time.Now().UTC().AddDate(0, 0, days)}
+		err = saveHAJSON(s.slotPath(slot), key)
 	}
 	if err != nil {
 		fail(500, "Проверьте права на server.settings_dir и обновите страницу.")
 		return
 	}
 	if s.audit != nil {
-		s.audit.Success(sessionFrom(r).Username, "metrics.token."+action, "metrics/domain", auditPeer(r))
+		s.audit.Success(sessionFrom(r).Username, "metrics.token."+action, "metrics/domain/"+slot, auditPeer(r))
 	}
-	writeJSON(w, 200, map[string]string{"token": token, "id": key.ID})
+	writeJSON(w, 200, map[string]string{"token": token, "id": key.ID, "expires": key.Expires.Format("02.01.2006 15:04 UTC")})
 }

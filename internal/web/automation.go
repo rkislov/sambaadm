@@ -20,6 +20,8 @@ import (
 )
 
 type schedule struct {
+	Report                   string
+	Days                     int
 	BackupPlan               string
 	Label, Kind, Cron, Actor string
 	Nodes                    []string
@@ -33,16 +35,19 @@ type jobResult struct {
 	Attempts                           int
 }
 
-var jobKinds = []string{"domain", "score", "certificates", "renew-ldaps", "hr", "sysvol", "lockouts", "updates", "inventory", "objects", "backup", "verify", "report"}
+var jobKinds = []string{"domain", "score", "certificates", "renew-ldaps", "hr", "sysvol", "lockouts", "updates", "inventory", "objects", "backup", "verify", "report", "attachments"}
 
 func parseSchedule(j schedule) (cron.Schedule, error) {
+	if j.Kind == "attachments" && (!reportPeriod(j.Days) || !slices.Contains([]string{"sla", "security", "recovery"}, j.Report)) {
+		return nil, errOperation
+	}
 	if j.Kind == "backup" && j.Timeout < 300 {
 		return nil, errors.New("Укажите для полной копии не менее 300 секунд")
 	}
 	if !slices.Contains(jobKinds, j.Kind) || j.Timeout < 10 || j.Timeout > 7200 || j.Retries < 0 || j.Retries > 3 || len(j.Label) > 150 || len(j.Cron) > 100 || len(strings.Fields(j.Cron)) != 5 {
 		return nil, errOperation
 	}
-	if slices.Contains([]string{"backup", "objects", "report", "renew-ldaps"}, j.Kind) && j.Retries != 0 {
+	if slices.Contains([]string{"backup", "objects", "report", "attachments", "renew-ldaps"}, j.Kind) && j.Retries != 0 {
 		return nil, errors.New("Автоповтор недоступен для копирования и отправки отчётов")
 	}
 	c, e := cron.ParseStandard(j.Cron)
@@ -85,13 +90,13 @@ func (s *Server) scheduleAPI(ctx context.Context, db *opsdb.Store, in controlInp
 		j.Lease = time.Time{}
 		j.Next = c.Next(now)
 		j.Enabled = true
-		if j.Kind == "report" || j.Notify {
+		if j.Kind == "attachments" || j.Kind == "report" || j.Notify {
 			snap, e := s.monitorDomain(ctx, opsInput{}, false)
 			if e != nil {
 				return nil, e
 			}
 			cfg := snap.(domainSnapshot).Settings
-			if !cfg.Enabled || len(cfg.Channels) == 0 || j.Kind == "report" && !slices.Contains(cfg.Channels, "email") {
+			if !cfg.Enabled || len(cfg.Channels) == 0 || (j.Kind == "attachments" || j.Kind == "report") && !slices.Contains(cfg.Channels, "email") {
 				return nil, errors.New("Включите уведомления. Для отчёта нужен канал email")
 			}
 		}
@@ -307,6 +312,8 @@ func (s *Server) job(ctx context.Context, db *opsdb.Store, j schedule) (string, 
 			}
 		}
 		return summary, nil
+	case "attachments":
+		return s.mailReport(ctx, db, j)
 	case "lockouts", "report":
 		report, e := s.svcs.Users.MonitorAccounts(ctx, s.loginController())
 		if e != nil {

@@ -61,6 +61,9 @@ func smtpFailure(phase string, err error, final bool) smtpOutcome {
 }
 
 func sendHAMail(ctx context.Context, cfg haSMTPConfig, item haMailDelivery, id, publicURL string) smtpOutcome {
+	return sendMailParts(ctx, cfg, item, id, publicURL, nil)
+}
+func sendMailParts(ctx context.Context, cfg haSMTPConfig, item haMailDelivery, id, publicURL string, files map[string][]byte) smtpOutcome {
 	password := ""
 	if cfg.Username != "" {
 		password = os.Getenv(haSMTPPassword)
@@ -120,7 +123,11 @@ func sendHAMail(ctx context.Context, cfg haSMTPConfig, item haMailDelivery, id, 
 		return smtpFailure("SMTP отклонил начало передачи письма", err, false)
 	}
 	timeout(20 * time.Second)
-	if _, err := data.Write(haMailMessage(cfg.From, item, id, publicURL)); err != nil {
+	msg := haMailMessage(cfg.From, item, id, publicURL)
+	if files != nil {
+		msg = reportMessage(msg, files)
+	}
+	if _, err := data.Write(msg); err != nil {
 		// Without the terminating dot, this envelope cannot be accepted.
 		return smtpFailure("Передача письма прервалась", err, false)
 	}

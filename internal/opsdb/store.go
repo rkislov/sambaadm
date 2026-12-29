@@ -212,3 +212,28 @@ func (s *Store) Archive(ctx context.Context, kind string, before time.Time) (int
 	}
 	return len(records), nil
 }
+
+// Walk streams one domain's records without materialising a month of samples.
+// The callback must not re-enter the store while the cursor is open.
+func (s *Store) Walk(ctx context.Context, kind string, from, until time.Time, visit func(time.Time, []byte) error) error {
+	return s.WalkIDs(ctx, kind, from, until, func(_ string, at time.Time, raw []byte) error { return visit(at, raw) })
+}
+func (s *Store) WalkIDs(ctx context.Context, kind string, from, until time.Time, visit func(string, time.Time, []byte) error) error {
+	rows, e := s.db.QueryContext(ctx, "SELECT id,stamp,payload FROM sambaadm_ops WHERE realm=$1 AND kind=$2 AND stamp>=$3 AND stamp<$4 ORDER BY stamp DESC,id DESC", s.realm, kind, from.UnixMilli(), until.UnixMilli())
+	if e != nil {
+		return e
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var at int64
+		var data []byte
+		var id string
+		if e := rows.Scan(&id, &at, &data); e != nil {
+			return e
+		}
+		if e := visit(id, time.UnixMilli(at).UTC(), data); e != nil {
+			return e
+		}
+	}
+	return rows.Err()
+}

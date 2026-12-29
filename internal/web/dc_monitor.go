@@ -169,15 +169,40 @@ func (s *Server) monitorDomain(ctx context.Context, in opsInput, scheduled bool)
 	}
 	var state monitorState
 	state.Settings.Days = 30
-	raw, err := os.ReadFile(path)
-	if err == nil {
-		err = json.Unmarshal(raw, &state)
+	var err error
+	var rev string
+	if s.cfg.Server.StandbySync {
+		db, e := s.db(ctx)
+		if e != nil {
+			return nil, e
+		}
+		rev, err = db.Get(ctx, "standby", "monitor", &state)
+	} else {
+		raw, e := os.ReadFile(path)
+		err = e
+		if err == nil {
+			err = json.Unmarshal(raw, &state)
+		}
 	}
 	if err != nil && !os.IsNotExist(err) {
 		return nil, errors.New("Не удалось прочитать состояние мониторинга")
 	}
 	if in.Action == "" || scheduled && !state.Settings.Enabled {
 		return state.domainSnapshot, nil
+	}
+	save := func() error {
+		if s.cfg.Server.StandbySync {
+			db, e := s.db(ctx)
+			if e != nil {
+				return e
+			}
+			next, e := db.Put(ctx, "standby", "monitor", rev, time.Now(), state)
+			if e != nil {
+				return e
+			}
+			rev = next
+		}
+		return saveHAJSON(path, state)
 	}
 	if in.Action == "save" {
 		if err := s.validateChannels(in.Settings); err != nil {
@@ -194,7 +219,7 @@ func (s *Server) monitorDomain(ctx context.Context, in opsInput, scheduled bool)
 		}
 		// Persist transitions before external delivery so restarting cannot resend them.
 		if state.Settings.Enabled && len(state.Settings.Channels) > 0 && first < len(state.Events) {
-			if err := saveHAJSON(path, state); err != nil {
+			if err := save(); err != nil {
 				return nil, err
 			}
 			s.deliverEvents(ctx, state.Settings, state.Events[first:])
@@ -207,7 +232,7 @@ func (s *Server) monitorDomain(ctx context.Context, in opsInput, scheduled bool)
 			state.Events = state.Events[len(state.Events)-500:]
 		}
 	}
-	if err := saveHAJSON(path, state); err != nil {
+	if err := save(); err != nil {
 		return nil, err
 	}
 	return state.domainSnapshot, nil

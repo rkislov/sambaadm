@@ -182,6 +182,16 @@ func (s *Services) HelperDispatch(ctx context.Context, cfg *config.Config, metho
 	if strings.HasPrefix(method, "certificate.") {
 		return helperCertificate(ctx, cfg, method, raw)
 	}
+	if method == "employee.home" {
+		if cfg == nil {
+			return nil, ErrEmployeeInput
+		}
+		var in HomeRequest
+		if e := decodeHost(raw, &in); e != nil {
+			return nil, e
+		}
+		return managedHome(ctx, cfg.Helper, in)
+	}
 	if method == "fleet.dependencies" {
 		return fleetDependencies(), nil
 	}

@@ -184,11 +184,13 @@ func (s *Server) support(ctx context.Context, db *opsdb.Store, in controlInput) 
 	})
 	var leader *activeNode
 	var switches []opsdb.Record
+	var passive []activeNode
 	if s.cfg.Server.Standby {
 		_, _ = db.Get(ctx, "activeNode", "current", &leader)
 		switches, _ = records(ctx, db, "activeHistory", 20)
+		passive = passiveNodes(ctx, db, leader, time.Now())
 	}
-	return map[string]any{"Leader": leader, "Switches": switches, "Nodes": nodes, "Channels": cfg.Channels, "Report": map[string]any{"Version": version.Version, "Database": db.Driver, "Catalog": catalog, "Checks": checks, "At": time.Now().UTC()}}, nil
+	return map[string]any{"Standby": s.cfg.Server.Standby, "Sync": s.cfg.Server.StandbySync, "Passive": passive, "Leader": leader, "Switches": switches, "Nodes": nodes, "Channels": cfg.Channels, "Report": map[string]any{"Version": version.Version, "Database": db.Driver, "Catalog": catalog, "Checks": checks, "At": time.Now().UTC()}}, nil
 }
 
 type policyDifference struct{ Path, Node, State string }

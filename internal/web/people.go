@@ -23,16 +23,17 @@ import (
 
 type personRow struct{ Login, DisplayName, Department, Title, Mail, OU, CopyFrom string }
 type personResult struct {
-	Login, Error string
-	Plan         *service.EmployeePlan
+	Login, Error, Home string
+	Plan               *service.EmployeePlan
 }
 type personBatch struct {
-	ID      string
-	Expires time.Time
-	Rows    []personResult
-	Bulk    *service.BulkUserPlan
-	actor   string
-	days    int
+	HomeNode string
+	ID       string
+	Expires  time.Time
+	Rows     []personResult
+	Bulk     *service.BulkUserPlan
+	actor    string
+	days     int
 }
 
 func parsePeople(data, format string, defaults personRow) ([]personRow, error) {
@@ -142,7 +143,21 @@ func parsePeople(data, format string, defaults personRow) ([]personRow, error) {
 	}
 	return result, nil
 }
-func previewPerson(ctx context.Context, svc *service.EmployeeService, actor service.EmployeeActor, kind string, r personRow) (*service.EmployeePlan, error) {
+func previewPerson(ctx context.Context, svc *service.EmployeeService, actor service.EmployeeActor, kind string, r personRow, resources ...string) (*service.EmployeePlan, error) {
+	if kind == "handoff" {
+		if len(resources) == 0 || r.CopyFrom == "" || strings.EqualFold(r.CopyFrom, r.Login) {
+			return nil, errors.New("Укажите получателя, источник copyFrom и разрешённые группы server.job_resources")
+		}
+		source, e := svc.Context(ctx, r.CopyFrom, "", actor)
+		if e != nil {
+			return nil, e
+		}
+		groups := resourceGroups(source.Groups, resources)
+		if len(groups) == 0 {
+			return nil, errors.New("У источника нет прямых групп из списка ресурсов")
+		}
+		return svc.Preview(ctx, service.EmployeeInput{Scenario: "transfer", Login: r.Login, AddGroups: groups}, actor)
+	}
 	input := service.EmployeeInput{Scenario: kind, Login: r.Login, DisplayName: r.DisplayName, ForceChange: kind == "join"}
 	if r.OU != "" {
 		p, e := svc.Parent(ctx, r.OU)
@@ -183,6 +198,19 @@ func previewPerson(ctx context.Context, svc *service.EmployeeService, actor serv
 			}
 		}
 	}
+	for _, name := range resources {
+		refs, e := svc.Choices(ctx, "group", name)
+		if e != nil {
+			return nil, e
+		}
+		i := slices.IndexFunc(refs, func(g service.EmployeeRef) bool { return strings.EqualFold(name, g.Name) })
+		if i < 0 {
+			return nil, errors.New("Уточните группу ресурсов для этой должности")
+		}
+		if !slices.ContainsFunc(input.AddGroups, func(g service.EmployeeRef) bool { return g.ID == refs[i].ID }) {
+			input.AddGroups = append(input.AddGroups, refs[i])
+		}
+	}
 	return svc.Preview(ctx, input, actor)
 }
 func readInbox(path string) (string, string, string, error) {
@@ -203,6 +231,12 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 		return db.Put(ctx, "template", uuid.NewString(), "", time.Now(), map[string]any{"Label": in.Label, "Defaults": in.Template})
 	case "remove":
 		return nil, db.Delete(ctx, "template", in.ID, in.Revision)
+	case "hr-api":
+		raw, e := connector(ctx, "HR", nil)
+		if e != nil {
+			return nil, e
+		}
+		in.File, in.Format = base64.StdEncoding.EncodeToString(raw), "csv"
 	case "inbox":
 		data, format, rev, e := readInbox(s.cfg.Server.HRInbox)
 		if e != nil {
@@ -235,7 +269,7 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 		}
 	}
 	batch := s.center.batches[in.ID]
-	if (in.Action == "apply" || in.Action == "defer") && batch != nil && batch.actor == owner && in.Confirm {
+	if (in.Action == "apply" || in.Action == "defer") && batch != nil && batch.actor == owner && in.Confirm && in.Homes == (batch.HomeNode != "") {
 		delete(s.center.batches, in.ID)
 	} else {
 		batch = nil
@@ -251,7 +285,7 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 			if r.Plan == nil || r.Plan.Scenario != "offboard" || r.Plan.State != "ready" || r.Plan.NeedsPassword || !r.Plan.Expires.After(now) {
 				return nil, errOperation
 			}
-			d.Items = append(d.Items, departingUser{r.Login, r.Plan.ID, r.Plan.Revision})
+			d.Items = append(d.Items, departingUser{Login: r.Login, ID: r.Plan.ID, Revision: r.Plan.Revision, HomeNode: batch.HomeNode})
 		}
 		return db.Put(ctx, "departures", batch.ID, "", in.At, d)
 	}
@@ -288,6 +322,13 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 					batch.Rows[i].Error = e.Error()
 				}
 				batch.Rows[i].Plan = plan
+				if e == nil && batch.HomeNode != "" && plan != nil && plan.State == "completed" {
+					status, err := s.applyHome(ctx, batch.HomeNode, item.Login, plan.Scenario, plan.ID)
+					batch.Rows[i].Home = status
+					if err != nil {
+						batch.Rows[i].Error = "AD изменён, состояние домашней папки не подтверждено. Проверьте helper и NSS."
+					}
+				}
 			}
 		}
 		batch.ID = ""
@@ -309,12 +350,27 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 			return nil, e
 		}
 	} else {
+		if in.Homes {
+			node := s.cfg.Server.HomeNode
+			if node == "" || s.svcs == nil || s.svcs.Helpers == nil || !s.svcs.Helpers.Has(node) || !slices.Contains([]string{"join", "offboard"}, in.Kind) {
+				return nil, errors.New("Проверьте server.home_node и выберите приём или увольнение")
+			}
+			batch.HomeNode = node
+		}
 		rows, e := parsePeople(in.File, in.Format, in.Template)
 		if e != nil {
 			return nil, e
 		}
 		for _, row := range rows {
-			p, e := previewPerson(ctx, svc, actor, in.Kind, row)
+			var groups []string
+			if in.Kind == "handoff" {
+				for _, list := range s.cfg.Server.JobResources {
+					groups = append(groups, list...)
+				}
+			} else if in.Kind != "offboard" && row.Title != "" {
+				groups = s.cfg.Server.JobResources[strings.ToLower(row.Title)]
+			}
+			p, e := previewPerson(ctx, svc, actor, in.Kind, row, groups...)
 			result := personResult{Login: row.Login, Plan: p}
 			if e != nil {
 				result.Error = e.Error()
@@ -334,4 +390,23 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 		s.center.mu.Unlock()
 	}
 	return batch, nil
+}
+
+func (s *Server) applyHome(ctx context.Context, node, login, action, id string) (string, error) {
+	if node == "" || node != s.cfg.Server.HomeNode || s.svcs == nil || s.svcs.Helpers == nil || !s.svcs.Helpers.Has(node) {
+		return "", errOperation
+	}
+	var status string
+	err := s.svcs.Helpers.Call(ctx, node, "employee.home", service.HomeRequest{Login: login, Action: action, ID: id}, &status)
+	return status, err
+}
+
+func resourceGroups(groups []service.EmployeeRef, allowed []string) []service.EmployeeRef {
+	var out []service.EmployeeRef
+	for _, g := range groups {
+		if !g.Primary && slices.ContainsFunc(allowed, func(name string) bool { return name != "" && strings.EqualFold(g.Name, name) }) {
+			out = append(out, g)
+		}
+	}
+	return out
 }

@@ -19,6 +19,12 @@ type Leader struct {
 
 func (l *Leader) Close() { l.conn.Close(); l.db.Close() }
 func WaitLeader(ctx context.Context, env, realm string) (*Leader, error) {
+	return WaitLeaderObserved(ctx, env, realm, nil)
+}
+
+// WaitLeaderObserved calls waiting after releasing each unsuccessful connection.
+// A standby never holds the advisory lock during this callback.
+func WaitLeaderObserved(ctx context.Context, env, realm string, waiting func(context.Context)) (*Leader, error) {
 	dsn := os.Getenv(env)
 	if dsn == "" || realm == "" {
 		return nil, errors.New("для резервирования требуется PostgreSQL и имя домена")
@@ -46,6 +52,11 @@ func WaitLeader(ctx context.Context, env, realm string) (*Leader, error) {
 		if e != nil {
 			db.Close()
 			return nil, errors.New("проверка блокировки PostgreSQL не пройдена")
+		}
+		if waiting != nil {
+			c, stop := context.WithTimeout(ctx, 3*time.Second)
+			waiting(c)
+			stop()
 		}
 		select {
 		case <-ctx.Done():

@@ -405,7 +405,9 @@
         ['join', 'Приём'],
         ['transfer', 'Перевод / профиль'],
         ['offboard', 'Увольнение'],
+        ['handoff','Передать доступ к ресурсам'],
       ]),
+      homes=field('Домашние папки · создать при приёме, переместить в закрытый архив при увольнении','checkbox'),
       file = field('Файл CSV или XLSX', 'file'),
       label = field('Название шаблона'),
       days = field('Без входа, дней', 'number', '90');
@@ -421,12 +423,13 @@
       const rows =
         b.Rows?.map((r) => [
           r.Login,
-          r.Error || r.Plan?.error || r.Plan?.state,
+          r.Error || r.Home || r.Plan?.error || r.Plan?.state,
           details('Шаги и изменения', r.Plan),
         ]) || b.Bulk?.items?.map((r) => [r.login, r.state, r.message]);
       result.replaceChildren(
         card(
           b.ID ? 'Предварительный просмотр' : 'Результат',
+          el('p',b.HomeNode?'Домашние папки на '+b.HomeNode+' · после успешного изменения каждой записи AD':''),
           table(['Логин', 'Статус', 'Подробности'], rows),
         ),
       );
@@ -438,7 +441,7 @@
             button('Запланировать увольнение', async () => {
               if (!at.value) throw Error('Укажите дату и время');
               if (confirm('Подтвердить увольнение по этому плану на ' + at.value + '?')) {
-                await api({ Action: 'defer', At: new Date(at.value).toISOString(), ID: b.ID, Confirm: true });
+                await api({ Action: 'defer', Homes: !!b.HomeNode, At: new Date(at.value).toISOString(), ID: b.ID, Confirm: true });
                 await people();
                 msg('Задание добавлено');
               }
@@ -452,7 +455,7 @@
             'Подтвердить план',
             async () => {
               if (confirm('Выполнить показанные операции? Изменения выполняются последовательно.'))
-                show(await api({ Action: 'apply', ID: b.ID, Confirm: true }));
+                show(await api({ Action: 'apply', Homes: !!b.HomeNode, ID: b.ID, Confirm: true }));
             },
             true,
           ),
@@ -471,7 +474,7 @@
           binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
         show(
           await api({
-            Action: 'preview',
+            Action: 'preview',Homes:homes.checked,
             Kind: kind.value,
             Template: defaults(),
             File: btoa(binary),
@@ -507,7 +510,8 @@
         'p',
         'При приёме учётные записи остаются отключёнными. Перед включением задайте пользователю новый пароль.',
       ),
-      group(preset.box, remove),
+      el('p','При передаче доступа укажите в login получателя, в copyFrom — источник. Копируются только прямые группы из server.job_resources. Доступ источника сохраняется до отдельного отзыва.'),
+      homes.box,group(preset.box, remove),
       group(...Object.values(fields).map((x) => x.box)),
       group(label.box, save),
       group(
@@ -516,7 +520,11 @@
         preview,
         button('Загрузить из кадровой системы', async () => {
           result.replaceChildren();
-          show(await api({ Action: 'inbox', Kind: kind.value, Template: defaults() }));
+          show(await api({ Action: 'inbox', Homes:homes.checked, Kind: kind.value, Template: defaults() }));
+        }),
+        button('Получить CSV через тестовый шлюз 1С', async () => {
+          result.replaceChildren();
+          show(await api({Action:'hr-api',Homes:homes.checked,Kind:kind.value,Template:defaults()}));
         }),
         button('Образец CSV', () =>
           download('login;displayName;department;title;mail;ou;copyFrom\r\nexample;Пример;ИТ;;;;\r\n', 'csv'),
@@ -564,6 +572,53 @@
       result,
     );
   }
+  const reportsList=[['sla','Доступность DC'],['security','Безопасность'],['recovery','Копирование и восстановление']];
+  const periods=[['1','Сутки'],['7','7 дней'],['30','30 дней']];
+  async function reports() {
+    const kind = field('Отчёт',reportsList),
+      days = field('Период',periods,'7'),
+      search = field('Фильтр по строке');
+    let revision = 0;
+    const draw = async () => {
+      const current = ++revision, q = search.value.trim();
+      const d = await api({Action:'preview',Kind:kind.value,Days:+days.value,Filter:{Text:q}});
+      if (current !== revision) return;
+      const hint = {
+        sla: 'Доля успешных проверок по замерам. Пропущенные проверки в расчёт не входят.',
+        security: 'Последняя сохранённая оценка и события за период. Для свежих данных запустите оценку безопасности.',
+        recovery: 'Показано время выполнения задач. Проверка копии не измеряет время восстановления всей инфраструктуры.',
+      };
+      const result = el('div');
+      const fields = d.Columns.map(name => field(name,'checkbox'));
+      const save = () => {
+        const ids = fields.flatMap((f,i)=>f.checked?[i]:[]);
+        if (!ids.length) {
+          result.replaceChildren(el('p','Выберите хотя бы один столбец.'));
+          return;
+        }
+        const file = format => {
+          const params = new URLSearchParams({kind:kind.value,days:days.value,q,format,columns:ids.join(',')});
+          return link('Скачать '+format.toUpperCase(),'/reports/download?'+params);
+        };
+        const project = row => ids.map(i=>row[i]);
+        result.replaceChildren(
+          group(file('pdf'),file('xlsx'),link('Настроить рассылку полного отчёта','/control/automation')),
+          table(project(d.Columns),d.Rows.map(project)),
+          el('p','Показано '+d.Rows.length+' из '+d.Total+'. В файле доступны все подходящие строки.'));
+      };
+      for (const f of fields) {
+        f.checked = true;
+        f.onchange = save;
+      }
+      body.replaceChildren(card(d.Title+' · '+d.Domain,
+        el('p',date(d.From)+' — '+date(d.Until)),el('p',hint[kind.value]),
+        details('Столбцы для просмотра и скачивания',group(...fields.map(f=>f.box))),result));
+      save();
+    };
+    tools.replaceChildren(kind.box,days.box,search.box,button('Построить',draw,true));
+    for (const x of [kind,days,search]) x.oninput=()=>{ revision++; body.replaceChildren(); };
+    await draw();
+  }
   const kinds = {
     domain: 'Проверка DC',
     score: 'Оценка безопасности',
@@ -577,7 +632,7 @@
     objects: 'Копия объектов',
     backup: 'Полная копия домена',
     verify: 'Проверка подтверждения восстановления',
-    report: 'Месячный отчёт по почте',
+    report: 'Месячный отчёт по почте',attachments:'Отчёт PDF и XLSX по почте',
   };
   async function automation() {
     const data = await api(),
@@ -585,6 +640,7 @@
         'Задача',
         data.Kinds.map((k) => [k, kinds[k]]),
       ),
+      report=field('Тип отчёта',reportsList),period=field('Период',periods,'7'),
       label = field('Название'),
       cron = field('Cron · UTC', 'text', '0 4 * * *'),
       timeout = field('Таймаут, с', 'number', '300'),
@@ -592,8 +648,9 @@
       notify = field('Уведомления', 'checkbox'),
       nodes = nodesPicker(data.Nodes);
     function change() {
+      report.box.hidden=period.box.hidden=kind.value!=='attachments';
       nodes.box.hidden = !['backup', 'verify', 'inventory'].includes(kind.value);
-      retries.disabled = ['backup', 'objects', 'report', 'renew-ldaps'].includes(kind.value);
+      retries.disabled = ['backup', 'objects', 'report', 'attachments', 'renew-ldaps'].includes(kind.value);
       if (kind.value === 'renew-ldaps') timeout.value = '5400';
       if (retries.disabled) retries.value = 0;
       if (kind.value === 'report') cron.value = '0 6 1 * *';
@@ -613,7 +670,7 @@
           Action: 'create',
           Schedule: {
             Kind: kind.value,
-            Cron: cron.value,
+            Cron: cron.value,Report:report.value,Days:+period.value,
             Label: label.value,
             Timeout: +timeout.value,
             Retries: +retries.value,
@@ -658,7 +715,7 @@
           'p',
           'Полная копия требует остановленной Samba на выбранном DC. Подготовка начинается за 30 минут. Планировщик не останавливает службу. Выделите окно обслуживания.',
         ),
-        group(kind.box, label.box, cron.box, timeout.box, retries.box, notify.box),
+        group(kind.box,report.box,period.box, label.box, cron.box, timeout.box, retries.box, notify.box),
         nodes.box,
         create,
       ),
@@ -809,6 +866,7 @@
       missing: 'Нет helper',
       stale: 'Старше суток',
       updates: 'Есть обновления',
+      forbidden:'Запрещённое ПО',unverified:'Нет свежего списка RPM',
       policy: 'Ошибка gpupdate',
       low: 'Диск менее 10%',
       reboot: 'Нужен перезапуск',
@@ -832,6 +890,7 @@
         d.Node,
         details('Объект каталога', p.Computer || 'Нет данных'),
         details('Сертификаты в AD', p.Certificates || p.CertificateWarning || 'Нет данных'),
+        details('Запрещённое ПО по инвентаризации',d.Forbidden||[]),
         details('Модель GPO и причины фильтрации', p.Model || 'Модель недоступна'),
       );
       if (v)
@@ -847,6 +906,7 @@
           details('Сеансы и локальные администраторы', [v.Sessions, v.Admins]),
           details('SMART, диски и температура', [v.SMART, v.Disks, v.Thermal]),
           details('Пакеты и обновления', [v.Packages, v.Updates]),
+          details('gpresult · применённые политики компьютера',v.GPResult||'Нет отчёта. Проверьте gpresult на станции.'),
           details('Службы и применение политик', [v.Units, v.Policy]),
         );
       else c.append(el('p', 'Нет текущих данных helper'), details('Сохранённые пакеты', p.Packages || []));
@@ -943,7 +1003,7 @@
         x.Model,
         x.Version,
         x.At && !x.At.startsWith('0001') && x.Updates >= 0 ? x.Updates : '—',
-        [x.PolicyFailure && states.policy, x.LowSpace && states.low, x.Reboot && states.reboot]
+        [x.Forbidden?.join(', '),x.PackageUnknown&&states.unverified,x.PolicyFailure && states.policy, x.LowSpace && states.low, x.Reboot && states.reboot]
           .filter(Boolean)
           .join(' · '),
       ]);
@@ -1117,7 +1177,14 @@
       const k = action.value;
       target.box.hidden = !data.Options[k];
       target.length = 0;
-      for (const name of data.Options[k] || []) target.add(new Option(name, name));
+      const names={'usb-hide':'Скрывать USB-накопители в UDisks','usb-restore':'Снять ограничение UDisks','wheel-add':'Добавить локального пользователя в wheel','wheel-remove':'Удалить локального пользователя из wheel'};
+      for (const name of data.Options[k] || []) target.add(new Option(names[name]||name, name));
+      target.onchange=()=>{
+        if(k!=='station')return;
+        value.box.hidden=!target.value.startsWith('wheel-');
+        value.placeholder='Локальный логин, разрешённый на станции';
+        value.value='';
+      };
       op.box.hidden = k !== 'service';
       repo.box.hidden = k !== 'repository';
       value.box.hidden = ['package', 'service', 'repository', 'station'].includes(k);
@@ -1284,6 +1351,21 @@
       link('Настроить уведомления', '/operations/alerts'),
     );
     body.replaceChildren(
+      card('Резервная панель',
+        cards({
+          'Режим Active/Passive': state(d.Standby),
+          'Общая база PostgreSQL':state(report.Database==='postgres'),
+          'Общий мониторинг': state(d.Sync),
+          'Резервные узлы за 30 с': (d.Passive||[]).length,
+        }),
+        ...(d.Passive||[]).map(n=>el('p',n.Host+' · '+date(n.At))),
+        el('p','Отметка узла подтверждает ожидание блокировки в базе. Доступ к LDAP, helper и SMTP проверяется отдельно.'),
+        details('Как подключить резервную панель',[
+          '1. Задайте одинаковый Base DN, явные группы администраторов, разные имена узлов и отдельные каталоги настроек.',
+          '2. В server укажите operations_dsn_env с именем переменной подключения к общей PostgreSQL. Включите standby на обеих панелях.',
+          '3. Для общей конфигурации мониторинга включите standby_sync на обеих панелях. Первой запускайте панель с актуальными настройками.',
+          '4. Проверьте TLS, локальные ключи и доступ к службам на каждом узле. Запустите вторую панель и обновите эту страницу.'
+        ])),
       ...(d.Leader
         ? [
             card(
@@ -1335,20 +1417,26 @@
       el('p', 'Каждый сервер проверяет права доступа отдельно.'),
     );
     body.replaceChildren(
+      cards({
+        'Доменов': peers.length,
+        'Нет снимка': peers.filter(p=>!p.Report).length,
+        'Ошибки репликации DC': peers.flatMap(p=>p.Report?.Nodes||[]).filter(n=>n.Replication===0).length,
+        'Расхождения SYSVOL':peers.filter(p=>p.Report?.SYSVOL===0).length,
+      }),
       ...peers.map((p) => {
         const d = p.Report,
           c = card(p.Label, el('p', p.Status + ' · ' + date(d?.At)));
         if (d)
           c.append(
             cards({
-              Контроллеры: d.Nodes.length,
+              Контроллеры: (d.Nodes||[]).length,
               Блокировки: d.Locked,
               'Копия, ч': d.BackupHours?.toFixed(1),
               'Версии SYSVOL': d.SYSVOL == null ? '—' : d.SYSVOL ? 'Совпадают' : 'Различаются',
             }),
             table(
               ['Узел', 'Helper', 'Репликация', 'LDAPS', 'Сертификат, дней'],
-              d.Nodes.map((n) => [
+              (d.Nodes||[]).map((n) => [
                 n.Node,
                 ...[n.Helper, n.Replication, n.LDAPS].map((v) => (v ? 'OK' : 'Ошибка')),
                 n.CertificateDays?.toFixed(1),
@@ -1787,6 +1875,44 @@
       ),
     );
     if (!d.External || readOnly) return;
+    const type = field('Объект',[['user','Пользователь'],['computer','Компьютер']]),
+      name = field('Логин или полное DNS-имя компьютера'),
+      request = field('Подписанный запрос CSR в PEM','file'),
+      signed = field('Сертификат из файла для регистрации','file'),
+      clients = el('div');
+    const loadClients = async () => {
+      const certs = await api({Action:'clients'});
+      clients.replaceChildren(table(['Имя','Тип','Серийный номер','Действует до','Операции'],(certs||[]).map(r=>{
+        const c = r.Data;
+        const buttons = group(button('Скачать PEM',()=>download(c.PEM,'pem')));
+        if (c.Revoked.startsWith('0001')) buttons.append(button('Отозвать',async()=>{
+          if(!confirm('Передать тестовому шлюзу запрос на отзыв сертификата '+c.Name+' № '+c.Serial+'?'))return;
+          await api({Action:'revoke',ID:r.ID,Revision:r.Revision,Confirm:true});
+          await loadClients();
+        }));
+        else buttons.append(el('span','Шлюз подтвердил отзыв '+date(c.Revoked)));
+        return [c.Name,c.Kind,c.Serial,date(c.Until),buttons];
+      })));
+    };
+    const pem = async (input,label) => {
+      const file = input.files[0];
+      if (!file || file.size > 32768) throw Error('Выберите '+label+' в PEM до 32 КиБ');
+      const value = (await file.text()).trim();
+      if (!value.startsWith('-----BEGIN '+label+'-----') || value.includes('PRIVATE KEY')) throw Error('Проверьте PEM. Закрытые ключи загружать нельзя.');
+      return value;
+    };
+    const issue = async Action => {
+      const File = await pem(request,'CERTIFICATE REQUEST');
+      const Certificate = Action==='register'?await pem(signed,'CERTIFICATE'):'';
+      if(!confirm((Certificate?'Зарегистрировать сертификат для ':'Передать CSR тестовому шлюзу для ')+name.value+'?'))return;
+      const result = await api({Action,Kind:type.value,Login:name.value,File,Certificate,Confirm:true});
+      download(result.PEM,'pem');
+      await loadClients();
+    };
+    body.append(card('Клиентские сертификаты · тестовый обмен',
+      el('p','Нужны HTTPS, LDAPS и действующий объект AD. В запросе укажите только CN с точным именем, без расширений. Назначение сертификата — clientAuth. Закрытый ключ остаётся на устройстве.'),
+      group(type.box,name.box,request.box),group(button('Запросить через шлюз',()=>issue('issue')),signed.box,button('Зарегистрировать из файла',()=>issue('register'))),
+      button('Последние 250 сертификатов',loadClients),clients));
     const rollout = async (input) => {
       const r = await fetch(
         '/api/v1/certificates/rollouts',
@@ -1833,7 +1959,27 @@
         a.download = n.node + '.csr';
         panel.append(group(a, file.box));
       }
+      if (d.CUS) {
+        const queue=el('div');
+        panel.append(button('ЦУС-ГОСТ · отправить или проверить заявки',async()=>{
+          if (!confirm('Передать публичные CSR этих контроллеров в очередь ЦУС-ГОСТ? При повторной проверке используется тот же запрос.')) return;
+          const state=await rollout({action:'cus-gost',id:j.id,confirm:true});
+          if(state.status==='planned'){
+            await pki();
+            msg('Сертификаты ЦУС-ГОСТ проверены. Подтвердите установку в разделе LDAPS.');
+            return;
+          }
+          const names={issued:'Выпущен',pending:'Ожидает оператора',rejected:'Отклонён'};
+          queue.replaceChildren(table(['Узел','Состояние заявки'],Object.entries(state.states).map(([name,value])=>[name,names[value]||value])));
+        }),queue);
+      }
       panel.append(
+        button('Отправить CSR через шлюз УЦ',async()=>{
+          if (!confirm('Отправить запросы всех узлов в настроенный УЦ для выпуска сертификатов?')) return;
+          await rollout({action:'gateway',id:j.id,confirm:true});
+          await pki();
+          msg('Получены и проверены сертификаты. Подтвердите установку в разделе LDAPS.');
+        }),
         button('Проверить и сохранить план', async () => {
           const issued = {};
           for (const [name, input] of inputs) {
@@ -1929,6 +2075,7 @@
   }
   run(
     {
+      reports,
       incidents,
       tasks,
       rights,

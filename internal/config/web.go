@@ -66,11 +66,14 @@ func (c *Config) ValidateWeb() error {
 	if len(c.Server.RenewLDAPS) > 0 && (len(c.Server.RenewLDAPS) < 2 || len(c.Server.RenewLDAPS) > 64 || c.Server.ExternalCA != "" || c.Server.CertificateDir == "") {
 		return fmt.Errorf("server.renew_ldaps requires 2–64 DCs and an existing local CA")
 	}
-	if len(c.Server.RenewLDAPS) > 0 || c.Server.HRInbox != "" || c.Auth.ControlRoles || c.Auth.DualFleet || c.Auth.PortalOnly || len(c.Auth.AccessGroups) > 0 || len(c.Auth.Delegations) > 0 || len(c.Auth.Roles.Observers) > 0 || len(c.Server.Workstations) > 0 {
+	if c.Auth.ManagerApproval || c.Server.HomeNode != "" || len(c.Server.JobResources) > 0 || len(c.Server.RenewLDAPS) > 0 || c.Server.HRInbox != "" || c.Auth.ControlRoles || c.Auth.DualFleet || c.Auth.PortalOnly || len(c.Auth.AccessGroups) > 0 || len(c.Auth.Delegations) > 0 || len(c.Auth.Roles.Observers) > 0 || len(c.Server.Workstations) > 0 {
 		u, e := url.Parse(c.LDAP.URI)
 		if e != nil || u.Scheme != "ldaps" || c.Server.TLS.Cert == "" || len(c.Auth.Roles.Admins) == 0 {
 			return fmt.Errorf("access, observers and workstations require HTTPS, LDAPS and explicit administrators")
 		}
+	}
+	if c.Server.StandbySync && (!c.Server.Standby || !filepath.IsAbs(c.Server.SettingsDir)) {
+		return fmt.Errorf("standby_sync requires standby and an absolute settings_dir")
 	}
 	if c.Server.Standby && (c.Server.OperationsDSNEnv == "" || len(c.Auth.Roles.Admins) == 0) {
 		return fmt.Errorf("standby requires PostgreSQL and explicit administrators")

@@ -41,6 +41,16 @@ func (s *Server) handleAPIDomainRestore(w http.ResponseWriter, r *http.Request) 
 			fail(err)
 			return
 		}
+		if out.ID != "" && !out.Started.IsZero() && out.Finished.After(out.Started) {
+			if db, err := s.db(r.Context()); err == nil {
+				// A repeated poll must not count the same restore twice.
+				key := "restore-" + notificationDigest([]string{node, out.ID})
+				_, _ = db.Put(r.Context(), "job", key, "", out.Finished, jobResult{
+					Task: "restore", Label: "Восстановление домена", Status: out.Status,
+					Started: out.Started, Finished: out.Finished, Result: node,
+				})
+			}
+		}
 		writeJSON(w, 200, out)
 		return
 	}

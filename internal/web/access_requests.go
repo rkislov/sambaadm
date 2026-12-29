@@ -235,6 +235,20 @@ func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" {
+		var reports map[string]bool
+		if !admin && s.cfg.Auth.ManagerApproval && len(s.cfg.Auth.Delegations) > 0 {
+			rows, e := s.ldap.Search(ctx, ldapproto.SearchOptions{Filter: "(&(objectCategory=person)(objectClass=user)(manager=" + ldap.EscapeFilter(u.DN) + "))", Attributes: []string{"objectGUID"}})
+			if e != nil {
+				fail()
+				return
+			}
+			reports = map[string]bool{}
+			for _, person := range rows {
+				if id := person.GetRawAttributeValue("objectGUID"); len(id) == 16 {
+					reports[hex.EncodeToString(id)] = true
+				}
+			}
+		}
 		var choices []string
 		for _, g := range s.cfg.Auth.AccessGroups {
 			if s.accessAllowed(g) {
@@ -253,7 +267,7 @@ func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 				fail()
 				return
 			}
-			q.Review = s.canReview(a.ID, groups, admin, q)
+			q.Review = s.canReview(a.ID, groups, admin, q) && (admin || !s.cfg.Auth.ManagerApproval || reports[q.UserID])
 			if q.Review || a.ID == q.UserID {
 				q.Revision = row.Revision
 				out = append(out, q)
@@ -331,7 +345,7 @@ func (s *Server) handleAccess(w http.ResponseWriter, r *http.Request) {
 		}
 		if !admin {
 			target, err := s.svcs.Users.SelfEntry(ctx, q.UserID)
-			if err != nil || !equalAccessDN(target.DN, q.DN) {
+			if err != nil || !equalAccessDN(target.DN, q.DN) || s.cfg.Auth.ManagerApproval && !equalAccessDN(target.GetEqualFoldAttributeValue("manager"), u.DN) {
 				fail()
 				return
 			}

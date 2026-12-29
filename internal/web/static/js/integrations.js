@@ -41,7 +41,7 @@
       const response = await fetch('/settings/integrations/token', {
         method: 'POST', mode: 'same-origin', redirect: 'error', cache: 'no-store',
         headers: {'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').content},
-        body: new URLSearchParams({action, id: access.dataset.id})
+        body: new URLSearchParams({action, id: access.dataset.id, slot: access.dataset.slot, days: byId('key-days')?.value || '90'})
       });
       const result = await response.json();
       if (!response.ok) {
@@ -53,7 +53,8 @@
       access.dataset.id = result.id;
       revoke.hidden = !result.id;
       if (issue) issue.textContent = result.id ? 'Заменить токен' : 'Сгенерировать токен';
-      show('key-state', result.id ? 'Токен панели активен.' : 'Токен панели отозван.');
+      byId('key-history')?.remove();
+      show('key-state', result.id ? 'Срок действия · ' + result.expires : 'Токен панели отозван.');
       if (result.token) {
         secret.value = result.token;
         byId('issued-key').hidden = false;
@@ -81,6 +82,22 @@
     }
   });
 
+  for (const button of document.querySelectorAll('[data-import]')) {
+    button.addEventListener('click',async () => {
+      const kind=button.dataset.import;
+      const origin=document.querySelector('[name=origin]').value;
+      if (!confirm('Создать объекты мониторинга в '+kind+' для '+origin+'?')) return;
+      button.disabled=true;
+      try {
+        const res=await fetch('/settings/integrations/import',{method:'POST',mode:'same-origin',redirect:'error',
+          headers:{'X-CSRF-Token':document.querySelector('meta[name=csrf-token]').content},
+          body:new URLSearchParams({origin,kind,confirm:'yes'})});
+        const data=await res.json();
+        show('import-result',data.error||data.message,res.ok?'ok':'error');
+      } catch {show('import-result','Ответ не получен. Перед повтором проверьте внешний сервис.','error');}
+      finally {button.disabled=false;}
+    });
+  }
   if (!check) return;
   const path = '/metrics/domain';
   byId('check-origin').textContent = location.origin + path;
@@ -131,7 +148,11 @@
     }
     input.disabled = check.disabled = true;
     if (issue) issue.disabled = revoke.disabled = true;
-    await Promise.all([probe(false, token), probe(true, token)]);
+    const slot = access.dataset.slot;
+    await Promise.all([false,true].map(json => {
+      if (!slot || slot === (json ? 'zabbix' : 'prometheus')) return probe(json, token);
+      show(json ? 'json-status' : 'prom-status', 'Вне области токена');
+    }));
     if (issue) issue.disabled = revoke.disabled = false;
     input.disabled = check.disabled = false;
   });

@@ -15,7 +15,8 @@
  <nav class="user-security-tools operations-nav" aria-label="Управление доменом">
  {{if .Sections}}{{range $path,$name:=.Sections}}<a href="/control/{{$path}}">{{$name}}</a>{{end}}{{else}}
  <a href="/control/map">Карта</a>
- {{if canAdmin .Role}}<a href="/control/policies">Версии GPO</a>
+ {{if canAdmin .Role}}<a href="/control/reports">Отчёты</a>
+ <a href="/control/policies">Версии GPO</a>
  <a href="/control/recovery">Восстановление</a>
  <a href="/control/pki">Сертификаты</a>
  <a href="/control/rights">Матрица доступа</a>

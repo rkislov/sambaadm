@@ -55,7 +55,7 @@ func stationInventory(ctx context.Context, r *FleetResult) {
 
 func stationPlan(ctx context.Context, cfg *config.Config, in FleetInput) (string, func() error, error) {
 	bad := errors.New("операция доступна только на разрешённой рабочей станции")
-	if !cfg.Helper.Workstation || in.Value != "" {
+	if !cfg.Helper.Workstation || (in.Value != "" && in.Target != "wheel-add" && in.Target != "wheel-remove") {
 		return "", nil, bad
 	}
 	if _, err := os.Stat("/var/lib/samba/private/sam.ldb"); !os.IsNotExist(err) {
@@ -64,6 +64,27 @@ func stationPlan(ctx context.Context, cfg *config.Config, in FleetInput) (string
 	var args []string
 	var note string
 	switch in.Target {
+	case "wheel-add", "wheel-remove":
+		if len(cfg.Helper.ManagedWheel) == 0 {
+			return "", nil, bad
+		}
+		if st, e := os.Stat("/usr/bin/gpasswd"); e != nil || !st.Mode().IsRegular() {
+			return "", nil, bad
+		}
+		users, e := os.ReadFile("/etc/passwd")
+		if e != nil {
+			return "", nil, e
+		}
+		groups, e := os.ReadFile("/etc/group")
+		if e != nil {
+			return "", nil, e
+		}
+		return wheelPlan(ctx, cfg.Helper.ManagedWheel, in.Value, in.Target == "wheel-add", string(users), string(groups))
+	case "usb-hide", "usb-restore":
+		if !cfg.Helper.USBStoragePolicy {
+			return "", nil, bad
+		}
+		return usbPolicy(usbRulePath, in.Target == "usb-hide")
 	case "lock", "reboot", "poweroff":
 		method, params, err := stationLoginCall(in.Target)
 		if err != nil {

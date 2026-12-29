@@ -27,6 +27,7 @@ import (
 
 type FleetInput struct{ Action, Target, Value, Revision string }
 type FleetResult struct {
+	GPResult                                                                    string
 	Vendor, Model                                                               string
 	RebootMarker                                                                bool
 	Serial, Sessions, Load, Memory                                              string
@@ -79,8 +80,8 @@ func fleetClock(ctx context.Context) FleetClock {
 
 func FleetOptions() map[string][]string {
 	return map[string][]string{
-		"station": {"lock", "gpupdate", "reboot", "poweroff", "remove-zabbix-agent", "upgrade"},
-		"package": {"chrony", "gpupdate", "audit", "rsyslog", "zabbix-agent", "ca-certificates"},
+		"station": {"lock", "gpupdate", "reboot", "poweroff", "remove-zabbix-agent", "upgrade", "usb-hide", "usb-restore", "wheel-add", "wheel-remove"},
+		"package": {"chrony", "gpupdate", "audit", "rsyslog", "zabbix-agent", "ca-certificates", "gpresult", "smartmontools", "cups-client"},
 		"service": {"chronyd.service", "cups.service", "rsyslog.service", "zabbix-agent.service", "gpupdate.timer"},
 		"action":  {"start", "restart", "stop", "enable", "disable"},
 	}
@@ -107,6 +108,9 @@ func fleetInventory(ctx context.Context, cfg *config.Config) FleetResult {
 	}
 	inspectFleet(ctx, &out)
 	stationInventory(ctx, &out)
+	if cfg.Helper.Workstation {
+		out.GPResult = fleetCommand(ctx, "/usr/bin/gpresult", "-c", "-m")
+	}
 	out.Units = observeHostServices(ctx, cfg).Services
 	for _, unit := range FleetOptions()["service"] {
 		if value, e := systemd.Run(ctx, "show", "-p", "LoadState,ActiveState", "--value", unit); e == nil {
@@ -355,7 +359,7 @@ func runFleet(ctx context.Context, cfg *config.Config, method string, in FleetIn
 			return FleetResult{}, err
 		}
 		out.Summary = "Выполнено"
-		if in.Action == "station" {
+		if in.Action == "station" && !strings.HasPrefix(in.Target, "usb-") && !strings.HasPrefix(in.Target, "wheel-") {
 			out.Summary = "Запрос передан systemd. Проверьте состояние узла и результат запуска"
 			if in.Target == "upgrade" {
 				out.Summary = "Запуск запрошен. Проверьте журнал sambaadm-upgrade.service и повторите инвентаризацию"

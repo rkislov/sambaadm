@@ -96,6 +96,9 @@ func (s *Server) assess(ctx context.Context, db *opsdb.Store, run bool) (any, er
 		}
 	}
 	a.Add(changes)
+	if len(s.cfg.Server.ForbiddenPackages) > 0 {
+		a.Add(s.softwareFinding(ctx, db))
+	}
 	return a, logRecord(ctx, db, "score", a)
 }
 

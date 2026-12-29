@@ -28,6 +28,7 @@ type controlCenter struct {
 	batches map[string]*personBatch
 }
 type controlInput struct {
+	Homes                                                                               bool
 	Filter                                                                              fleetFilter
 	At                                                                                  time.Time
 	Action, ID, Revision, Kind, Login, Owner, Priority, Comment, Status, Label, Channel string
@@ -38,10 +39,12 @@ type controlInput struct {
 	Settings                                                                            monitorSettings
 	Schedule                                                                            schedule
 	Template                                                                            personRow
+	Certificate                                                                         string
 	File, Format                                                                        string
 }
 
 var controlPages = map[string]string{
+	"reports":  "Отчёты и доступность",
 	"roles":    "Роли центра управления",
 	"fleet":    "Состояние компьютеров",
 	"tasks":    "Задачи",
@@ -51,7 +54,7 @@ var controlPages = map[string]string{
 	"policies": "Версии GPO",
 	"map":      "Карта домена", "incidents": "Инциденты", "score": "Оценка безопасности", "person": "Карточка сотрудника", "people": "Кадровые операции", "automation": "Планировщик", "history": "История и графики", "systems": "Парк Linux", "support": "Самодиагностика", "domains": "Домены",
 }
-var historyTypes = []string{"sample", "event", "job", "delivery", "configuration", "change", "score", "batch", "roleHistory", "note", "accessHistory"}
+var historyTypes = []string{"sample", "event", "job", "delivery", "configuration", "change", "score", "batch", "roleHistory", "note", "accessHistory", "metricUse"}
 
 func (s *Server) db(ctx context.Context) (*opsdb.Store, error) {
 	s.center.mu.Lock()
@@ -143,16 +146,48 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 	var out any
 	ctx := r.Context()
 	switch section {
+	case "reports":
+		if input.Action == "" {
+			input.Kind = "sla"
+			input.Days = 7
+		} else if input.Action != "preview" {
+			err = errOperation
+			break
+		}
+		var report domainReport
+		report, err = s.makeReport(ctx, db, input.Kind, input.Days, input.Filter.Text)
+		total := len(report.Rows)
+		report.Rows = report.Rows[:min(250, total)]
+		out = struct {
+			domainReport
+			Total int
+		}{report, total}
 	case "roles":
 		out, err = s.roleManager(ctx, db, input, actor)
 	case "fleet":
+		if input.Action == "device" && !auth.CanAdmin(sessionFrom(r).Role) {
+			out, err = s.fleetOverview(ctx, db, input)
+			if values, ok := out.(map[string]any); ok {
+				if v, ok := values["Inventory"].(service.FleetResult); ok {
+					v.GPResult = ""
+					values["Inventory"] = v
+				}
+			}
+			break
+		}
 		out, err = s.fleetOverview(ctx, db, input)
 	case "tasks":
 		out, err = s.tasks(ctx, db, input, actor.Name)
 	case "rights":
 		out, err = s.rights(ctx, input)
 	case "pki":
-		out, err = s.certificateRegister(ctx, input)
+		if !post {
+			out, err = s.certificateRegister(ctx, input)
+		} else if !auth.CanAdmin(sessionFrom(r).Role) || r.TLS == nil || sessionFrom(r).SkipLDAPVerify || !strings.HasPrefix(s.cfg.LDAP.URI, "ldaps://") {
+			err = errOperation
+		} else {
+			out, err = s.clientPKI(ctx, db, input, actor.Name)
+		}
 	case "recovery":
 		out, err = s.recoveryCenter(ctx, db, input)
 	case "policies":
@@ -188,7 +223,7 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 			out, err = s.person(ctx, r.URL.Query().Get("login"))
 		}
 	case "people":
-		if (input.Action == "defer" || input.Action == "inbox") && (r.TLS == nil || sessionFrom(r).SkipLDAPVerify || !strings.HasPrefix(s.cfg.LDAP.URI, "ldaps://")) {
+		if (input.Homes || input.Action == "defer" || input.Action == "inbox" || input.Action == "hr-api") && (r.TLS == nil || sessionFrom(r).SkipLDAPVerify || !strings.HasPrefix(s.cfg.LDAP.URI, "ldaps://")) {
 			err = errOperation
 		} else {
 			out, err = s.people(ctx, db, input, actor)
@@ -247,7 +282,7 @@ func (s *Server) history(ctx context.Context, db *opsdb.Store, r *http.Request, 
 	if kind == "" {
 		kind = "sample"
 	}
-	if !slices.Contains(historyTypes, kind) {
+	if !slices.Contains(historyTypes, kind) || kind == "metricUse" && (sessionFrom(r) == nil || !auth.CanAdmin(sessionFrom(r).Role)) {
 		return nil, errOperation
 	}
 	until := time.Now().UTC().Add(time.Second)

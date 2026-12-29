@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -238,6 +239,9 @@ func (s *Server) executeFleet(ctx context.Context, in opsInput, p fleetPlan, nod
 		return nil, errors.New("Выберите от 1 до 64 узлов")
 	}
 	for i, node := range p.Nodes {
+		if p.Task.Action == "station" && strings.HasPrefix(p.Task.Target, "wheel-") && !s.cfg.Auth.DualFleet {
+			return nil, errors.New("Для управления wheel включите auth.dual_fleet")
+		}
 		if p.Task.Action == "station" && !slices.Contains(s.cfg.Server.Workstations, node) {
 			return nil, errors.New("Узел не входит в server.workstations")
 		}

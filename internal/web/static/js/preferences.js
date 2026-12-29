@@ -46,22 +46,70 @@
   const home = main.classList.contains('dashboard-home');
   if (home) {
     prefs.hidden = prefs.hidden || {};
-    for (const [id, title] of [
+    const choices = [
       ['dashboard-services', t('Службы', 'Services')],
       ['domain-dashboard', t('Сводка', 'Summary')],
       ['dashboard-security', t('Безопасность', 'Security')],
       ['dashboard-domain-details', t('Диагностика', 'Diagnostics')],
-    ]) {
+    ].filter(([id]) => document.getElementById(id)?.parentNode === main);
+    const order = Array.isArray(prefs.order) ? prefs.order : [];
+    const rank = id => order.includes(id) ? order.indexOf(id) : order.length;
+    choices.sort(([a],[b]) => rank(a)-rank(b));
+    const list = el('div');
+    list.className = 'arrange-widgets';
+    panel.append(list);
+    function arrange() {
+      const rows = [...list.children];
+      prefs.order = rows.map(row => row.dataset.widget);
+      rows.forEach((row,i) => {
+        main.append(document.getElementById(row.dataset.widget));
+        row.children[1].disabled = !i;
+        row.children[2].disabled = i === rows.length-1;
+      });
+      save();
+    }
+    let dragged;
+    for (const [id, title] of choices) {
       const n = document.getElementById(id);
-      if (!n) continue;
       n.classList.toggle('widget-hidden', !!prefs.hidden[id]);
-      panel.append(
+      const row = el('div');
+      row.dataset.widget = id;
+      row.draggable = true;
+      row.ondragstart = e => {
+        dragged = row;
+        e.dataTransfer.setData('text/plain',id);
+      };
+      row.ondragend = () => { dragged = null; };
+      row.ondragover = e => { if (dragged) e.preventDefault(); };
+      row.ondrop = e => {
+        if (!dragged || dragged === row) return;
+        e.preventDefault();
+        if (dragged.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING) row.after(dragged);
+        else row.before(dragged);
+        arrange();
+      };
+      const move = up => {
+        const b = el('button',up ? '↑' : '↓');
+        b.type = 'button';
+        b.title = title + ' · ' + (up ? t('Выше','Move up') : t('Ниже','Move down'));
+        b.setAttribute('aria-label',b.title);
+        b.onclick = () => {
+          if (up) row.previousElementSibling?.before(row);
+          else row.nextElementSibling?.after(row);
+          arrange();
+          (b.disabled ? row.children[up ? 2 : 1] : b).focus();
+        };
+        return b;
+      };
+      list.append(row);
+      row.append(
         toggle(title, !prefs.hidden[id], (v) => {
           prefs.hidden[id] = !v;
           n.classList.toggle('widget-hidden', !v);
-        }),
+        }), move(true), move(false),
       );
     }
+    arrange();
   }
   const safeURL = (s) => {
     try {

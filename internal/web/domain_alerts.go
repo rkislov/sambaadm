@@ -50,7 +50,10 @@ func (s *Server) validateChannels(settings monitorSettings) error {
 			if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 				return errors.New("Задайте SAMBAADM_WEBHOOK_URL с HTTPS")
 			}
-		case "syslog", "zabbix":
+		case "syslog", "zabbix", "cef":
+			if name == "cef" {
+				name = "syslog"
+			}
 			key := "SAMBAADM_" + strings.ToUpper(name) + "_ADDR"
 			host, port, e := net.SplitHostPort(os.Getenv(key))
 			if e != nil || host == "" || port == "" {
@@ -128,7 +131,11 @@ func (s *Server) sendDomainAlert(parent context.Context, cfg monitorSettings, na
 		}
 		defer res.Body.Close()
 		return res.StatusCode >= 200 && res.StatusCode < 300
-	case "syslog", "zabbix":
+	case "syslog", "zabbix", "cef":
+		cef := name == "cef"
+		if cef {
+			name = "syslog"
+		}
 		network := "tcp"
 		if name == "syslog" {
 			network = "udp"
@@ -141,6 +148,11 @@ func (s *Server) sendDomainAlert(parent context.Context, cfg monitorSettings, na
 		deadline, _ := ctx.Deadline()
 		conn.SetDeadline(deadline)
 		if name == "syslog" {
+			if cef {
+				safe := strings.NewReplacer("\\", "\\\\", "=", "\\=", "\n", "\\n", "\r", "\\r").Replace(message)
+				_, e = fmt.Fprintf(conn, "<132>1 %s - sambaadm - DOMAIN - CEF:0|sambaadm|Domain|1|domain|Domain alert|5|msg=%s", at.UTC().Format(time.RFC3339), safe)
+				return e == nil
+			}
 			_, e = fmt.Fprintf(conn, "<132>1 %s - sambaadm - DOMAIN - %s", at.Format(time.RFC3339), strings.Join(strings.Fields(message), " "))
 			return e == nil
 		}
