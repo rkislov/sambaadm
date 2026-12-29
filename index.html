@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="sambaadm — единая панель управления Samba Active Directory на русском языке. Веб-интерфейс, CLI и REST API.">
   <title>sambaadm — управление Samba Active Directory</title>
-  <link rel="stylesheet" href="styles.css?v=0.66.0">
+  <link rel="stylesheet" href="styles.css?v=0.67.0">
 </head>
 <body>
   <header class="top">
@@ -25,7 +25,7 @@
       <div class="hero-copy">
         <span class="eyebrow"><span class="indicator"></span> Открытый проект для Samba AD</span>
         <h1>Управление доменом.<br><em>В одном интерфейсе.</em></h1>
-        <p>Проверяйте репликацию на карте домена, согласовывайте временный доступ сотрудников и следите за сроками сертификатов. Управляйте каталогом Samba AD и рабочими станциями Альт из веб-панели на русском языке.</p>
+        <p>Следите за рабочими станциями Альт и репликацией Samba AD. Согласовывайте обновления, выдавайте временные права и восстанавливайте групповые политики из веб-панели на русском языке.</p>
         <div class="hero-actions">
           <a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать последнюю версию <span>↗</span></a>
           <a class="secondary" href="https://github.com/rkislov/sambaadm/blob/main/docs/quick-install.md">Начать установку <span>→</span></a>
@@ -33,8 +33,8 @@
         <div class="platform"><span>ALT Linux p10 / p11</span><span>Web · CLI · REST API</span></div>
       </div>
       <figure class="hero-shot">
-        <div class="window"><span></span><span></span><span></span><span class="window-title">sambaadm / Карта домена</span></div>
-        <img src="assets/infra-map.png" alt="Сайты и репликация трёх контроллеров Samba AD" width="1440" height="1535" fetchpriority="high">
+        <div class="window"><span></span><span></span><span></span><span class="window-title">sambaadm / Состояние компьютеров</span></div>
+        <img src="assets/ops-fleet.png" alt="Сводка компьютеров домена, обновлений и доступности helper" width="1440" height="1532" fetchpriority="high">
       </figure>
     </section>
     <section class="features-section" id="features">
@@ -51,6 +51,15 @@
       </div>
     </section>
     <section id="screenshots" class="shell gallery-section">
+      <div class="section-head"><h2>Рабочие станции и доступ · v0.67.0</h2><p>Найдите компьютеры с ошибками, согласуйте обновление со вторым администратором и проверьте срок действия сертификатов.</p></div>
+      <div class="gallery highlights enterprise">
+        <figure><a href="assets/ops-fleet.png"><img src="assets/ops-fleet.png" alt="Связь с helper, версии ОС, обновления и предупреждения по рабочим станциям" width="1440" height="1532" loading="lazy"></a><figcaption>Состояние компьютеров</figcaption></figure>
+        <figure><a href="assets/ops-policies.png"><img src="assets/ops-policies.png" alt="Сравнение параметров ALT и восстановление GPO с файлами SYSVOL" width="1440" height="1472" loading="lazy"></a><figcaption>Резервные копии GPO</figcaption></figure>
+        <figure><a href="assets/ops-roles.png"><img src="assets/ops-roles.png" alt="Выбор разделов панели для группы AD и срок действия роли" width="1440" height="1127" loading="lazy"></a><figcaption>Временные роли</figcaption></figure>
+        <figure><a href="assets/ops-pki.png"><img src="assets/ops-pki.png" alt="Сроки HTTPS и LDAPS, результаты проверки CRL и OCSP" width="1440" height="960" loading="lazy"></a><figcaption>Контроль сертификатов</figcaption></figure>
+      </div>
+      <p>Откройте снимок, чтобы рассмотреть детали. Все имена и данные демонстрационные.</p>
+      <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/enterprise.md">Настроить рабочие станции, роли и копирование GPO →</a></p>
       <div class="section-head"><h2>Карта домена и временный доступ · v0.66.0</h2><p>Сотрудник запрашивает доступ на нужный срок. Согласующий проверяет основание, а панель отзывает членство в группе по истечении срока.</p></div>
       <div class="gallery highlights infrastructure">
         <figure><a href="assets/infra-map.png"><img src="assets/infra-map.png" alt="Карта сайтов и партнёры репликации выбранного контроллера" width="1440" height="1535" loading="lazy"></a><figcaption>Карта домена и репликация</figcaption></figure>
