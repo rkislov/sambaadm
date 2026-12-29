@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="sambaadm — единая панель управления Samba Active Directory на русском языке. Веб-интерфейс, CLI и REST API.">
   <title>sambaadm — управление Samba Active Directory</title>
-  <link rel="stylesheet" href="styles.css?v=0.67.0">
+  <link rel="stylesheet" href="styles.css?v=0.68.0">
 </head>
 <body>
   <header class="top">
@@ -25,7 +25,7 @@
       <div class="hero-copy">
         <span class="eyebrow"><span class="indicator"></span> Открытый проект для Samba AD</span>
         <h1>Управление доменом.<br><em>В одном интерфейсе.</em></h1>
-        <p>Следите за рабочими станциями Альт и репликацией Samba AD. Согласовывайте обновления, выдавайте временные права и восстанавливайте групповые политики из веб-панели на русском языке.</p>
+        <p>Управляйте рабочими станциями Альт, репликацией Samba AD и групповыми политиками в веб-панели на русском языке. Подключайте Zabbix или Grafana с Prometheus для мониторинга домена.</p>
         <div class="hero-actions">
           <a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать последнюю версию <span>↗</span></a>
           <a class="secondary" href="https://github.com/rkislov/sambaadm/blob/main/docs/quick-install.md">Начать установку <span>→</span></a>
@@ -51,6 +51,12 @@
       </div>
     </section>
     <section id="screenshots" class="shell gallery-section">
+      <div class="section-head"><h2>Мониторинг домена · v0.68.0</h2><p>Откройте «Настройки → Интеграции», скачайте шаблоны с адресом панели, создайте токен и проверьте, когда обновлялись метрики.</p></div>
+      <div class="gallery highlights enterprise">
+        <figure><a href="assets/monitoring-templates.png"><img src="assets/monitoring-templates.png" alt="Скачивание шаблонов Zabbix, Prometheus и Grafana с адресом сервера" width="1232" height="359" loading="lazy"></a><figcaption>Шаблоны с адресом панели</figcaption></figure>
+        <figure><a href="assets/monitoring-check.png"><img src="assets/monitoring-check.png" alt="Предупреждение об устаревшем снимке в обоих форматах метрик" width="1232" height="289" loading="lazy"></a><figcaption>Проверка метрик в тёмной теме</figcaption></figure>
+      </div>
+      <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md#внешний-мониторинг">Подключить Zabbix, Prometheus и Grafana →</a></p>
       <div class="section-head"><h2>Рабочие станции и доступ · v0.67.0</h2><p>Найдите компьютеры с ошибками, согласуйте обновление со вторым администратором и проверьте срок действия сертификатов.</p></div>
       <div class="gallery highlights enterprise">
         <figure><a href="assets/ops-fleet.png"><img src="assets/ops-fleet.png" alt="Связь с helper, версии ОС, обновления и предупреждения по рабочим станциям" width="1440" height="1532" loading="lazy"></a><figcaption>Состояние компьютеров</figcaption></figure>
