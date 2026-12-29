@@ -34,15 +34,16 @@ type certificateRolloutNode struct {
 	Expires     time.Time                       `json:"expires,omitempty"`
 }
 type certificateRollout struct {
-	ID      string                   `json:"id"`
-	Years   int                      `json:"years"`
-	Status  string                   `json:"status"`
-	Created time.Time                `json:"created"`
-	Updated time.Time                `json:"updated"`
-	Actor   string                   `json:"actor"`
-	Error   string                   `json:"error,omitempty"`
-	CA      []byte                   `json:"ca"`
-	Nodes   []certificateRolloutNode `json:"nodes"`
+	Inventory []string                 `json:"inventory,omitempty"`
+	ID        string                   `json:"id"`
+	Years     int                      `json:"years"`
+	Status    string                   `json:"status"`
+	Created   time.Time                `json:"created"`
+	Updated   time.Time                `json:"updated"`
+	Actor     string                   `json:"actor"`
+	Error     string                   `json:"error,omitempty"`
+	CA        []byte                   `json:"ca"`
+	Nodes     []certificateRolloutNode `json:"nodes"`
 }
 
 func certificateRolloutID() string {
@@ -235,50 +236,7 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		job.CA = caPEM
-		for i := range job.Nodes {
-			node := &job.Nodes[i]
-			ctx, cancel := context.WithTimeout(r.Context(), 40*time.Second)
-			var state service.CertificateDeployState
-			e = client.Call(ctx, node.Node, "certificate.prepare", service.CertificateDeployInput{ID: job.ID, Node: node.Node}, &state)
-			cancel()
-			if e != nil {
-				node.Phase = "error"
-				node.Error = e.Error()
-				job.Status = "blocked"
-				continue
-			}
-			node.State = &state
-			block, _ := pem.Decode(state.CSR)
-			if block == nil {
-				node.Error = "helper не вернул CSR"
-			} else {
-				csr, parseErr := x509.ParseCertificateRequest(block.Bytes)
-				if parseErr != nil {
-					node.Error = parseErr.Error()
-				} else if parseErr = csr.CheckSignature(); parseErr != nil {
-					node.Error = parseErr.Error()
-				} else if in.External {
-					if len(csr.DNSNames) != 1 || csr.DNSNames[0] != node.Node {
-						node.Error = "CSR другого узла"
-					}
-				} else {
-					node.Certificate, parseErr = signLDAPCertificate(ca, key, node.Node, csr.PublicKey, years)
-					if parseErr != nil {
-						node.Error = parseErr.Error()
-					} else {
-						leafBlock, _ := pem.Decode(node.Certificate)
-						leaf, _ := x509.ParseCertificate(leafBlock.Bytes)
-						node.Expires = leaf.NotAfter
-					}
-				}
-			}
-			if node.Error != "" {
-				node.Phase = "error"
-				job.Status = "blocked"
-			} else {
-				node.Phase = "prepared"
-			}
-		}
+		prepareCertificates(r.Context(), job, client, ca, key, in.External)
 		if err = s.saveCertificateRollout(job); err != nil {
 			apiResult(w, nil, err)
 			return
@@ -315,7 +273,17 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 		for _, dc := range dcs {
 			names[strings.ToLower(dc.DNS)] = true
 		}
-		if len(names) != len(job.Nodes) {
+		expected := len(job.Nodes)
+		if len(job.Inventory) > 0 {
+			expected = len(job.Inventory)
+			for _, host := range job.Inventory {
+				if !names[host] {
+					writeJSON(w, 409, map[string]string{"error": "Список DC изменился"})
+					return
+				}
+			}
+		}
+		if len(names) != expected {
 			writeJSON(w, 409, map[string]string{"error": "Список DC изменился; подготовьте новый план"})
 			return
 		}
@@ -549,4 +517,51 @@ func verifyRolloutLDAPSAt(ctx context.Context, node, address string, leafPEM, ca
 		conn.Close()
 	}
 	return err
+}
+
+func prepareCertificates(parent context.Context, job *certificateRollout, client *agent.Client, ca *x509.Certificate, key *ecdsa.PrivateKey, external bool) {
+	for i := range job.Nodes {
+		node := &job.Nodes[i]
+		ctx, cancel := context.WithTimeout(parent, 40*time.Second)
+		var state service.CertificateDeployState
+		e := client.Call(ctx, node.Node, "certificate.prepare", service.CertificateDeployInput{ID: job.ID, Node: node.Node}, &state)
+		cancel()
+		if e != nil {
+			node.Phase = "error"
+			node.Error = e.Error()
+			job.Status = "blocked"
+			continue
+		}
+		node.State = &state
+		block, _ := pem.Decode(state.CSR)
+		if block == nil {
+			node.Error = "helper не вернул CSR"
+		} else {
+			csr, parseErr := x509.ParseCertificateRequest(block.Bytes)
+			if parseErr != nil {
+				node.Error = parseErr.Error()
+			} else if parseErr = csr.CheckSignature(); parseErr != nil {
+				node.Error = parseErr.Error()
+			} else if external {
+				if len(csr.DNSNames) != 1 || csr.DNSNames[0] != node.Node {
+					node.Error = "CSR другого узла"
+				}
+			} else {
+				node.Certificate, parseErr = signLDAPCertificate(ca, key, node.Node, csr.PublicKey, job.Years)
+				if parseErr != nil {
+					node.Error = parseErr.Error()
+				} else {
+					leafBlock, _ := pem.Decode(node.Certificate)
+					leaf, _ := x509.ParseCertificate(leafBlock.Bytes)
+					node.Expires = leaf.NotAfter
+				}
+			}
+		}
+		if node.Error != "" {
+			node.Phase = "error"
+			job.Status = "blocked"
+		} else {
+			node.Phase = "prepared"
+		}
+	}
 }

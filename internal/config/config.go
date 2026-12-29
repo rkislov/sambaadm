@@ -91,7 +91,23 @@ type ArchiveTarget struct {
 	AccessEnv     string `mapstructure:"access_env"`
 	SecretEnv     string `mapstructure:"secret_env"`
 }
+type TLSMonitor struct {
+	Name     string `mapstructure:"name"`
+	Address  string `mapstructure:"address"`
+	CAFile   string `mapstructure:"ca_file"`
+	CRLFile  string `mapstructure:"crl_file"`
+	OCSPFile string `mapstructure:"ocsp_file"`
+}
+type WakeTarget struct {
+	Node        string `mapstructure:"node"`
+	MAC         string `mapstructure:"mac"`
+	Destination string `mapstructure:"destination"`
+}
 type ServerConfig struct {
+	TLSMonitors      []TLSMonitor  `mapstructure:"tls_monitors"`
+	RenewLDAPS       []string      `mapstructure:"renew_ldaps"`
+	HRInbox          string        `mapstructure:"hr_inbox"`
+	Wake             []WakeTarget  `mapstructure:"wake"`
 	PolicyHistory    bool          `mapstructure:"policy_history"`
 	Standby          bool          `mapstructure:"standby"`
 	ExternalCA       string        `mapstructure:"external_ca"`
@@ -145,6 +161,8 @@ type SSOConfig struct {
 	Realm     string `mapstructure:"realm"`
 }
 type AuthConfig struct {
+	ControlRoles bool          `mapstructure:"control_roles"`
+	DualFleet    bool          `mapstructure:"dual_fleet"`
 	PortalOnly   bool          `mapstructure:"portal_only"`
 	TOTPEnv      string        `mapstructure:"totp_env"`
 	TOTPRequired string        `mapstructure:"totp_required"`

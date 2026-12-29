@@ -68,8 +68,8 @@ func importIssued(job *certificateRollout, ca *x509.Certificate, issued map[stri
 }
 
 type certificateItem struct {
-	Name, Subject, Issuer, Hash string
-	Until                       time.Time
+	Name, Subject, Issuer, Hash, Status string
+	Until                               time.Time
 }
 
 func (s *Server) certificateRegister(ctx context.Context, in controlInput) (any, error) {
@@ -103,6 +103,20 @@ func (s *Server) certificateRegister(ctx context.Context, in controlInput) (any,
 		if !found {
 			warnings = append(warnings, name+" · сертификат не прочитан")
 		}
+	}
+	monitors := s.cfg.Server.TLSMonitors
+	data := make([]certificateItem, len(monitors))
+	probeNodes(len(monitors), func(i int) {
+		if item, e := probeTLS(ctx, monitors[i]); e == nil {
+			data[i] = item
+		}
+	})
+	for i, item := range data {
+		if item.Name == "" {
+			warnings = append(warnings, monitors[i].Name+" · проверьте доступность, имя, срок и цепочку TLS")
+			continue
+		}
+		items = append(items, item)
 	}
 	snap, e := s.monitorDomain(ctx, opsInput{}, false)
 	if e == nil {

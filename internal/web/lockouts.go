@@ -40,7 +40,20 @@ type lockoutSource struct {
 	Node, Status string
 	Attempts     []loginAttempt
 }
+type lockoutBucket struct {
+	At         time.Time
+	OK, Failed int
+}
+type lockoutOrigin struct {
+	Name               string
+	Count, AfterChange int
+}
 type lockoutReport struct {
+	PasswordChanged                    time.Time
+	AfterChange                        int
+	Buckets                            []lockoutBucket
+	Origins                            []lockoutOrigin
+	UnlockNote                         string
 	Login, Controller, Revision, State string
 	Hours                              int
 	Locked, Repeated                   bool
@@ -120,12 +133,36 @@ func (s *Server) loginSource(ctx context.Context, node, login string, domain *se
 }
 
 func (p *lockoutReport) summarize() {
+	p.analyze(time.Now().UTC())
+}
+func (p *lockoutReport) analyze(now time.Time) {
+	interval := time.Hour
+	switch p.Hours {
+	case 1:
+		interval = 5 * time.Minute
+	case 168:
+		interval = 24 * time.Hour
+	}
+	if p.Hours > 0 {
+		for t := now.Add(-time.Duration(p.Hours) * time.Hour); t.Before(now); t = t.Add(interval) {
+			p.Buckets = append(p.Buckets, lockoutBucket{At: t})
+		}
+	}
 	for _, source := range p.Sources {
 		p.Attempts = append(p.Attempts, source.Attempts...)
 	}
 	sort.SliceStable(p.Attempts, func(i, j int) bool { return p.Attempts[i].Time.After(p.Attempts[j].Time) })
 	counts := map[string]int{}
+	changed := map[string]int{}
 	for _, event := range p.Attempts {
+		if len(p.Buckets) > 0 && !event.Time.Before(p.Buckets[0].At) && !event.Time.After(now) {
+			b := &p.Buckets[min(len(p.Buckets)-1, int(event.Time.Sub(p.Buckets[0].At)/interval))]
+			if event.Success {
+				b.OK++
+			} else {
+				b.Failed++
+			}
+		}
 		if event.Success {
 			if p.LastSuccess.IsZero() {
 				p.LastSuccess = event.Time
@@ -137,6 +174,10 @@ func (p *lockoutReport) summarize() {
 		if !strings.EqualFold(event.Status, "NT_STATUS_WRONG_PASSWORD") && !strings.EqualFold(event.Status, "NT_STATUS_LOGON_FAILURE") {
 			continue
 		}
+		recent := !p.PasswordChanged.IsZero() && event.Time.After(p.PasswordChanged)
+		if recent {
+			p.AfterChange++
+		}
 		source := event.Address
 		if source == "" {
 			source = event.Workstation
@@ -145,11 +186,28 @@ func (p *lockoutReport) summarize() {
 			continue
 		}
 		counts[source]++
+		if recent {
+			changed[source]++
+		}
 		if counts[source] > p.Frequency {
 			p.MostFrequent = source
 			p.Frequency = counts[source]
 		}
 	}
+	for name, n := range counts {
+		p.Origins = append(p.Origins, lockoutOrigin{name, n, changed[name]})
+	}
+	sort.Slice(p.Origins, func(i, j int) bool {
+		a, b := p.Origins[i], p.Origins[j]
+		if a.Count == b.Count {
+			return a.Name < b.Name
+		}
+		return a.Count > b.Count
+	})
+	if len(p.Origins) > 1 && p.Origins[0].Count == p.Origins[1].Count {
+		p.MostFrequent = ""
+	}
+	p.Origins = p.Origins[:min(10, len(p.Origins))]
 	p.Total = len(p.Attempts)
 	if p.Total > 200 {
 		p.Attempts = p.Attempts[:200]
@@ -206,6 +264,8 @@ func (s *Server) lockouts(w http.ResponseWriter, r *http.Request) {
 		case "lockout":
 			p.State = check.Detail
 			p.Locked = check.State == "issue" && user.CanUnlock
+		case "password-set":
+			p.PasswordChanged, _ = time.Parse(time.RFC3339, check.Detail)
 		case "lockout-time":
 			lockedAt, _ = time.Parse(time.RFC3339, check.Detail)
 		}
@@ -215,6 +275,13 @@ func (s *Server) lockouts(w http.ResponseWriter, r *http.Request) {
 		for _, event := range events {
 			if event.Action == "user.unlock" && event.Result == "success" && strings.EqualFold(event.Target, user.DN) && event.Time.After(after) && event.Time.After(p.LastUnlock) {
 				p.LastUnlock = event.Time.UTC()
+				p.UnlockNote = ""
+				switch detail := event.Details.(type) {
+				case map[string]any:
+					p.UnlockNote, _ = detail["comment"].(string)
+				case map[string]string:
+					p.UnlockNote = detail["comment"]
+				}
 			}
 		}
 		p.Repeated = p.Locked && !p.LastUnlock.IsZero() && lockedAt.After(p.LastUnlock)

@@ -16,9 +16,11 @@
       <p>{{.State}}</p>
       {{if .Repeated}}<p class="error">Контроллер снова заблокировал учётную запись после разблокировки через панель.</p>{{end}}
       {{if .Locked}}
+      <label>Комментарий для аудита <input type="text" maxlength="256" data-unlock-comment placeholder="Номер обращения или причина"></label>
       <button type="button" class="btn-primary" data-unlock-login="{{.Login}}" data-revision="{{.Revision}}">Разблокировать</button>
       <p role="status" data-unlock-status></p>
       {{end}}
+      <button type="button" data-print-lockout>Печать / PDF</button>
       <form method="get" class="setup-submit">
         <input type="hidden" name="login" value="{{.Login}}">
         <label>Период
@@ -38,6 +40,15 @@
       {{if .MostFrequent}}<p>Чаще всего отказы при проверке учётных данных приходили с <strong>{{.MostFrequent}}</strong> ({{.Frequency}}).</p>{{end}}
       {{if not .LastSuccess.IsZero}}<p>Последняя успешная аутентификация в выборке · {{.LastSuccess.Format "02.01.2006 15:04:05"}} UTC</p>{{end}}
       {{if not .LastUnlock.IsZero}}<p>Последняя разблокировка в журнале панели за период · {{.LastUnlock.Format "02.01.2006 15:04:05"}} UTC</p>{{end}}
+      {{if .UnlockNote}}<p>Комментарий к последней разблокировке · {{.UnlockNote}}</p>{{end}}
+      {{if not .PasswordChanged.IsZero}}<p>Пароль изменён {{.PasswordChanged.UTC.Format "02.01.2006 15:04:05"}} UTC. Отказов при проверке учётных данных после смены в выборке · {{.AfterChange}}.</p>{{end}}
+      {{if .Origins}}<h3>Источники отказов · до 10 наиболее частых</h3>
+      <table><thead><tr><th>Источник</th><th>Отказы</th><th>После смены пароля</th></tr></thead>
+      <tbody>{{range .Origins}}<tr><td>{{.Name}}</td><td>{{.Count}}</td><td>{{if $.Content.PasswordChanged.IsZero}}—{{else}}{{.AfterChange}}{{end}}</td></tr>{{end}}</tbody></table>
+      <p>Проверьте сохранённые пароли и задания на этих узлах. События уже заблокированной записи исключены из подсчёта источников.</p>{{end}}
+      <details open><summary>Динамика за период · UTC</summary>
+      <table><thead><tr><th>Начало интервала</th><th>Успех</th><th>Отказы</th><th>Доля отказов от всех попыток за период</th></tr></thead>
+      <tbody>{{range .Buckets}}<tr><td>{{.At.Format "02.01 15:04"}}</td><td>{{.OK}}</td><td>{{.Failed}}</td><td><progress value="{{.Failed}}" max="{{or $.Content.Total 1}}"></progress></td></tr>{{end}}</tbody></table></details>
       <p class="muted">Каждый контроллер возвращает до 500 записей из конца журнала. Успешная аутентификация может относиться к сетевой службе. Время указано в UTC.</p>
       <ul>{{range .Sources}}<li>{{.Node}} · {{.Status}} · {{len .Attempts}}</li>{{else}}<li>Контроллеры не найдены</li>{{end}}</ul>
       {{if gt .Total 200}}<p>Показаны 200 последних событий.</p>{{end}}

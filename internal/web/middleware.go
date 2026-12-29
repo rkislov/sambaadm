@@ -27,14 +27,16 @@ func (s *Server) requireSession(next http.Handler) http.Handler {
 			return
 		}
 		if sess.Role == auth.RolePortal {
-			switch r.URL.Path {
-			case "/":
-				http.Redirect(w, r, "/me", http.StatusSeeOther)
-				return
-			case "/me", "/logout", "/api/v1/me", "/api/v1/me/access", "/api/v1/me/photo", "/api/v1/me/password", "/api/v1/me/history", "/api/v1/me/location":
-			default:
-				writeJSON(w, http.StatusForbidden, map[string]string{"error": "self-service only"})
-				return
+			if !(s.cfg.Auth.ControlRoles && roleSection(r.URL.Path) != "") {
+				switch r.URL.Path {
+				case "/":
+					http.Redirect(w, r, "/me", http.StatusSeeOther)
+					return
+				case "/me", "/logout", "/api/v1/me", "/api/v1/me/access", "/api/v1/me/photo", "/api/v1/me/password", "/api/v1/me/history", "/api/v1/me/location":
+				default:
+					writeJSON(w, http.StatusForbidden, map[string]string{"error": "self-service only"})
+					return
+				}
 			}
 		}
 		ctx := context.WithValue(r.Context(), sessionKey, sess)

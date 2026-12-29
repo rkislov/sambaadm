@@ -132,6 +132,9 @@ func (s *Server) helperPackage(arch string) (string, error) {
 	if v == "" {
 		return "", fmt.Errorf("Для установки нужна релизная версия sambaadm")
 	}
+	if updates.Offline() {
+		return updates.LocalHelperPath("v"+v, arch)
+	}
 	name := "sambaadm-helper-" + v + "-alt1." + arch + ".rpm"
 	for _, p := range []string{filepath.Join(s.cfg.Server.EnrollmentDir, "packages", name), filepath.Join("/usr/share/sambaadm/helper-packages", name)} {
 		if st, e := os.Stat(p); e == nil && st.Mode().IsRegular() && st.Size() > 0 && st.Size() < 64<<20 {
@@ -445,6 +448,10 @@ func (s *Server) handleHelperPackage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]string{"error": e.Error()})
 		return
 	}
+	if updates.Offline() {
+		writeJSON(w, 409, map[string]string{"error": "Используйте подписанный комплект из локального зеркала"})
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 64<<20)
 	if e := r.ParseMultipartForm(1 << 20); e != nil {
 		writeJSON(w, 400, map[string]string{"error": "Размер RPM должен быть не больше 64 МиБ"})
@@ -724,6 +731,9 @@ func (s *Server) installOneHelper(ctx context.Context, j *helperInstallJob, i in
 	}
 	rpm, e := os.ReadFile(pkg)
 	if e != nil {
+		return e
+	}
+	if e = updates.VerifyLocalHelper(updates.Current(), arch, rpm); e != nil {
 		return e
 	}
 	sha := sha256.Sum256(rpm)

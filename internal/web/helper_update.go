@@ -42,6 +42,13 @@ func (s *Server) previousHelper(ctx context.Context, tag, arch string) ([]byte, 
 		return nil, fmt.Errorf("неподдерживаемая версия или архитектура")
 	}
 	path := filepath.Join(dir, name)
+	if updates.Offline() {
+		var err error
+		path, err = updates.LocalHelperPath(tag, arch)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		previous, err := updates.Check(ctx, tag)
 		if err != nil {
@@ -58,7 +65,11 @@ func (s *Server) previousHelper(ctx context.Context, tag, arch string) ([]byte, 
 	if err != nil || !st.Mode().IsRegular() || st.Size() <= 0 || st.Size() >= 64<<20 {
 		return nil, fmt.Errorf("некорректный RPM отката %s", name)
 	}
-	return os.ReadFile(path)
+	raw, err := os.ReadFile(path)
+	if err == nil {
+		err = updates.VerifyLocalHelper(tag, arch, raw)
+	}
+	return raw, err
 }
 
 func helperRPMCheck(path, version, arch string, digest [32]byte) string {

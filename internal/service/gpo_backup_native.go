@@ -115,6 +115,35 @@ func (s *GPOService) captureNativeBackup(ctx context.Context, policy string) (ba
 	return
 }
 
+// ArchivePolicy keeps SYSVOL files and ACLs server-side. The client
+// receives only the summary, never a path or the backup body.
+func (s *GPOService) ArchivePolicy(ctx context.Context, guid string) (json.RawMessage, string, int, error) {
+	b, entry, e := s.captureNativeBackup(ctx, guid)
+	if e != nil {
+		return nil, "", 0, e
+	}
+	raw, e := json.Marshal(b)
+	if len(raw) > 100<<20 {
+		return nil, "", 0, fmt.Errorf("backup too large")
+	}
+	return raw, entry.GetAttributeValue("displayName"), len(b.Files), e
+}
+func (s *GPOService) RestoreArchive(ctx context.Context, name string, raw json.RawMessage, actor, ip string) error {
+	var b policyBackup
+	if len(raw) > 100<<20 || json.Unmarshal(raw, &b) != nil || strings.TrimSpace(name) == "" || len(name) > 150 || looksLikeGUID(name) || strings.ContainsAny(name, "\r\n\x00") {
+		return fmt.Errorf("invalid policy archive or target")
+	}
+	existing, e := s.List(ctx)
+	if e != nil {
+		return e
+	}
+	for _, g := range existing {
+		if strings.EqualFold(strings.TrimSpace(g.DisplayName), strings.TrimSpace(name)) {
+			return fmt.Errorf("policy already exists")
+		}
+	}
+	return s.restorePolicySnapshot(ctx, strings.TrimSpace(name), b, actor, ip)
+}
 func (s *GPOService) backupNative(ctx context.Context, policy, path, actor, ip string) error {
 	if path == "" {
 		return fmt.Errorf("backup path required")

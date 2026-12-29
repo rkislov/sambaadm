@@ -28,6 +28,7 @@ type controlCenter struct {
 	batches map[string]*personBatch
 }
 type controlInput struct {
+	Filter                                                                              fleetFilter
 	At                                                                                  time.Time
 	Action, ID, Revision, Kind, Login, Owner, Priority, Comment, Status, Label, Channel string
 	Confirm                                                                             bool
@@ -41,6 +42,8 @@ type controlInput struct {
 }
 
 var controlPages = map[string]string{
+	"roles":    "Роли центра управления",
+	"fleet":    "Состояние компьютеров",
 	"tasks":    "Задачи",
 	"rights":   "Матрица доступа",
 	"pki":      "Сертификаты",
@@ -48,7 +51,7 @@ var controlPages = map[string]string{
 	"policies": "Версии GPO",
 	"map":      "Карта домена", "incidents": "Инциденты", "score": "Оценка безопасности", "person": "Карточка сотрудника", "people": "Кадровые операции", "automation": "Планировщик", "history": "История и графики", "systems": "Парк Linux", "support": "Самодиагностика", "domains": "Домены",
 }
-var historyTypes = []string{"sample", "event", "job", "delivery", "configuration", "change", "score", "batch", "note", "accessHistory"}
+var historyTypes = []string{"sample", "event", "job", "delivery", "configuration", "change", "score", "batch", "roleHistory", "note", "accessHistory"}
 
 func (s *Server) db(ctx context.Context) (*opsdb.Store, error) {
 	s.center.mu.Lock()
@@ -74,6 +77,10 @@ func (s *Server) CloseOperations() {
 // Observers may read the last samples only. They cannot trigger a scan or mutate an incident.
 func (s *Server) controlAccess(w http.ResponseWriter, r *http.Request) bool {
 	sess := sessionFrom(r)
+	section := chi.URLParam(r, "section")
+	if sess != nil && !auth.CanAdmin(sess.Role) && section != "" && s.delegatedSections(r)[section] != "" {
+		return true
+	}
 	if r.Method == http.MethodGet && slices.Contains([]string{"score", "map", "domains"}, chi.URLParam(r, "section")) && sess != nil && !auth.CanAdmin(sess.Role) && !sess.SkipLDAPVerify && len(s.cfg.Auth.Roles.Observers) > 0 && s.svcs != nil && s.svcs.Users != nil {
 		if u, e := s.svcs.Users.SelfEntry(r.Context(), sess.ObjectGUID); e == nil {
 			for _, g := range u.GetAttributeValues("memberOf") {
@@ -97,6 +104,9 @@ func (s *Server) controlPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	p := s.page(r, "nav.settings", section)
 	p.Title = controlPages[section]
+	if !auth.CanAdmin(p.Role) {
+		p.Sections = s.delegatedSections(r)
+	}
 	s.render(w, "control.html", p)
 }
 
@@ -120,6 +130,10 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if post && !auth.CanAdmin(sessionFrom(r).Role) && !slices.Contains(sectionActions[section], input.Action) {
+		writeJSON(w, 403, map[string]string{"error": "Недостаточно прав для изменения"})
+		return
+	}
 	db, err := s.db(r.Context())
 	if err != nil {
 		writeJSON(w, 503, map[string]string{"error": "История недоступна. Проверьте каталог настроек и подключение к БД."})
@@ -129,6 +143,10 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 	var out any
 	ctx := r.Context()
 	switch section {
+	case "roles":
+		out, err = s.roleManager(ctx, db, input, actor)
+	case "fleet":
+		out, err = s.fleetOverview(ctx, db, input)
 	case "tasks":
 		out, err = s.tasks(ctx, db, input, actor.Name)
 	case "rights":
@@ -170,7 +188,11 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 			out, err = s.person(ctx, r.URL.Query().Get("login"))
 		}
 	case "people":
-		out, err = s.people(ctx, db, input, actor)
+		if (input.Action == "defer" || input.Action == "inbox") && (r.TLS == nil || sessionFrom(r).SkipLDAPVerify || !strings.HasPrefix(s.cfg.LDAP.URI, "ldaps://")) {
+			err = errOperation
+		} else {
+			out, err = s.people(ctx, db, input, actor)
+		}
 	case "systems":
 		out, err = s.systems(ctx, db, input, actor.Name)
 	case "domains":

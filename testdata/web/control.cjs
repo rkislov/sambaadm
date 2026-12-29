@@ -66,6 +66,14 @@ const fixtures = {
     },
   ],
   history: { Days: 180, Driver: 'sqlite', Rows: [{ At, Data: { Node, CPU: 36 } }] },
+  roles: { Enabled: true, Sections: { map: 'Карта домена' }, Roles: [] },
+  fleet: {
+    Total: 1,
+    Count: 1,
+    Counts: { online: 1 },
+    Devices: [{ Node, At: new Date().toISOString(), Registered: true, State: 'online', Version: '0.66.0' }],
+    Filters: [],
+  },
   people: [],
   person: { User: { samAccountName: 'user1' }, Timeline: [], Groups: [], Sources: [] },
   automation: { Nodes: [Node], Kinds: ['sysvol', 'inventory'], Tasks: [], Jobs: [] },
@@ -91,14 +99,22 @@ const fixtures = {
       actions = [];
     p.on('pageerror', (err) => errors.push(err.message));
     p.on('dialog', (d) => d.accept());
+    let delegated = false;
     await p.route('**/*', (route) => {
       const req = route.request(),
         file = new URL(req.url()).pathname,
         k = file.split('/').pop();
       if (file.startsWith('/static/') && fs.existsSync('internal/web' + file))
         return route.fulfill({ path: 'internal/web' + file });
-      if (req.isNavigationRequest())
-        return route.fulfill({ path: path.join(dir, 'admin-control_' + k + '.html') });
+      if (req.isNavigationRequest()) {
+        const pathName = path.join(dir, 'admin-control_' + k + '.html');
+        if (delegated)
+          return route.fulfill({
+            contentType: 'text/html',
+            body: fs.readFileSync(pathName, 'utf8').replace('data-observer="false"', 'data-observer="true"'),
+          });
+        return route.fulfill({ path: pathName });
+      }
       if (file.startsWith('/api/v1/control/')) {
         const body = req.postDataJSON() || {};
         if (body.Action) {
@@ -132,6 +148,17 @@ const fixtures = {
       await p.waitForSelector('[data-control][aria-busy=false]');
       assert.equal(await p.locator('#control-message').innerText(), '', k);
       assert.ok((await p.locator('#control-body').innerText()).length > 0, k);
+      if (k === 'roles') {
+        await p.getByRole('button', { name: 'Наблюдатель', exact: true }).click();
+        assert.equal(await p.getByLabel('Название роли').inputValue(), 'Наблюдатель');
+        assert.equal(await p.locator('.ctrl-nodes input:checked').count(), 1);
+      }
+      if (k === 'fleet') {
+        await p.getByLabel('Имя пакета').fill('gpupdate');
+        await p.getByRole('button', { name: 'Найти', exact: true }).click();
+        await p.getByRole('button', { name: Node, exact: true }).click();
+        await p.getByText('Нет текущих данных helper').waitFor();
+      }
       if (k === 'map') {
         await p.locator('.domain-clusters button').first().click();
         await p.getByText('Партнёры репликации').waitFor();
@@ -161,8 +188,16 @@ const fixtures = {
       }
       if (k === 'incidents') await p.getByText('Сохранить', { exact: true }).click();
       if (k === 'person')
-        for (const title of ['Группы', 'SMB', 'GPO', 'Хронология'])
-          await p.locator('[data-control]').getByText(title, { exact: true }).click();
+        for (const title of [
+          'Группы',
+          'Сертификаты',
+          'Закреплённые ПК',
+          'Инциденты',
+          'SMB',
+          'GPO',
+          'Хронология',
+        ])
+          await p.locator('#control-body').getByRole('button', { name: title, exact: true }).click();
       if (k === 'people') {
         await p
           .locator('input[type=file]')
@@ -184,8 +219,31 @@ const fixtures = {
       );
       await p.setViewportSize({ width: 1366, height: 880 });
     }
+    delegated = true;
+    for (const [section, visible, hidden] of [
+      ['rights', 'Проверить', ''],
+      ['history', 'Показать', 'Архивировать старые записи'],
+      ['incidents', 'Обновить', 'Сохранить'],
+    ]) {
+      await p.goto('http://localhost/control/' + section);
+      await p.waitForSelector('[data-observer=true][aria-busy=false]');
+      assert.ok(await p.getByRole('button', { name: visible, exact: true }).isVisible(), section);
+      if (hidden)
+        assert.equal(await p.getByRole('button', { name: hidden, exact: true }).count(), 0, section);
+    }
     assert.deepEqual(errors, []);
-    assert.deepEqual(actions, ['inspect', 'read', 'live', 'edit', 'preview', 'inventory']);
+    assert.deepEqual(actions, [
+      'inspect',
+      'read',
+      'live',
+      'edit',
+      'filter',
+      'filter',
+      'device',
+      'pending',
+      'preview',
+      'inventory',
+    ]);
     console.log('Control pages OK');
   } finally {
     await browser.close();

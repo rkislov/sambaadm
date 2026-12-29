@@ -9,22 +9,31 @@
   <h1>Обновления sambaadm</h1>
   {{with .Content}}
   <section class="setup-card">
+    {{if .Offline}}
+    <h2>Закрытый контур</h2>
+    <p>Проверяется локальное зеркало. Загрузите подписанный tar с четырьмя RPM, SHA256SUMS и SHA256SUMS.sig. Для отката сохраните комплект текущей версии.</p>
+    <form data-mirror-upload method="post" enctype="multipart/form-data" action="/settings/updates/mirror">
+      <input type="file" accept=".tar" required aria-label="Комплект выпуска">
+      <button type="submit">Проверить и добавить выпуск</button>
+      <p role="status"></p>
+    </form>
+    {{end}}
     <h2>Установлена версия {{.Current}}</h2>
     {{if .Status}}<p role="status">{{.Status}}</p>{{end}}
     <form method="post" action="/settings/updates">
       <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
       <input type="hidden" name="action" value="schedule">
       {{if .Scheduled}}
-      <p>Проверка GitHub при запуске и каждые 6 часов включена. Администраторы увидят ссылку на новую версию в шапке панели.</p>
+      <p>Проверка {{if .Offline}}зеркала{{else}}GitHub{{end}} при запуске и каждые 6 часов включена. Администраторы увидят ссылку на новую версию в шапке панели.</p>
       <button name="target" value="off">Отключить проверку по расписанию</button>
       {{else}}
-      <button name="target" value="on">Проверять GitHub каждые 6 часов</button>
+      <button name="target" value="on">Проверять {{if .Offline}}зеркало{{else}}GitHub{{end}} каждые 6 часов</button>
       {{end}}
     </form>
     <a class="btn" href="/settings/updates">Проверить ещё раз</a>
     {{if .Error}}<p class="error">{{.Error}}</p>{{else}}
     <h2>{{if .Newer}}Доступно обновление{{else}}Последний стабильный релиз{{end}} · {{.Latest.Tag}}</h2>
-    <a href="https://github.com/rkislov/sambaadm/releases/tag/{{.Latest.Tag}}">Открыть на GitHub ↗</a>
+    {{if not .Offline}}<a href="https://github.com/rkislov/sambaadm/releases/tag/{{.Latest.Tag}}">Открыть на GitHub ↗</a>{{end}}
     <div class="release-notes">{{range .Latest.Lines}}<div>{{.}}</div>{{end}}</div>
     {{if .Install}}
     <form method="post" action="/settings/updates">

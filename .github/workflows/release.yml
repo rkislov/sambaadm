@@ -125,6 +125,11 @@ jobs:
           openssl pkeyutl -sign -inkey "$key" -rawin -in dist/SHA256SUMS -out dist/SHA256SUMS.sig
           test "$(wc -c < dist/SHA256SUMS.sig)" -eq 64
           chmod 0644 dist/SHA256SUMS.sig
+          cd dist
+          version=${GITHUB_REF_NAME#v}
+          tar -cf "sambaadm-offline-$version.tar" SHA256SUMS SHA256SUMS.sig \
+            sambaadm-"$version"-alt1.{x86_64,aarch64}.rpm \
+            sambaadm-helper-"$version"-alt1.{x86_64,aarch64}.rpm
       - uses: actions/upload-artifact@v4
         with:
           name: release-verified

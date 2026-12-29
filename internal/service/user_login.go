@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/go-ldap/ldap/v3"
+	"sambaadm/internal/audit"
 	ldapproto "sambaadm/internal/ldap"
 )
 
@@ -164,7 +165,7 @@ func (s *UserService) LoginStatus(ctx context.Context, login, controller string)
 	}
 	return loginStatus(e, time.Now(), controller), nil
 }
-func (s *UserService) Unlock(ctx context.Context, login, revision, controller, actor, ip string) (out *UserLoginStatus, err error) {
+func (s *UserService) Unlock(ctx context.Context, login, revision, controller, actor, ip string, comment ...string) (out *UserLoginStatus, err error) {
 	if revision == "" {
 		return nil, ErrUnlockInput
 	}
@@ -174,7 +175,11 @@ func (s *UserService) Unlock(ctx context.Context, login, revision, controller, a
 			if err != nil {
 				s.audit.Failure(actor, "user.unlock", dn, ip, err)
 			} else {
-				s.audit.Success(actor, "user.unlock", dn, ip)
+				event := audit.Event{Actor: actor, Action: "user.unlock", Target: dn, IP: ip, Result: "success"}
+				if len(comment) > 0 && comment[0] != "" {
+					event.Details = map[string]string{"comment": comment[0]}
+				}
+				s.audit.Log(event)
 			}
 		}
 	}()

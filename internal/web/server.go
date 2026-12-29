@@ -229,6 +229,7 @@ func (s *Server) buildRouter() chi.Router {
 		r.Post("/diagnostics/run", s.handleDiagnosticsRun)
 		r.Get("/settings/updates", s.onlineUpdates)
 		r.Post("/settings/updates", s.onlineUpdates)
+		r.Post("/settings/updates/mirror", s.uploadMirror)
 		r.Get("/settings/certificates", s.handleCertificates)
 		r.Get("/dns/routing", s.handleDNSRouting)
 		r.Get("/dhcp", s.handleKea)
@@ -619,6 +620,7 @@ func (s *Server) page(r *http.Request, titleKey string, content any) pageData {
 }
 
 type pageData struct {
+	Sections        map[string]string
 	Preferences     string
 	AvailableUpdate string
 	HostNode        string

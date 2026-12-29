@@ -1,4 +1,30 @@
 (() => {
+  const mirror = document.querySelector('[data-mirror-upload]');
+  mirror?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const [file] = mirror.querySelector('input').files;
+    const message = mirror.querySelector('[role=status]'),
+      submit = mirror.querySelector('button');
+    if (!file || submit.disabled) return;
+    submit.disabled = true;
+    message.textContent = 'Проверяем подпись и состав выпуска…';
+    try {
+      const r = await fetch(mirror.action, {
+        method: 'POST',
+        body: file,
+        headers: {
+          'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content,
+          'Content-Type': 'application/octet-stream',
+        },
+      });
+      const data = await r.json();
+      if (!r.ok) throw Error(data.error);
+      location.reload();
+    } catch (e) {
+      message.textContent = e.message;
+      submit.disabled = false;
+    }
+  });
   const form = document.querySelector('[data-update-nodes]');
   const count = form?.querySelector('[data-selection-count]');
   if (!count) return;

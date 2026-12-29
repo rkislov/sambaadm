@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"sambaadm/internal/auth"
 	"sambaadm/internal/service"
+	"strings"
 )
 
 func (s *Server) loginController() string {
@@ -36,17 +37,18 @@ func (s *Server) handleAPIUserUnlock(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
+		Comment  string `json:"comment"`
 		Revision string `json:"revision"`
 		Confirm  bool   `json:"confirm"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(&struct{}{}) != io.EOF || !input.Confirm || input.Revision == "" {
+	if decoder.Decode(&input) != nil || decoder.Decode(&struct{}{}) != io.EOF || len(input.Comment) > 1024 || strings.ContainsAny(input.Comment, "\x00\r\n") || !input.Confirm || input.Revision == "" {
 		writeJSON(w, 400, map[string]string{"error": service.ErrUnlockInput.Error()})
 		return
 	}
 	sess := sessionFrom(r)
-	result, err := s.svcs.Users.Unlock(r.Context(), chi.URLParam(r, "login"), input.Revision, s.loginController(), sess.Username, r.RemoteAddr)
+	result, err := s.svcs.Users.Unlock(r.Context(), chi.URLParam(r, "login"), input.Revision, s.loginController(), sess.Username, r.RemoteAddr, strings.TrimSpace(input.Comment))
 	if err != nil {
 		status := 502
 		if errors.Is(err, service.ErrLoginConflict) {

@@ -26,13 +26,16 @@ func fleetCommand(ctx context.Context, path string, args ...string) string {
 	if e != nil && path != "/usr/sbin/smartctl" {
 		return ""
 	}
+	if len(data) > 32768 && path == "/usr/bin/apt-get" {
+		return ""
+	}
 	return strings.TrimSpace(string(data[:min(32768, len(data))]))
 }
 func fleetPosture(ctx context.Context) FleetResult {
 	read := func(name string) string {
 		return strings.ToLower(fleetCommand(ctx, "/usr/bin/testparm", "-s", "--parameter-name="+name))
 	}
-	return FleetResult{MinSMB: read("server min protocol"), LDAPStrong: read("ldap server require strong auth"), Signing: read("server signing")}
+	return FleetResult{Encryption: read("server smb encrypt"), MinSMB: read("server min protocol"), LDAPStrong: read("ldap server require strong auth"), Signing: read("server signing")}
 }
 func inspectFleet(ctx context.Context, out *FleetResult) {
 	out.Samba = fleetCommand(ctx, "/usr/sbin/samba", "-V")

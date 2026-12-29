@@ -55,7 +55,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	allowLegacy := r.FormValue("ldap_legacy_cn") == "allow"
 	loginContext = ldapproto.WithLegacyCN(loginContext, allowLegacy)
 	skipVerify := r.FormValue("ldap_skip_verify") == "allow"
-	if (s.cfg.Auth.PortalOnly || s.cfg.Auth.TOTPEnv != "" || len(s.cfg.Auth.AccessGroups) > 0 || len(s.cfg.Auth.Delegations) > 0 || len(s.cfg.Auth.Roles.Observers) > 0 || len(s.cfg.Server.Workstations) > 0) && (skipVerify || r.TLS == nil) {
+	if (s.cfg.Auth.ControlRoles || s.cfg.Auth.DualFleet || s.cfg.Auth.PortalOnly || s.cfg.Auth.TOTPEnv != "" || len(s.cfg.Auth.AccessGroups) > 0 || len(s.cfg.Auth.Delegations) > 0 || len(s.cfg.Auth.Roles.Observers) > 0 || len(s.cfg.Server.Workstations) > 0) && (skipVerify || r.TLS == nil) {
 		loginPage("login.error.auth", "Требуется HTTPS и проверка LDAP")
 		return
 	}

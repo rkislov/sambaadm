@@ -1,3 +1,3 @@
 {{define "self.html"}}
-<!DOCTYPE html><html lang="{{.Lang}}"><head>{{template "head" .}}<script src="/static/js/self.js?v=20261124-photo1" defer></script></head><body>{{template "nav" .}}<main class="container"><div id="self-profile" data-role="{{.Role}}"></div></main>{{template "footer" .}}</body></html>
+<!DOCTYPE html><html lang="{{.Lang}}"><head>{{template "head" .}}<script src="/static/js/self.js?v=20261124-photo1" defer></script></head><body>{{template "nav" .}}<main class="container">{{if .Sections}}<nav class="user-security-tools" aria-label="Доступные разделы">{{range $key,$name:=.Sections}}<a href="/control/{{$key}}">{{$name}}</a> {{end}}</nav>{{end}}<div id="self-profile" data-role="{{.Role}}"></div></main>{{template "footer" .}}</body></html>
 {{end}}

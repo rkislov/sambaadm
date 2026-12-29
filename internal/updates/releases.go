@@ -82,6 +82,9 @@ func get(ctx context.Context, url string) (io.ReadCloser, error) {
 	return resp.Body, nil
 }
 func Check(ctx context.Context, tag string) (Release, error) {
+	if Offline() {
+		return localCheck(tag)
+	}
 	var r Release
 	endpoint := "latest"
 	if tag != "" {
@@ -110,10 +113,15 @@ func (r Release) Download(ctx context.Context, dir string, helper bool, arch str
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	if err = r.signedAsset(ctx, a); err != nil {
-		return err
+	var body io.ReadCloser
+	if Offline() {
+		body, err = localSource(r.Tag, a)
+	} else {
+		if err = r.signedAsset(ctx, a); err != nil {
+			return err
+		}
+		body, err = get(ctx, Repo+"/releases/download/"+r.Tag+"/"+name)
 	}
-	body, err := get(ctx, Repo+"/releases/download/"+r.Tag+"/"+name)
 	if err != nil {
 		return err
 	}

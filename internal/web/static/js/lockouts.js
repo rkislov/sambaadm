@@ -1,4 +1,5 @@
 (() => {
+  document.querySelector('[data-print-lockout]')?.addEventListener('click', () => window.print());
   const button = document.querySelector('[data-unlock-login]');
   if (!button) return;
   const status = document.querySelector('[data-unlock-status]');
@@ -14,7 +15,7 @@
           'Content-Type': 'application/json',
           'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content
         },
-        body: JSON.stringify({revision: button.dataset.revision, confirm: true})
+        body: JSON.stringify({revision: button.dataset.revision, confirm: true, comment: document.querySelector('[data-unlock-comment]').value.trim()})
       });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || 'Ошибка разблокировки');

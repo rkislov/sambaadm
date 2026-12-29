@@ -355,7 +355,7 @@ func (m *monitorState) inspectNodes() {
 		m.signal("network", name, !n.LDAPS || !n.DNS || !n.LDAP || !n.Kerberos, fmt.Sprintf("%s · DNS=%t LDAP=%t LDAPS=%t Kerberos=%t", name, n.DNS, n.LDAP, n.LDAPS, n.Kerberos))
 		if n.Certificate != nil {
 			days := m.Settings.Days
-			for _, threshold := range []int{30, 14, 7, 1, 0} {
+			for _, threshold := range []int{90, 60, 30, 14, 7, 1, 0} {
 				if threshold < days && !n.Certificate.After(m.At.AddDate(0, 0, threshold)) {
 					days = threshold
 				}

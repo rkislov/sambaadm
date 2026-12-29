@@ -27,14 +27,16 @@ import (
 
 type FleetInput struct{ Action, Target, Value, Revision string }
 type FleetResult struct {
-	Serial, Sessions, Load, Memory                                  string
-	Admins, Thermal                                                 []string
-	MinSMB, LDAPStrong, Signing, Samba, Routes, RAID, Updates, Repo string
-	Network, SMART, Disks                                           []string
-	Summary, Revision, Policy, OS, CPU                              string
-	RAM, Disk, FreeDisk                                             uint64
-	Packages                                                        []string
-	Units                                                           []ServiceUnit
+	Vendor, Model                                                               string
+	RebootMarker                                                                bool
+	Serial, Sessions, Load, Memory                                              string
+	Admins, Thermal                                                             []string
+	Encryption, MinSMB, LDAPStrong, Signing, Samba, Routes, RAID, Updates, Repo string
+	Network, SMART, Disks                                                       []string
+	Summary, Revision, Policy, OS, CPU                                          string
+	RAM, Disk, FreeDisk                                                         uint64
+	Packages                                                                    []string
+	Units                                                                       []ServiceUnit
 }
 type FleetClock struct {
 	Time   time.Time
@@ -77,7 +79,7 @@ func fleetClock(ctx context.Context) FleetClock {
 
 func FleetOptions() map[string][]string {
 	return map[string][]string{
-		"station": {"lock", "gpupdate", "reboot", "poweroff", "remove-zabbix-agent"},
+		"station": {"lock", "gpupdate", "reboot", "poweroff", "remove-zabbix-agent", "upgrade"},
 		"package": {"chrony", "gpupdate", "audit", "rsyslog", "zabbix-agent", "ca-certificates"},
 		"service": {"chronyd.service", "cups.service", "rsyslog.service", "zabbix-agent.service", "gpupdate.timer"},
 		"action":  {"start", "restart", "stop", "enable", "disable"},
@@ -207,6 +209,17 @@ func fleetRun(ctx context.Context, args ...string) error {
 // package outside the list, or arbitrary unit can reach a privileged operation.
 func runFleet(ctx context.Context, cfg *config.Config, method string, in FleetInput) (FleetResult, error) {
 	var out FleetResult
+	if method == "fleet.journal" {
+		if !cfg.Helper.Workstation || !slices.Contains([]string{"gpupdate.service", "sambaadm-upgrade.service", "chronyd.service", "sssd.service", "zabbix-agent.service"}, in.Target) || len(in.Value) > 150 {
+			return out, errors.New("служба недоступна")
+		}
+		raw := fleetCommand(ctx, "/usr/bin/journalctl", "--no-pager", "-o", "short-iso", "-n", "150", "-u", in.Target)
+		if raw == "" {
+			return out, errors.New("журнал недоступен")
+		}
+		out.Summary = filterJournal(raw, in.Value)
+		return out, nil
+	}
 	if method == "fleet.inventory" {
 		return fleetInventory(ctx, cfg), nil
 	}
@@ -344,6 +357,9 @@ func runFleet(ctx context.Context, cfg *config.Config, method string, in FleetIn
 		out.Summary = "Выполнено"
 		if in.Action == "station" {
 			out.Summary = "Запрос передан systemd. Проверьте состояние узла и результат запуска"
+			if in.Target == "upgrade" {
+				out.Summary = "Запуск запрошен. Проверьте журнал sambaadm-upgrade.service и повторите инвентаризацию"
+			}
 		}
 	}
 	return out, nil

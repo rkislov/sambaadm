@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata"
@@ -32,7 +34,39 @@ func (c *Config) ValidateWeb() error {
 			return fmt.Errorf("server.http_redirect requires HTTPS, public_url and an explicit loopback address")
 		}
 	}
-	if c.Auth.PortalOnly || len(c.Auth.AccessGroups) > 0 || len(c.Auth.Delegations) > 0 || len(c.Auth.Roles.Observers) > 0 || len(c.Server.Workstations) > 0 {
+	seenWake := map[string]bool{}
+	for _, w := range c.Server.Wake {
+		mac, e := net.ParseMAC(w.MAC)
+		ip := net.ParseIP(w.Destination).To4()
+		if !slices.Contains(c.Server.Workstations, w.Node) || seenWake[w.Node] || e != nil || len(mac) != 6 || mac[0]&1 != 0 || ip == nil || !ip.IsPrivate() {
+			return fmt.Errorf("server.wake: unique workstation, unicast MAC and private IPv4 address required")
+		}
+		seenWake[w.Node] = true
+	}
+	if len(c.Server.TLSMonitors) > 32 {
+		return fmt.Errorf("server.tls_monitors: maximum 32")
+	}
+	names := map[string]bool{}
+	for _, m := range c.Server.TLSMonitors {
+		h, p, e := net.SplitHostPort(m.Address)
+		port, err := strconv.Atoi(p)
+		if e != nil || err != nil || port < 1 || port > 65535 || h == "" || strings.TrimSpace(m.Name) == "" || names[m.Name] || strings.ContainsAny(m.Name+m.Address, "\r\n/@") {
+			return fmt.Errorf("server.tls_monitors: unique name and host:port required")
+		}
+		names[m.Name] = true
+		for _, path := range []string{m.CAFile, m.OCSPFile, m.CRLFile} {
+			if path != "" && !filepath.IsAbs(path) {
+				return fmt.Errorf("server.tls_monitors: absolute path required")
+			}
+		}
+	}
+	if p := c.Server.HRInbox; p != "" && (!filepath.IsAbs(p) || (filepath.Ext(p) != ".csv" && filepath.Ext(p) != ".xlsx")) {
+		return fmt.Errorf("server.hr_inbox: absolute CSV or XLSX path required")
+	}
+	if len(c.Server.RenewLDAPS) > 0 && (len(c.Server.RenewLDAPS) < 2 || len(c.Server.RenewLDAPS) > 64 || c.Server.ExternalCA != "" || c.Server.CertificateDir == "") {
+		return fmt.Errorf("server.renew_ldaps requires 2–64 DCs and an existing local CA")
+	}
+	if len(c.Server.RenewLDAPS) > 0 || c.Server.HRInbox != "" || c.Auth.ControlRoles || c.Auth.DualFleet || c.Auth.PortalOnly || len(c.Auth.AccessGroups) > 0 || len(c.Auth.Delegations) > 0 || len(c.Auth.Roles.Observers) > 0 || len(c.Server.Workstations) > 0 {
 		u, e := url.Parse(c.LDAP.URI)
 		if e != nil || u.Scheme != "ldaps" || c.Server.TLS.Cert == "" || len(c.Auth.Roles.Admins) == 0 {
 			return fmt.Errorf("access, observers and workstations require HTTPS, LDAPS and explicit administrators")

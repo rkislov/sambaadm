@@ -3,11 +3,13 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/csv"
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -183,6 +185,13 @@ func previewPerson(ctx context.Context, svc *service.EmployeeService, actor serv
 	}
 	return svc.Preview(ctx, input, actor)
 }
+func readInbox(path string) (string, string, string, error) {
+	raw, e := readRegular(path, 3000000)
+	if e != nil {
+		return "", "", "", errors.New("Укажите доступный файл server.hr_inbox размером до 3 МБ")
+	}
+	return base64.StdEncoding.EncodeToString(raw), strings.TrimPrefix(filepath.Ext(path), "."), fmt.Sprintf("%x", sha256.Sum256(raw)), nil
+}
 func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, actor service.EmployeeActor) (any, error) {
 	switch in.Action {
 	case "":
@@ -194,7 +203,23 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 		return db.Put(ctx, "template", uuid.NewString(), "", time.Now(), map[string]any{"Label": in.Label, "Defaults": in.Template})
 	case "remove":
 		return nil, db.Delete(ctx, "template", in.ID, in.Revision)
-	case "preview", "apply", "inactive":
+	case "inbox":
+		data, format, rev, e := readInbox(s.cfg.Server.HRInbox)
+		if e != nil {
+			return nil, e
+		}
+		if in.Revision != "" && in.Revision != rev {
+			return nil, opsdb.Conflict
+		}
+		in.File, in.Format = data, format
+	case "pending":
+		return db.List(ctx, "departures", time.Time{}, time.Now().Add(31*24*time.Hour), 200)
+	case "cancel":
+		if !in.Confirm || in.Revision == "" {
+			return nil, errOperation
+		}
+		return true, db.Delete(ctx, "departures", in.ID, in.Revision)
+	case "preview", "apply", "inactive", "defer":
 	default:
 		return nil, errOperation
 	}
@@ -210,12 +235,26 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 		}
 	}
 	batch := s.center.batches[in.ID]
-	if in.Action == "apply" && batch != nil && batch.actor == owner && in.Confirm {
+	if (in.Action == "apply" || in.Action == "defer") && batch != nil && batch.actor == owner && in.Confirm {
 		delete(s.center.batches, in.ID)
 	} else {
 		batch = nil
 	}
 	s.center.mu.Unlock()
+	if in.Action == "defer" {
+		now := time.Now().UTC()
+		if batch == nil || batch.Bulk != nil || len(batch.Rows) == 0 || !in.At.After(now) || in.At.Sub(now) > 30*24*time.Hour || !s.activeAdmin(ctx, actor.ID) {
+			return nil, errOperation
+		}
+		d := departure{Actor: actor, Approved: now, Due: in.At}
+		for _, r := range batch.Rows {
+			if r.Plan == nil || r.Plan.Scenario != "offboard" || r.Plan.State != "ready" || r.Plan.NeedsPassword || !r.Plan.Expires.After(now) {
+				return nil, errOperation
+			}
+			d.Items = append(d.Items, departingUser{r.Login, r.Plan.ID, r.Plan.Revision})
+		}
+		return db.Put(ctx, "departures", batch.ID, "", in.At, d)
+	}
 	if in.Action == "apply" {
 		if batch == nil {
 			return nil, errors.New("Запросите новый план и подтвердите изменения")

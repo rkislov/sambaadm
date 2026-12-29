@@ -110,7 +110,11 @@ func TestLockoutReport(t *testing.T) {
 		{Node: "b", Attempts: []loginAttempt{attempt(-1, "ipv4:192.0.2.2:234", "NT_STATUS_ACCOUNT_LOCKED_OUT"), attempt(-4, "ipv4:192.0.2.1:222", "NT_STATUS_LOGON_FAILURE")}},
 		{Node: "c", Status: "Журнал недоступен"},
 	}}
-	p.summarize()
+	p.PasswordChanged = now.Add(-270 * time.Second)
+	p.analyze(now)
+	if p.AfterChange != 1 || len(p.Buckets) != 24 || p.Buckets[23].Failed != 3 || p.Buckets[23].OK != 1 || len(p.Origins) != 1 || p.Origins[0].AfterChange != 1 {
+		t.Fatal(p)
+	}
 	if p.Total != 4 || p.Failures != 3 || p.Frequency != 2 || p.MostFrequent != "192.0.2.1" || !p.LastSuccess.Equal(now.Add(-3*time.Minute)) || p.Attempts[0].Status != "NT_STATUS_ACCOUNT_LOCKED_OUT" {
 		t.Fatal(p)
 	}

@@ -97,6 +97,21 @@ func TestIntegrationNativeGPOBackupRestore(t *testing.T) {
 	if err := s.GPO.Backup(ctx, name, path, "test", ""); err != nil {
 		t.Fatal(err)
 	}
+	raw, title, n, e := s.GPO.ArchivePolicy(ctx, guid)
+	if e != nil || title != name || n == 0 {
+		t.Fatal(title, n, e)
+	}
+	if e = s.GPO.RestoreArchive(ctx, name, raw, "test", ""); e == nil {
+		t.Fatal("overwriting existing GPO")
+	}
+	clone := name + "-archived"
+	if e = s.GPO.RestoreArchive(ctx, clone, raw, "test", ""); e != nil {
+		t.Fatal(e)
+	}
+	defer s.GPO.Delete(ctx, clone, "test", "")
+	if _, e = s.GPO.Show(ctx, clone); e != nil {
+		t.Fatal(e)
+	}
 	copyName := name + "-restored"
 	if err := s.GPO.Restore(ctx, copyName, filepath.Join(path, "policy", braceGUID(guid)), "test", ""); err != nil {
 		t.Fatal(err)

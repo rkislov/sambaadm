@@ -2,8 +2,11 @@ package web
 
 import (
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"github.com/go-ldap/ldap/v3"
+	ldapproto "sambaadm/internal/ldap"
 	"slices"
 	"strings"
 	"time"
@@ -39,7 +42,15 @@ func (s *Server) assess(ctx context.Context, db *opsdb.Store, run bool) (any, er
 		}
 	})
 	legacy := service.Finding{Name: "Разрешён SMBv1", Weight: 7, Unknown: ldap.Unknown, Advice: "Проверьте минимальный протокол сервера и совместимость клиентов"}
+	encrypt := service.Finding{Name: "Шифрование SMB не обязательно", Weight: 5, Unknown: ldap.Unknown, Advice: "Сверьте требования к ресурсам и совместимость клиентов. Настройки отдельных общих папок могут отличаться"}
 	for i, r := range results {
+		switch r.Encryption {
+		case "required", "mandatory":
+		case "off", "disabled", "if_required", "desired", "default", "enabled":
+			encrypt.Objects = append(encrypt.Objects, nodes[i])
+		default:
+			encrypt.Unknown = true
+		}
 		switch r.MinSMB {
 		case "core", "coreplus", "lanman1", "lanman2", "nt1":
 			legacy.Objects = append(legacy.Objects, nodes[i])
@@ -66,6 +77,7 @@ func (s *Server) assess(ctx context.Context, db *opsdb.Store, run bool) (any, er
 	a.Add(ldap)
 	a.Add(smb)
 	a.Add(legacy)
+	a.Add(encrypt)
 	changes := service.Finding{Name: "Непроверенные изменения администраторов", Weight: 10, Advice: "Сверьте назначения прав с заявками и закройте рассмотренные инциденты"}
 	snapshot, err := s.monitorDomain(ctx, opsInput{}, false)
 	changes.Unknown = err != nil || snapshot.(domainSnapshot).At.IsZero() || time.Since(snapshot.(domainSnapshot).At) > 24*time.Hour
@@ -92,6 +104,29 @@ type personEvent struct {
 	Source, Action, Detail string
 }
 
+func (s *Server) directoryCertificates(ctx context.Context, dn string) ([]certificateItem, error) {
+	if s.ldap == nil {
+		return nil, errOperation
+	}
+	row, e := s.ldap.SearchOne(ctx, ldapproto.SearchOptions{BaseDN: dn, Scope: ldapproto.ScopeBase(), Filter: "(objectClass=*)", Attributes: []string{"userCertificate"}})
+	if e != nil {
+		return nil, e
+	}
+	certs := []certificateItem{}
+	for _, attr := range row.Attributes {
+		if !strings.EqualFold(attr.Name, "userCertificate") && !strings.EqualFold(attr.Name, "userCertificate;binary") {
+			continue
+		}
+		for _, der := range attr.ByteValues {
+			c, e := x509.ParseCertificate(der)
+			if e != nil {
+				return nil, e
+			}
+			certs = append(certs, describeCert(dn, c))
+		}
+	}
+	return certs, nil
+}
 func (s *Server) person(ctx context.Context, login string) (any, error) {
 	if login == "" || s.svcs == nil || s.svcs.Users == nil {
 		return nil, errors.New("Укажите логин")
@@ -109,6 +144,36 @@ func (s *Server) person(ctx context.Context, login string) (any, error) {
 		} else {
 			out[key] = value
 		}
+	}
+	certs, e := s.directoryCertificates(ctx, u.DN)
+	add("Certificates", certs, e)
+	if s.ldap != nil {
+		computers, e := s.ldap.Search(ctx, ldapproto.SearchOptions{BaseDN: s.cfg.LDAP.BaseDN, Filter: "(&(objectClass=computer)(managedBy=" + ldap.EscapeFilter(u.DN) + "))", Attributes: []string{"dNSHostName", "cn"}, MaxEntries: 500})
+		var pcs []map[string]string
+		for _, pc := range computers {
+			name := pc.GetAttributeValue("dNSHostName")
+			if name == "" {
+				name = pc.GetAttributeValue("cn")
+			}
+			pcs = append(pcs, map[string]string{"Name": name, "DN": pc.DN})
+		}
+		add("Assigned", pcs, e)
+	}
+	if db, e := s.db(ctx); e == nil {
+		rows, e := records(ctx, db, "incident", 2001)
+		var cases []incident
+		if len(rows) > 2000 {
+			missing = append(missing, "Инциденты · показана часть истории")
+		}
+		for _, row := range rows {
+			var item incident
+			if json.Unmarshal(row.Data, &item) == nil && (strings.EqualFold(item.Subject, login) || strings.EqualFold(item.Subject, u.DN)) {
+				cases = append(cases, item)
+			}
+		}
+		add("Incidents", cases, e)
+	} else {
+		missing = append(missing, "Incidents")
 	}
 	status, e := s.svcs.Users.LoginStatus(ctx, login, s.loginController())
 	add("Security", status, e)

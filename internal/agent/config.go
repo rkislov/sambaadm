@@ -8,6 +8,8 @@ import (
 	"strings"
 )
 
+const MaxNodes = 4096
+
 var nodeName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$`)
 var sshDestination = regexp.MustCompile(`^([a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}$`)
 
@@ -18,8 +20,8 @@ func (c Config) Validate() error {
 		}
 		return nil
 	}
-	if len(c.Nodes) > 64 || !filepath.IsAbs(c.PrivateKey) {
-		return fmt.Errorf("helpers require at most 64 nodes and an absolute private_key path")
+	if len(c.Nodes) > MaxNodes || !filepath.IsAbs(c.PrivateKey) {
+		return fmt.Errorf("helpers require at most 4096 nodes and an absolute private_key path")
 	}
 	seen := map[string]bool{}
 	for _, n := range c.Nodes {
@@ -58,7 +60,7 @@ func WorkstationMethod(method string) bool {
 		return false
 	}
 	switch method {
-	case "health", "host.inventory", "fleet.dependencies", "fleet.inventory", "fleet.plan", "fleet.apply":
+	case "health", "host.inventory", "fleet.journal", "fleet.dependencies", "fleet.inventory", "fleet.plan", "fleet.apply":
 		return true
 	}
 	return false

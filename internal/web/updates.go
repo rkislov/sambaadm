@@ -15,6 +15,7 @@ import (
 )
 
 type updatePage struct {
+	Offline                    bool
 	Scheduled                  bool
 	NodeError                  string
 	Nodes                      []helperUpdateRow
@@ -83,7 +84,7 @@ func (s *Server) onlineUpdates(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings/updates", 303)
 		return
 	}
-	data := updatePage{Current: updates.Current(), Enrollment: s.cfg.Server.EnrollmentDir != ""}
+	data := updatePage{Offline: updates.Offline(), Current: updates.Current(), Enrollment: s.cfg.Server.EnrollmentDir != ""}
 	if status, err := os.ReadFile(updates.Status); err == nil {
 		data.Status = string(status)
 	}
@@ -164,4 +165,36 @@ func (s *Server) fetchHelper(r *http.Request, arch string) error {
 		return err
 	}
 	return release.Download(r.Context(), dir, true, arch)
+}
+
+func (s *Server) uploadMirror(w http.ResponseWriter, r *http.Request) {
+	if !requireRole(w, r, auth.CanAdmin) {
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if !updates.Offline() || r.TLS == nil || sessionFrom(r).SkipLDAPVerify || r.Header.Get("Content-Type") != "application/octet-stream" || r.ContentLength > updates.OfflineLimit {
+		writeJSON(w, 400, map[string]string{"error": "Требуется HTTPS и включённое локальное зеркало"})
+		return
+	}
+	if !s.helperInstallMu.TryLock() {
+		writeJSON(w, 409, map[string]string{"error": "Дождитесь завершения операции"})
+		return
+	}
+	defer s.helperInstallMu.Unlock()
+	if s.panelUpdating || s.helperInstallActive {
+		writeJSON(w, 409, map[string]string{"error": "Выполняется обновление"})
+		return
+	}
+	release, err := updates.ImportOffline(http.MaxBytesReader(w, r.Body, updates.OfflineLimit))
+	if err != nil {
+		if s.audit != nil {
+			s.audit.Failure(sessionFrom(r).Username, "updates.mirror", "", auditPeer(r), err)
+		}
+		writeJSON(w, 400, map[string]string{"error": "Проверьте подпись, содержимое архива и наличие этой версии в зеркале"})
+		return
+	}
+	if s.audit != nil {
+		s.audit.Success(sessionFrom(r).Username, "updates.mirror", release.Tag, auditPeer(r))
+	}
+	writeJSON(w, 200, map[string]string{"tag": release.Tag})
 }

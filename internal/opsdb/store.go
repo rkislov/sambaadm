@@ -110,6 +110,32 @@ func (s *Store) Put(ctx context.Context, kind, id, revision string, at time.Time
 	}
 	return next, nil
 }
+
+// ClaimJob records the start and consumes a scheduled occurrence with a
+// single conditional update. A racing cancellation wins or loses atomically.
+func (s *Store) ClaimJob(ctx context.Context, r Record, at time.Time, value any) (string, error) {
+	if r.Kind == "" || r.Kind == "job" || r.Revision == "" {
+		return "", Conflict
+	}
+	raw, e := json.Marshal(value)
+	if e != nil {
+		return "", e
+	}
+	rev := uuid.NewString()
+	res, e := s.db.ExecContext(ctx, "UPDATE sambaadm_ops SET kind='job',stamp=$1,rev=$2,payload=$3 WHERE realm=$4 AND kind=$5 AND id=$6 AND rev=$7", at.UnixMilli(), rev, string(raw), s.realm, r.Kind, r.ID, r.Revision)
+	if e != nil {
+		return "", e
+	}
+	n, e := res.RowsAffected()
+	if e != nil {
+		return "", e
+	}
+	if n != 1 {
+		return "", Conflict
+	}
+	return rev, nil
+}
+
 func (s *Store) Get(ctx context.Context, kind, id string, dst any) (string, error) {
 	var raw, rev string
 	err := s.db.QueryRowContext(ctx, "SELECT rev,payload FROM sambaadm_ops WHERE realm=$1 AND kind=$2 AND id=$3", s.realm, kind, id).Scan(&rev, &raw)

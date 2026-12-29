@@ -149,6 +149,9 @@ func (s *Server) helperOverview(ctx context.Context, p *updatePage) {
 	for _, node := range cfg.Nodes {
 		name := strings.ToLower(node.Name)
 		role := roles[name]
+		if node.Workstation {
+			role = "Рабочая станция"
+		}
 		if role == "" {
 			role = "Сервер"
 		}

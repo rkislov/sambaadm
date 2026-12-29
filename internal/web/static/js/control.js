@@ -6,7 +6,7 @@
     tools = root.querySelector('#control-tools'),
     body = root.querySelector('#control-body'),
     notice = root.querySelector('#control-message');
-  root.querySelector('a[href="/control/' + page + '"]').setAttribute('aria-current', 'page');
+  root.querySelector('a[href="/control/' + page + '"]')?.setAttribute('aria-current', 'page');
   const el = (tag, text = '') => {
     const n = document.createElement(tag);
     n.textContent = text ?? '—';
@@ -104,6 +104,12 @@
     b.onclick = () => run(fn);
     return b;
   };
+  const readOnly = root.dataset.observer === 'true';
+  const readButton = (...args) => {
+    const b = button(...args);
+    b.classList.add('ctrl-read');
+    return b;
+  };
   async function api(input, query = '', section = page) {
     const res = await fetch(
       '/api/v1/control/' + section + query,
@@ -173,7 +179,7 @@
     tools.replaceChildren(
       state.box,
       q.box,
-      button('Обновить', incidents),
+      readButton('Обновить', incidents),
       link('Мониторинг DC', '/operations/health'),
       link('Синхронизация SYSVOL', '/gpo/sysvol-sync'),
     );
@@ -231,12 +237,14 @@
           card(
             d.Message,
             el('p', d.Kind + ' · ' + date(d.Opened) + ' · срабатываний ' + d.Count),
-            group(status.box, priority.box, owner.box, comment.box, save),
+            readOnly
+              ? el('p', [d.Status, d.Priority, d.Owner].filter(Boolean).join(' · '))
+              : group(status.box, priority.box, owner.box, comment.box, save),
             details(
               'История',
               table(
                 ['Время', 'Автор', 'Изменение'],
-                d.Notes.map((n) => [date(n.At), n.Actor, n.Text]),
+                (d.Notes || []).map((n) => [date(n.At), n.Actor, n.Text]),
               ),
             ),
           ),
@@ -325,6 +333,21 @@
             ['Контроллер', 'Журнал', 'События'],
             p.Sources?.map((s) => [s.Node, s.Status, details(String(s.Attempts?.length || 0), s.Attempts)]),
           ),
+        'Закреплённые ПК': () =>
+          table(
+            ['Имя', 'DN'],
+            p.Assigned?.map((x) => [x.Name, x.DN]),
+          ),
+        Сертификаты: () =>
+          table(
+            ['Субъект', 'Издатель', 'Срок', 'SHA-256'],
+            p.Certificates?.map((x) => [x.Subject, x.Issuer, date(x.Until), x.Hash]),
+          ),
+        Инциденты: () =>
+          table(
+            ['Дата', 'Категория', 'Статус', 'Сообщение'],
+            p.Incidents?.map((x) => [date(x.Updated), x.Kind, x.Status, x.Message]),
+          ),
         Устройства: () =>
           table(
             ['Рабочие станции и адреса в журнале за 30 дней'],
@@ -407,6 +430,22 @@
           table(['Логин', 'Статус', 'Подробности'], rows),
         ),
       );
+      if (b.ID && b.Rows?.length && b.Rows.every((r) => r.Plan?.scenario === 'offboard')) {
+        const at = field('Отложить увольнение до (не более 30 суток)', 'datetime-local');
+        result.append(
+          group(
+            at.box,
+            button('Запланировать увольнение', async () => {
+              if (!at.value) throw Error('Укажите дату и время');
+              if (confirm('Подтвердить увольнение по этому плану на ' + at.value + '?')) {
+                await api({ Action: 'defer', At: new Date(at.value).toISOString(), ID: b.ID, Confirm: true });
+                await people();
+                msg('Задание добавлено');
+              }
+            }),
+          ),
+        );
+      }
       if (b.ID)
         result.append(
           button(
@@ -475,13 +514,39 @@
         kind.box,
         file.box,
         preview,
+        button('Загрузить из кадровой системы', async () => {
+          result.replaceChildren();
+          show(await api({ Action: 'inbox', Kind: kind.value, Template: defaults() }));
+        }),
         button('Образец CSV', () =>
           download('login;displayName;department;title;mail;ou;copyFrom\r\nexample;Пример;ИТ;;;;\r\n', 'csv'),
         ),
       ),
     );
     form.oninput = () => result.replaceChildren();
+    const pending = await api({ Action: 'pending' });
     body.replaceChildren(
+      ...((pending || []).length
+        ? [
+            card(
+              'Отложенные увольнения',
+              table(
+                ['Запуск', 'Автор', 'Учётные записи', ''],
+                pending.map((r) => [
+                  date(r.At),
+                  r.Data.Actor.Name,
+                  r.Data.Items.map((x) => x.Login).join(', '),
+                  button('Отменить', async () => {
+                    if (confirm('Отменить задание?')) {
+                      await api({ Action: 'cancel', ID: r.ID, Revision: r.Revision, Confirm: true });
+                      await people();
+                    }
+                  }),
+                ]),
+              ),
+            ),
+          ]
+        : []),
       form,
       card(
         'Отключение неактивных записей',
@@ -502,6 +567,9 @@
   const kinds = {
     domain: 'Проверка DC',
     score: 'Оценка безопасности',
+    certificates: 'Проверка сертификатов',
+    'renew-ldaps': 'Продление LDAPS при остатке до 30 дней с перезапуском Samba на DC',
+    hr: 'Проверка входящего файла кадров',
     sysvol: 'Сравнение файлов SYSVOL',
     lockouts: 'Сводка блокировок',
     updates: 'Проверка версий',
@@ -525,7 +593,8 @@
       nodes = nodesPicker(data.Nodes);
     function change() {
       nodes.box.hidden = !['backup', 'verify', 'inventory'].includes(kind.value);
-      retries.disabled = ['backup', 'objects', 'report'].includes(kind.value);
+      retries.disabled = ['backup', 'objects', 'report', 'renew-ldaps'].includes(kind.value);
+      if (kind.value === 'renew-ldaps') timeout.value = '5400';
       if (retries.disabled) retries.value = 0;
       if (kind.value === 'report') cron.value = '0 6 1 * *';
     }
@@ -619,6 +688,7 @@
       ['change', 'Изменения каталога'],
       ['delivery', 'Уведомления'],
       ['accessHistory', 'Выдача прав'],
+      ['roleHistory', 'Делегирование разделов'],
       ['batch', 'Кадровые операции'],
     ]);
     const from = field('С', 'datetime-local'),
@@ -719,7 +789,7 @@
       kind.box,
       from.box,
       until.box,
-      button('Показать', load, true),
+      readButton('Показать', load, true),
       q.box,
       node.box,
       metric.box,
@@ -729,6 +799,281 @@
       }),
     );
     await load();
+  }
+  async function fleet() {
+    const admin = root.dataset.observer !== 'true';
+    const states = {
+      online: 'Есть связь',
+      offline: 'Нет ответа',
+      unknown: 'Не проверены',
+      missing: 'Нет helper',
+      stale: 'Старше суток',
+      updates: 'Есть обновления',
+      policy: 'Ошибка gpupdate',
+      low: 'Диск менее 10%',
+      reboot: 'Нужен перезапуск',
+    };
+    const fields = {
+      Text: field('Узел, модель или номер', 'search'),
+      OU: field('Фрагмент DN подразделения'),
+      OS: field('ОС'),
+      Package: field('Имя пакета'),
+      State: field('Статус', [['', 'Все'], ...Object.entries(states)]),
+    };
+    const label = field('Название динамической группы'),
+      detail = el('div'),
+      listing = el('div'),
+      filters = el('div');
+    const values = () => Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.value]));
+    async function open(d) {
+      const p = await api({ Action: 'device', ID: d.Node }),
+        v = p.Inventory;
+      const c = card(
+        d.Node,
+        details('Объект каталога', p.Computer || 'Нет данных'),
+        details('Сертификаты в AD', p.Certificates || p.CertificateWarning || 'Нет данных'),
+        details('Модель GPO и причины фильтрации', p.Model || 'Модель недоступна'),
+      );
+      if (v)
+        c.append(
+          cards({
+            Производитель: v.Vendor,
+            Модель: v.Model,
+            'Серийный номер': v.Serial,
+            Процессор: v.CPU,
+            RAM: Math.round(v.RAM / 1073741824) + ' ГБ',
+            Загрузка: v.Load,
+          }),
+          details('Сеансы и локальные администраторы', [v.Sessions, v.Admins]),
+          details('SMART, диски и температура', [v.SMART, v.Disks, v.Thermal]),
+          details('Пакеты и обновления', [v.Packages, v.Updates]),
+          details('Службы и применение политик', [v.Units, v.Policy]),
+        );
+      else c.append(el('p', 'Нет текущих данных helper'), details('Сохранённые пакеты', p.Packages || []));
+      if (admin && d.Wake)
+        c.append(
+          button('Wake-on-LAN', async () => {
+            if (confirm('Отправить сигнал включения ' + d.Node + '?'))
+              msg(await api({ Action: 'wake', ID: d.Node, Confirm: true }));
+          }),
+        );
+      if (admin && d.Registered && d.Workstation) {
+        const unit = field('Служба', [
+            'gpupdate.service',
+            'sambaadm-upgrade.service',
+            'sssd.service',
+            'chronyd.service',
+            'zabbix-agent.service',
+          ]),
+          q = field('Поиск в журнале', 'search'),
+          out = el('pre');
+        c.append(
+          group(
+            unit.box,
+            q.box,
+            button('Показать журнал', async () => {
+              out.textContent = '';
+              out.textContent =
+                (await api({ Action: 'journal', ID: d.Node, Kind: unit.value, Comment: q.value })) ||
+                'Нет совпадений';
+            }),
+          ),
+          out,
+        );
+      }
+      detail.replaceChildren(c);
+      detail.scrollIntoView({ block: 'start' });
+    }
+    async function list(offset = 0) {
+      const d = await api({ Action: 'filter', Filter: values(), Wave: offset }),
+        rows = d.Devices || [];
+      const preset = field('Динамические группы', [
+        ['', 'Выберите группу'],
+        ...(d.Filters || []).map((x) => [x.ID, x.Data.Label]),
+      ]);
+      preset.onchange = () =>
+        run(async () => {
+          const v = d.Filters.find((x) => x.ID === preset.value)?.Data.Filter;
+          for (const [k, f] of Object.entries(fields)) f.value = v?.[k] || '';
+          await list();
+        });
+      const stats = { 'В каталоге и реестре': d.Total };
+      for (const [k, n] of Object.entries(states)) stats[n] = d.Counts?.[k] || 0;
+      filters.replaceChildren(
+        cards(stats),
+        group(
+          preset.box,
+          admin
+            ? button('Удалить группу', async () => {
+                const x = d.Filters.find((x) => x.ID === preset.value);
+                if (x && confirm('Удалить ' + x.Data.Label + '?')) {
+                  await api({ Action: 'deleteFilter', ID: x.ID, Revision: x.Revision, Confirm: true });
+                  await list();
+                }
+              })
+            : el('span'),
+        ),
+      );
+      const nav = group(el('strong', 'Найдено · ' + d.Count));
+      if (offset) nav.append(button('Назад', () => list(offset - 100)));
+      if (offset + 100 < d.Count) nav.append(button('Далее', () => list(offset + 100)));
+      const selected = rows.filter((x) => x.Registered).map((x) => x.Node);
+      if (admin && selected.length > 0 && selected.length <= 64)
+        nav.append(
+          link(
+            'Открыть в парке Linux · ' + selected.length,
+            '/control/systems?' + new URLSearchParams(selected.map((x) => ['node', x])),
+          ),
+        );
+      const head = [
+        'Компьютер',
+        'Связь',
+        'Последняя проверка',
+        'ОС',
+        'Модель',
+        'Helper',
+        'Обновления',
+        'Сигналы',
+      ];
+      const valuesList = rows.map((x) => [
+        x.Node,
+        states[x.State],
+        date(x.At),
+        x.OS,
+        x.Model,
+        x.Version,
+        x.At && !x.At.startsWith('0001') && x.Updates >= 0 ? x.Updates : '—',
+        [x.PolicyFailure && states.policy, x.LowSpace && states.low, x.Reboot && states.reboot]
+          .filter(Boolean)
+          .join(' · '),
+      ]);
+      listing.replaceChildren(
+        el(
+          'p',
+          d.Warning ||
+            'Состояние на момент последней инвентаризации. При потере связи показаны последние известные параметры.',
+        ),
+        nav,
+        table(
+          head,
+          valuesList.map(([name, ...rest], i) => [button(name, () => open(rows[i])), ...rest]),
+        ),
+        exportsFor(rows, [head, ...valuesList]),
+      );
+      detail.replaceChildren();
+    }
+    const search = group(
+      ...Object.values(fields).map((f) => f.box),
+      button('Найти', () => list(), true),
+    );
+    body.replaceChildren(
+      filters,
+      search,
+      admin
+        ? group(
+            label.box,
+            button('Сохранить условия', async () => {
+              await api({ Action: 'saveFilter', Label: label.value, Filter: values() });
+              label.value = '';
+              await list();
+            }),
+          )
+        : el('span'),
+      listing,
+      detail,
+    );
+    await list();
+  }
+  async function roles() {
+    const d = await api(),
+      sections = Object.entries(d.Sections),
+      label = field('Название роли'),
+      dn = field('Группа AD · полный DN'),
+      days = field('Срок в днях', 'number', '30');
+    days.min = 1;
+    days.max = 365;
+    const options = nodesPicker(sections.map((x) => x[1]));
+    const presets = [
+      ['Аудитор', ['history', 'incidents', 'score']],
+      ['Безопасность', ['score', 'incidents', 'rights', 'map']],
+      ['Linux', ['fleet', 'policies']],
+      ['PKI', ['pki', 'map']],
+      ['Наблюдатель', ['map', 'domains', 'score']],
+    ];
+    const enabled = card(
+      'Доступ к разделам',
+      el(
+        'p',
+        'Прямое членство проверяется при каждом запросе. Можно делегировать просмотр, моделирование, поиск и инвентаризацию. Изменения в домене и запуск команд в эти права не входят.',
+      ),
+    );
+    if (d.Enabled)
+      enabled.append(
+        group(
+          ...presets.map(([name, keys]) =>
+            button(name, () => {
+              label.value = name;
+              options.select(keys.map((k) => d.Sections[k]).filter(Boolean));
+            }),
+          ),
+        ),
+        group(label.box, dn.box, days.box),
+        options.box,
+        button(
+          'Выдать права',
+          async () => {
+            const names = options.values(),
+              Nodes = sections.filter(([, v]) => names.includes(v)).map(([k]) => k);
+            if (
+              confirm(
+                'Дать доступ группе ' +
+                  dn.value +
+                  ' на ' +
+                  days.value +
+                  ' дн. к разделам ' +
+                  names.join(', ') +
+                  '?',
+              )
+            ) {
+              await api({
+                Action: 'add',
+                Label: label.value,
+                Owner: dn.value,
+                Days: Number(days.value),
+                Nodes,
+                Confirm: true,
+              });
+              await roles();
+            }
+          },
+          true,
+        ),
+      );
+    else
+      enabled.append(
+        el(
+          'p',
+          'Для управления ролями включите auth.control_roles после настройки HTTPS, LDAPS и групп администраторов.',
+        ),
+      );
+    const rows = (d.Roles || []).map(({ ID, Revision, Data: r }) => [
+      r.Label,
+      r.Group,
+      r.Sections.map((k) => d.Sections[k]).join(', '),
+      r.Actor,
+      date(r.Until),
+      Date.parse(r.Until) <= Date.now() ? 'Истекла' : 'Действует',
+      button('Отозвать', async () => {
+        if (confirm('Отозвать ' + r.Label + '?')) {
+          await api({ Action: 'remove', ID, Revision, Confirm: true });
+          await roles();
+        }
+      }),
+    ]);
+    body.replaceChildren(
+      enabled,
+      table(['Роль', 'Группа', 'Разделы', 'Выдал', 'До', 'Статус', 'Действие'], rows),
+    );
   }
   async function systems() {
     const data = await api(),
@@ -753,6 +1098,7 @@
       ['', 'Выберите группу'],
       ...data.Groups.map((g) => [g.ID, g.Data.Label]),
     ]);
+    nodes.select(new URLSearchParams(location.search).getAll('node'));
     preset.onchange = () => nodes.select(data.Groups.find((g) => g.ID === preset.value)?.Data.Nodes || []);
     const save = button('Создать группу', async () => {
       await api({ Action: 'group', Nodes: nodes.values(), Label: label.value });
@@ -818,6 +1164,8 @@
           c.append(
             el('p', [v.OS, v.Samba, v.CPU, 'RAM ' + Math.round(v.RAM / 1073741824) + ' ГБ'].join(' · ')),
             details('Рабочая станция', {
+              Производитель: v.Vendor,
+              Модель: v.Model,
               Номер: v.Serial,
               Сеансы: v.Sessions,
               Администраторы: v.Admins,
@@ -833,6 +1181,13 @@
           );
         result.append(c);
       }
+      if (r.ID && data.Dual)
+        result.append(
+          el(
+            'p',
+            'Запрошено согласование. После подтверждения вторым администратором обновите страницу или примените этот план.',
+          ),
+        );
       if (r.ID)
         result.append(
           button(
@@ -843,7 +1198,10 @@
             true,
           ),
         );
-      if (r.ID && ['package', 'service', 'repository'].includes(k)) {
+      if (
+        r.ID &&
+        (['package', 'service', 'repository'].includes(k) || (k === 'station' && target.value === 'upgrade'))
+      ) {
         const when = field('Отложить до (в пределах суток)', 'datetime-local');
         result.append(
           group(
@@ -868,6 +1226,7 @@
     wave.max = 64;
     const form = card(
       'Зарегистрированные узлы',
+      link('Сводка и динамические группы', '/control/fleet'),
       group(preset.box, remove, label.box, save),
       nodes.box,
       button('Инвентаризация', () => load('inventory'), true),
@@ -879,7 +1238,36 @@
       button('Рассчитать изменения', () => load('plan')),
     );
     form.oninput = () => result.replaceChildren();
-    body.replaceChildren(form, result, pending);
+    const review = card(
+      'Согласование операций',
+      el(
+        'p',
+        'Второй администратор проверяет план в течение пяти минут. После согласования инициатор запускает операцию.',
+      ),
+    );
+    for (const [ID, p] of Object.entries(data.Reviews || {})) {
+      const decide = (Action, title) =>
+        button(title, async () => {
+          if (confirm(title + ' · ' + p.Actor + ' · ' + p.Nodes.join(', ') + '?')) {
+            await api({ Action, ID, Confirm: true });
+            await systems();
+          }
+        });
+      const row = card(
+        [p.Actor, p.Task.Action, p.Task.Target, date(p.Expires)].join(' · '),
+        details('План по узлам', p.Summary),
+      );
+      if (p.Approver)
+        row.append(
+          el('p', 'Согласовано'),
+          button('Запустить согласованный план', async () => {
+            if (confirm('Выполнить план?')) await load('apply', ID);
+          }),
+        );
+      else row.append(group(decide('approve', 'Согласовать'), decide('deny', 'Отклонить')));
+      review.append(row);
+    }
+    body.replaceChildren(...(data.Dual ? [review] : []), form, result, pending);
   }
   async function support() {
     const d = await api(),
@@ -896,6 +1284,15 @@
       link('Настроить уведомления', '/operations/alerts'),
     );
     body.replaceChildren(
+      ...(d.Leader
+        ? [
+            card(
+              'Активный сервер',
+              el('p', d.Leader.Host + ' · ' + date(d.Leader.At)),
+              details('Смена активного узла', d.Switches || []),
+            ),
+          ]
+        : []),
       cards({ Версия: report.Version, База: report.Database, 'Каталог доступен': state(report.Catalog) }),
       card(
         'Проверка соединений',
@@ -1086,6 +1483,7 @@
           ].join(' · '),
         ]),
       ]);
+    const portable = field('Файл настроек ALT (.json)', 'file');
     const left = makeVersion('Снимок', false),
       right = makeVersion('Сравнить с', true),
       diff = el('div'),
@@ -1104,7 +1502,14 @@
         const str = (v) => (v ? v.State + ' ' + JSON.stringify(v.Values || {}) : 'Нет шаблона');
         if (str(x) === str(y) && x?.Digest === y?.Digest) continue;
         const conflict = !same && x && y && x.State !== 'not-configured' && y.State !== 'not-configured';
-        const can = !right.value && x && y && x.Digest === y.Digest && x.Key === y.Key && x.Value === y.Value;
+        const can =
+          !readOnly &&
+          !right.value &&
+          x &&
+          y &&
+          x.Digest === y.Digest &&
+          x.Key === y.Key &&
+          x.Value === y.Value;
         const restore = button(same ? 'Восстановить' : 'Из шаблона', async () => {
           if (
             !confirm(
@@ -1201,9 +1606,88 @@
           'Для отката сравните снимок с текущей версией той же политики. При сравнении разных GPO приоритет и фильтры не учитываются.',
         ),
         group(left.box, right.box, button('Сравнить', compare)),
+        group(
+          button('Скачать снимок JSON', async () => {
+            if (!left.value) throw Error('Выберите снимок');
+            const v = await api({ Action: 'read', ID: left.value });
+            download(
+              JSON.stringify(
+                { Schema: 'sambaadm.alt.v1', Scope: v.Scope, Settings: v.Settings || {} },
+                null,
+                2,
+              ),
+              'json',
+            );
+          }),
+          ...(root.dataset.observer === 'true'
+            ? []
+            : [
+                portable.box,
+                button('Импортировать шаблон', async () => {
+                  const file = portable.files[0];
+                  if (!file || file.size > 1500000) throw Error('Выберите снимок до 1,5 МБ');
+                  if (
+                    confirm('Сохранить шаблон для сравнения? Действующая политика останется без изменений.')
+                  ) {
+                    await api({ Action: 'import', File: await file.text(), Confirm: true });
+                    await policies();
+                    msg('Выберите импортированный снимок и сравните с целевой политикой.');
+                  }
+                }),
+              ]),
+        ),
+        el(
+          'small',
+          'Только поддерживаемые параметры ALT. Файлы SYSVOL, скрипты, фильтры и привязки в JSON не входят.',
+        ),
         diff,
       ),
-      card('Назначение подразделениям', ous.box, button('Подготовить план', preview), plan),
+      ...(d.Native && root.dataset.observer !== 'true'
+        ? [
+            card(
+              'Копии GPO с SYSVOL',
+              el(
+                'p',
+                'Содержимое файлов, права SYSVOL и атрибуты GPO сохраняются в базе операций. Восстановление создаёт новую политику в этом домене без привязок к OU.',
+              ),
+              button('Создать копию выбранной GPO', async () => {
+                if (gpo.value && confirm('Сохранить политику целиком в базе операций?')) {
+                  await api({ Action: 'backup', Label: gpo.value, Confirm: true });
+                  await policies();
+                }
+              }),
+              table(
+                ['Политика', 'Дата', 'Автор', 'Файлы', 'Объём', 'SHA-256', 'Восстановление'],
+                (d.Archives || []).map((r) => [
+                  r.Data.Name,
+                  date(r.At),
+                  r.Data.Actor,
+                  r.Data.Files,
+                  r.Data.Bytes,
+                  details('Отпечаток', r.Data.Hash),
+                  button('Создать из копии', async () => {
+                    const name = prompt('Имя новой GPO');
+                    if (!name?.trim()) return;
+                    if (confirm('Создать «' + name + '» из копии «' + r.Data.Name + '»?')) {
+                      await api({
+                        Action: 'clone',
+                        ID: r.ID,
+                        Revision: r.Revision,
+                        Label: name,
+                        Confirm: true,
+                      });
+                      await policies();
+                      msg('Политика восстановлена без привязок');
+                    }
+                  }),
+                ]),
+              ),
+            ),
+          ]
+        : []),
+      ...(readOnly
+        ? []
+        : [card('Назначение подразделениям', ous.box, button('Подготовить план', preview), plan)]),
     );
   }
   async function recovery() {
@@ -1219,14 +1703,16 @@
           c.id,
           'Объекты · ' + c.count,
           c.actor,
-          d.Enabled
-            ? button('В архив', async () => {
-                if (!confirm('Скопировать ' + c.id + ' и применить настроенную ротацию архива?')) return;
-                await api({ Action: 'copy', ID: c.id, Confirm: true });
-                await recovery();
-                msg('Внешняя копия проверена');
-              })
-            : 'Архив не настроен',
+          readOnly
+            ? '—'
+            : d.Enabled
+              ? button('В архив', async () => {
+                  if (!confirm('Скопировать ' + c.id + ' и применить настроенную ротацию архива?')) return;
+                  await api({ Action: 'copy', ID: c.id, Confirm: true });
+                  await recovery();
+                  msg('Внешняя копия проверена');
+                })
+              : 'Архив не настроен',
         ]),
         ...jobs.map((j) => [
           j.At,
@@ -1283,7 +1769,7 @@
     body.replaceChildren(
       ...(d.Warnings || []).map((w) => el('p', w)),
       table(
-        ['Назначение', 'Кому выдан', 'Издатель', 'Действует до', 'Осталось дней', 'SHA-256'],
+        ['Назначение', 'Кому выдан', 'Издатель', 'Действует до', 'Осталось дней', 'Проверка', 'SHA-256'],
         (d.Items || [])
           .sort((a, b) => a.Until.localeCompare(b.Until))
           .map((i) => {
@@ -1294,12 +1780,13 @@
               i.Issuer || '—',
               date(i.Until),
               days < 0 ? 'Истёк' : days <= 30 ? '⚠ ' + days : days,
+              i.Status || '—',
               i.Hash ? details('Отпечаток', i.Hash) : '—',
             ];
           }),
       ),
     );
-    if (!d.External) return;
+    if (!d.External || readOnly) return;
     const rollout = async (input) => {
       const r = await fetch(
         '/api/v1/certificates/rollouts',
@@ -1387,7 +1874,7 @@
     };
     tools.replaceChildren(
       login.box,
-      button('Проверить', load, true),
+      readButton('Проверить', load, true),
       name.box,
       risk.box,
       link('Заявки и согласование', '/me?tab=access'),
@@ -1430,7 +1917,7 @@
     };
     tools.replaceChildren(
       search.box,
-      button('Обновить', draw),
+      readButton('Обновить', draw),
       link('Планировщик', '/control/automation'),
       info,
     );
@@ -1454,6 +1941,8 @@
       people,
       automation,
       history: timeline,
+      roles,
+      fleet,
       systems,
       support,
       domains,

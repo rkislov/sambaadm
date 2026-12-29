@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"sambaadm/internal/auth"
 	"sambaadm/internal/opsdb"
 	"sambaadm/internal/service"
 	"sambaadm/internal/version"
@@ -29,13 +30,28 @@ func (s *Server) validGroup(nodes []string) bool {
 }
 func (s *Server) systems(ctx context.Context, db *opsdb.Store, in controlInput, actor string) (any, error) {
 	switch in.Action {
+	case "approve", "deny":
+		sess, _ := ctx.Value(sessionKey).(*auth.Session)
+		if sess == nil || sess.SkipLDAPVerify {
+			return nil, errOperation
+		}
+		return s.reviewFleet(ctx, in, service.EmployeeActor{ID: sess.ObjectGUID, Name: actor})
 	case "":
 		groups, e := records(ctx, db, "group", 500)
 		if e != nil {
 			return nil, e
 		}
 		pending, e := db.List(ctx, "rollout", time.Time{}, time.Now().Add(48*time.Hour), 500)
-		return map[string]any{"Nodes": s.fullBackupNodes(), "Options": service.FleetOptions(), "Groups": groups, "Pending": pending}, e
+		reviews := map[string]fleetPlan{}
+		if s.cfg.Auth.DualFleet && s.operations.fleet.TryLock() {
+			for id, p := range s.operations.plans {
+				if p.Expires.After(time.Now()) {
+					reviews[id] = p
+				}
+			}
+			s.operations.fleet.Unlock()
+		}
+		return map[string]any{"Reviews": reviews, "Dual": s.cfg.Auth.DualFleet, "Nodes": s.fullBackupNodes(), "Options": service.FleetOptions(), "Groups": groups, "Pending": pending}, e
 	case "cancel":
 		if !in.Confirm {
 			return nil, errOperation
@@ -50,7 +66,13 @@ func (s *Server) systems(ctx context.Context, db *opsdb.Store, in controlInput, 
 		}
 		defer s.operations.fleet.Unlock()
 		plan, ok := s.operations.plans[in.ID]
-		if !ok || plan.Actor != actor || time.Now().After(plan.Expires) || !slices.Contains([]string{"package", "service", "repository"}, plan.Task.Action) {
+		if s.cfg.Auth.DualFleet {
+			sess, _ := ctx.Value(sessionKey).(*auth.Session)
+			if sess == nil || sess.SkipLDAPVerify || sess.ObjectGUID != plan.Initiator {
+				return nil, errOperation
+			}
+		}
+		if !ok || !s.approvedFleet(ctx, plan) || plan.Actor != actor || time.Now().After(plan.Expires) || !schedulableFleet(plan.Task) {
 			return nil, errors.New("Обновите план службы, пакета или репозитория")
 		}
 		plan.Expires = in.At.Add(15 * time.Minute)
@@ -73,11 +95,16 @@ func (s *Server) systems(ctx context.Context, db *opsdb.Store, in controlInput, 
 		}
 		response := raw.(fleetResponse)
 		if in.Action == "inventory" {
-			for i := range response.Rows {
+			probeNodes(len(response.Rows), func(i int) {
 				row := &response.Rows[i]
 				h, err := readHelperHealth(ctx, s.svcs.Helpers, row.Node)
 				if err == nil {
 					row.Version = h.Version
+				}
+			})
+			for _, r := range response.Rows {
+				if e := saveFleetSnapshot(ctx, db, r, time.Now().UTC()); e != nil {
+					return nil, e
 				}
 			}
 		}
@@ -155,7 +182,13 @@ func (s *Server) support(ctx context.Context, db *opsdb.Store, in controlInput) 
 		d.LDAPS = dc.LDAPS
 		checks[i] = d
 	})
-	return map[string]any{"Nodes": nodes, "Channels": cfg.Channels, "Report": map[string]any{"Version": version.Version, "Database": db.Driver, "Catalog": catalog, "Checks": checks, "At": time.Now().UTC()}}, nil
+	var leader *activeNode
+	var switches []opsdb.Record
+	if s.cfg.Server.Standby {
+		_, _ = db.Get(ctx, "activeNode", "current", &leader)
+		switches, _ = records(ctx, db, "activeHistory", 20)
+	}
+	return map[string]any{"Leader": leader, "Switches": switches, "Nodes": nodes, "Channels": cfg.Channels, "Report": map[string]any{"Version": version.Version, "Database": db.Driver, "Catalog": catalog, "Checks": checks, "At": time.Now().UTC()}}, nil
 }
 
 type policyDifference struct{ Path, Node, State string }
@@ -241,6 +274,9 @@ func (s *Server) rollouts(ctx context.Context, db *opsdb.Store, now time.Time) {
 			if e == nil {
 				result.Status = "ok"
 				result.Result = "Операция завершена"
+				if p.Task.Action == "station" && p.Task.Target == "upgrade" {
+					result.Result = "Запуск запрошен. Проверьте журнал sambaadm-upgrade.service"
+				}
 				for _, item := range raw.(fleetResponse).Rows {
 					if item.Error != "" {
 						result.Status = "failed"

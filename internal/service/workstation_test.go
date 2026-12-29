@@ -62,3 +62,16 @@ func TestWorkstationLoginCalls(t *testing.T) {
 		t.Fatal("unexpected method")
 	}
 }
+func TestWorkstationJournal(t *testing.T) {
+	if s := filterJournal("SSSD ready\nsssd Password=secret\nsssd token=123\nother", "sssd"); s != "SSSD ready" {
+		t.Fatal(s)
+	}
+	cfg := &config.Config{}
+	if _, e := runFleet(t.Context(), cfg, "fleet.journal", FleetInput{Target: "sssd.service"}); e == nil {
+		t.Fatal("workstation flag")
+	}
+	cfg.Helper.Workstation = true
+	if _, e := runFleet(t.Context(), cfg, "fleet.journal", FleetInput{Target: "other.service"}); e == nil {
+		t.Fatal("unit not allowed")
+	}
+}

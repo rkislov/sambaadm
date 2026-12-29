@@ -197,7 +197,7 @@ func TestIntegrationControlPeople(t *testing.T) {
 	defer s.CloseOperations()
 	actor := service.EmployeeActor{Name: "test", DN: "CN=test", ID: "test"}
 	login := "itbatch" + time.Now().Format("150405")
-	defer func() { s.svcs.Users.Delete(ctx, login, "test", "") }()
+	defer s.svcs.Users.Delete(ctx, login, "test", "")
 	run := func(kind, dep string) {
 		input := controlInput{Action: "preview", Kind: kind, File: base64.StdEncoding.EncodeToString([]byte("login;department\n" + login + ";" + dep)), Format: "csv"}
 		raw, e := s.people(ctx, db, input, actor)
@@ -234,6 +234,28 @@ func TestIntegrationControlPeople(t *testing.T) {
 		t.Fatal(e)
 	}
 	run("offboard", "")
+	// A second disposable account exercises the delayed path including stale and
+	// future approvals; the scheduled workflow uses the same LDAP assertions.
+	login += "b"
+	run("join", "IT")
+	defer s.svcs.Users.Delete(ctx, login, "test", "")
+	svc := s.employees()
+	plan, e := previewPerson(ctx, svc, actor, "offboard", personRow{Login: login})
+	if e != nil {
+		t.Fatal(e)
+	}
+	now := time.Now().UTC()
+	for _, at := range []time.Time{now.Add(time.Hour), now.Add(-time.Hour)} {
+		if _, e = svc.ApplyScheduledOffboard(ctx, plan.ID, plan.Revision, actor, now, at); e == nil {
+			t.Fatal("invalid job window")
+		}
+	}
+	if _, e = svc.ApplyScheduledOffboard(ctx, plan.ID, plan.Revision, actor, now, now); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = svc.ApplyScheduledOffboard(ctx, plan.ID, plan.Revision, actor, now, now); e == nil {
+		t.Fatal("replayed departure")
+	}
 }
 
 func TestIntegrationTemporaryGrant(t *testing.T) {
@@ -293,12 +315,87 @@ func TestIntegrationTemporaryGrant(t *testing.T) {
 	if present, e := s.accessTarget(ctx, &q, false); !present || e != nil {
 		t.Fatal("not granted", e)
 	}
+	// Check actual LDAP membership, the GUID binding, the portal API boundary,
+	// and fresh membership on every request.
+	s.cfg.Auth.ControlRoles = true
+	if _, e = s.roleGroup(ctx, g.DN); e == nil {
+		t.Fatal("requestable group used as delegated role")
+	}
+	s.cfg.Auth.AccessGroups = nil
+	groupGUID, e := s.roleGroup(ctx, g.DN)
+	if e != nil {
+		t.Fatal(e)
+	}
+	role := sectionRole{Group: g.DN, GUID: groupGUID, Until: time.Now().Add(time.Hour), Sections: []string{"fleet"}}
+	if _, e = db.Put(ctx, "sectionRole", "lab", "", time.Now(), role); e != nil {
+		t.Fatal(e)
+	}
+	sess, e := s.sessions.Create(login, dn, auth.RolePortal)
+	if e != nil {
+		t.Fatal(e)
+	}
+	sess.ObjectGUID = guid
+	checkPortal := func(action string, want int) {
+		req := httptest.NewRequest(http.MethodPost, "https://localhost/api/v1/control/fleet", strings.NewReader(`{"Action":"`+action+`"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-CSRF-Token", sess.CSRFToken)
+		req.AddCookie(&http.Cookie{Name: "sambaadm_session", Value: sess.ID})
+		rr := httptest.NewRecorder()
+		s.Router().ServeHTTP(rr, req)
+		if rr.Code != want {
+			t.Fatalf("portal %s got %d want %d: %.200s", action, rr.Code, want, rr.Body.String())
+		}
+	}
+	checkPortal("filter", 200)
+	checkPortal("wake", 403)
+	checkPortal("saveFilter", 403)
+	checkPortal("journal", 403)
+	// Only in this disposable server, treat the lab group as administrators.
+	oldAdmins := s.cfg.Auth.Roles.Admins
+	s.cfg.Auth.Roles.Admins = []string{g.DN}
+	s.cfg.Auth.DualFleet = true
+	reviewer, e := s.svcs.Users.Create(ctx, service.CreateUserInput{Login: login + "r", Password: "Only-For-Lab-9!" + login + "r", Enabled: true}, "test", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.svcs.Users.Delete(ctx, reviewer.SAMAccountName, "test", "")
+	if e = s.svcs.Groups.AddMember(ctx, g.SAMAccountName, reviewer.DN, "test", ""); e != nil {
+		t.Fatal(e)
+	}
+	_, _, second, e := s.resolveLoginIdentity(ctx, s.ldap, reviewer.SAMAccountName)
+	if e != nil {
+		t.Fatal(e)
+	}
+	s.operations.plans = map[string]fleetPlan{"lab": {Initiator: guid, Actor: login, Expires: time.Now().Add(time.Minute)}}
+	approval := controlInput{ID: "lab", Action: "approve", Confirm: true}
+	if _, e = s.reviewFleet(ctx, approval, service.EmployeeActor{ID: guid}); e == nil {
+		t.Fatal("self approval")
+	}
+	if _, e = s.reviewFleet(ctx, approval, service.EmployeeActor{ID: second, Name: reviewer.SAMAccountName}); e != nil {
+		t.Fatal(e)
+	}
+	if !s.approvedFleet(ctx, s.operations.plans["lab"]) {
+		t.Fatal("two verified admins")
+	}
+	if e = s.svcs.Groups.RemoveMember(ctx, g.SAMAccountName, reviewer.DN, "test", ""); e != nil {
+		t.Fatal(e)
+	}
+	if s.approvedFleet(ctx, s.operations.plans["lab"]) {
+		t.Fatal("removed reviewer")
+	}
+	s.cfg.Auth.Roles.Admins = oldAdmins
+	s.cfg.Auth.DualFleet = false
+	s.cfg.Auth.AccessGroups = []string{g.DN}
+	checkPortal("filter", 403)
+	s.cfg.Auth.AccessGroups = nil
 	if e = s.svcs.Users.Move(ctx, login, ou.DN, "test", ""); e != nil {
 		t.Fatal(e)
 	}
 	if e = s.svcs.Users.Disable(ctx, login, "test", ""); e != nil {
 		t.Fatal(e)
 	}
+	checkPortal("filter", 403)
+	s.cfg.Auth.AccessGroups = []string{g.DN}
 	s.expireAccess(ctx, db, time.Now().Add(25*time.Hour))
 	if present, e := s.accessTarget(ctx, &q, false); present || e != nil {
 		t.Fatal("not revoked", e)

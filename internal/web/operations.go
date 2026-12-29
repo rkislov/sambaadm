@@ -143,12 +143,14 @@ func (s *Server) directoryHistory(ctx context.Context, in opsInput, actor, ip st
 }
 
 type fleetPlan struct {
-	Wave      int
-	Actor     string
-	Expires   time.Time
-	Task      service.FleetInput
-	Nodes     []string
-	Revisions map[string]string
+	Initiator, Approver string
+	Summary             map[string]string
+	Wave                int
+	Actor               string
+	Expires             time.Time
+	Task                service.FleetInput
+	Nodes               []string
+	Revisions           map[string]string
 }
 type fleetRow struct {
 	Version     string
@@ -180,10 +182,21 @@ func (s *Server) linuxFleet(ctx context.Context, in opsInput, actor string) (any
 	}
 	p := fleetPlan{Wave: in.Wave, Actor: actor, Nodes: in.Nodes, Task: in.Task, Revisions: map[string]string{}}
 	p.Task.Revision = ""
+	if s.cfg.Auth.DualFleet && in.Action != "inventory" {
+		sess, _ := ctx.Value(sessionKey).(*auth.Session)
+		if sess == nil || sess.SkipLDAPVerify || !s.activeAdmin(ctx, sess.ObjectGUID) {
+			return nil, errOperation
+		}
+		p.Initiator = sess.ObjectGUID
+	}
 	switch in.Action {
 	case "apply":
 		var ok bool
+		initiator := p.Initiator
 		p, ok = store.plans[in.ID]
+		if s.cfg.Auth.DualFleet && (initiator != p.Initiator || !s.approvedFleet(ctx, p)) {
+			return nil, errors.New("Ожидается согласование другим администратором")
+		}
 		if !ok || p.Actor != actor || !in.Confirm {
 			return nil, errors.New("Обновите предварительный просмотр и подтвердите применение")
 		}
@@ -218,6 +231,9 @@ func (s *Server) linuxFleet(ctx context.Context, in opsInput, actor string) (any
 }
 func (s *Server) executeFleet(ctx context.Context, in opsInput, p fleetPlan, nodes []string, actor string) (any, error) {
 	store := &s.operations
+	if in.Action == "apply" && !s.approvedFleet(ctx, p) {
+		return nil, errOperation
+	}
 	if len(p.Nodes) == 0 || len(p.Nodes) > 64 {
 		return nil, errors.New("Выберите от 1 до 64 узлов")
 	}
@@ -268,6 +284,12 @@ func (s *Server) executeFleet(ctx context.Context, in opsInput, p fleetPlan, nod
 	if in.Action == "plan" && len(p.Revisions) == len(p.Nodes) {
 		out.ID = uuid.NewString()
 		p.Expires = time.Now().Add(5 * time.Minute)
+		if s.cfg.Auth.DualFleet {
+			p.Summary = map[string]string{}
+			for _, r := range out.Rows {
+				p.Summary[r.Node] = r.Result.Summary
+			}
+		}
 		store.plans[out.ID] = p
 	}
 	return out, nil

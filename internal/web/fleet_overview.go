@@ -1,0 +1,302 @@
+package web
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net"
+	"slices"
+	"strings"
+	"time"
+
+	"sambaadm/internal/config"
+	"sambaadm/internal/opsdb"
+	"sambaadm/internal/service"
+)
+
+type fleetSnapshot struct {
+	Node, OS, Vendor, Model, Serial, Version string
+	At                                       time.Time
+	OK, Reboot, LowSpace, PolicyFailure      bool
+	Updates                                  int
+}
+type fleetFilter struct{ Text, OU, OS, Package, State string }
+type fleetDevice struct {
+	fleetSnapshot
+	DN, State                     string
+	Registered, Wake, Workstation bool
+}
+
+func schedulableFleet(t service.FleetInput) bool {
+	return slices.Contains([]string{"package", "service", "repository"}, t.Action) || t.Action == "station" && t.Target == "upgrade"
+}
+func saveFleetSnapshot(ctx context.Context, db *opsdb.Store, r fleetRow, now time.Time) error {
+	v := r.Result
+	a := fleetSnapshot{Node: r.Node, At: now, OK: r.Error == "", Version: r.Version, OS: v.OS, Vendor: v.Vendor, Model: v.Model, Serial: v.Serial, Reboot: v.RebootMarker, LowSpace: v.Disk > 0 && v.FreeDisk < v.Disk/10, PolicyFailure: strings.Contains(v.Policy, "Result=exit-code") || strings.Contains(v.Policy, "Result=timeout"), Updates: -1}
+	if v.Updates != "" && len(v.Updates) < 32768 {
+		n := 0
+		for _, line := range strings.Split(v.Updates, "\n") {
+			if strings.HasPrefix(line, "Inst ") {
+				n++
+			}
+		}
+		if n > 0 || strings.Contains(v.Updates, "0 upgraded,") {
+			a.Updates = n
+		}
+	}
+	// No sessions, journal contents or configuration files in the persisted index.
+	if a.OK {
+		if _, e := db.Put(ctx, "packageIndex", r.Node, "*", now, v.Packages); e != nil {
+			return e
+		}
+	} else {
+		var last fleetSnapshot
+		if _, e := db.Get(ctx, "device", r.Node, &last); e == nil {
+			last.OK = false
+			last.At = now
+			a = last
+		}
+	}
+	_, e := db.Put(ctx, "device", r.Node, "*", now, a)
+	return e
+}
+func fleetState(a fleetDevice, now time.Time) string {
+	switch {
+	case !a.Registered:
+		return "missing"
+	case a.At.IsZero():
+		return "unknown"
+	case now.Sub(a.At) > 24*time.Hour:
+		return "stale"
+	case !a.OK:
+		return "offline"
+	default:
+		return "online"
+	}
+}
+func matchStation(a fleetDevice, f fleetFilter) bool {
+	contains := func(value, part string) bool {
+		return strings.Contains(strings.ToLower(value), strings.ToLower(strings.TrimSpace(part)))
+	}
+	if !contains(a.OS, f.OS) || !contains(a.DN, f.OU) || !contains(a.Node+" "+a.Serial+" "+a.Vendor+" "+a.Model, f.Text) {
+		return false
+	}
+	switch f.State {
+	case "":
+		return true
+	case "updates":
+		return a.Updates > 0
+	case "policy":
+		return a.PolicyFailure
+	case "reboot":
+		return a.Reboot
+	case "low":
+		return a.LowSpace
+	default:
+		return f.State == a.State
+	}
+}
+func magicPacket(w config.WakeTarget) ([]byte, *net.UDPAddr, error) {
+	mac, e := net.ParseMAC(w.MAC)
+	ip := net.ParseIP(w.Destination).To4()
+	if e != nil || len(mac) != 6 || mac[0]&1 != 0 || ip == nil || !ip.IsPrivate() {
+		return nil, nil, errOperation
+	}
+	out := []byte{255, 255, 255, 255, 255, 255}
+	for range 16 {
+		out = append(out, mac...)
+	}
+	return out, &net.UDPAddr{IP: ip, Port: 9}, nil
+}
+func (s *Server) fleetOverview(ctx context.Context, db *opsdb.Store, in controlInput) (any, error) {
+	cfg := s.cfg.Server
+	if in.Action == "wake" || in.Action == "journal" {
+		if !slices.Contains(cfg.Workstations, in.ID) {
+			return nil, errOperation
+		}
+		if in.Action == "wake" {
+			if !in.Confirm {
+				return nil, errOperation
+			}
+			i := slices.IndexFunc(cfg.Wake, func(w config.WakeTarget) bool { return w.Node == in.ID })
+			if i < 0 {
+				return nil, errOperation
+			}
+			raw, dst, e := magicPacket(cfg.Wake[i])
+			if e != nil {
+				return nil, e
+			}
+			conn, e := net.DialUDP("udp4", nil, dst)
+			if e != nil {
+				return nil, e
+			}
+			defer conn.Close()
+			conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
+			_, e = conn.Write(raw)
+			return "Пакет Wake-on-LAN отправлен", e
+		}
+		var v service.FleetResult
+		if s.svcs == nil || s.svcs.Helpers == nil || !s.svcs.Helpers.Has(in.ID) {
+			return nil, errOperation
+		}
+		e := s.svcs.Helpers.Call(ctx, in.ID, "fleet.journal", service.FleetInput{Target: in.Kind, Value: in.Comment}, &v)
+		return v.Summary, e
+	}
+	if in.Action == "device" {
+		if !enrollmentDNS(in.ID) {
+			return nil, errOperation
+		}
+		return s.deviceProfile(ctx, db, in.ID)
+	}
+	if in.Action == "saveFilter" {
+		if strings.TrimSpace(in.Label) == "" || len(in.Label) > 120 {
+			return nil, errOperation
+		}
+		return db.Put(ctx, "deviceFilter", notificationDigest([]string{in.Label}), "", time.Now(), map[string]any{"Label": in.Label, "Filter": in.Filter})
+	}
+	if in.Action == "deleteFilter" && in.Confirm && in.Revision != "" {
+		return nil, db.Delete(ctx, "deviceFilter", in.ID, in.Revision)
+	}
+	if in.Action != "" && in.Action != "filter" {
+		return nil, errOperation
+	}
+	index := map[string]fleetDevice{}
+	add := func(name string, registered bool) {
+		name = strings.ToLower(name)
+		v := index[name]
+		v.Node = name
+		v.Registered = v.Registered || registered
+		v.Workstation = slices.Contains(cfg.Workstations, name)
+		v.Wake = v.Workstation && slices.ContainsFunc(cfg.Wake, func(w config.WakeTarget) bool { return w.Node == name })
+		index[name] = v
+	}
+	for _, name := range cfg.Workstations {
+		add(name, false)
+	}
+	for _, name := range s.fullBackupNodes() {
+		add(name, true)
+	}
+	var warning string
+	if s.svcs != nil && s.svcs.Computers != nil {
+		computers, e := s.svcs.Computers.List(ctx, "")
+		if e != nil {
+			warning = "Каталог недоступен. Показаны настроенные узлы."
+		}
+		for _, c := range computers {
+			name := strings.ToLower(c.DNSHostName)
+			if !enrollmentDNS(name) {
+				continue
+			}
+			v := index[name]
+			v.Node = name
+			v.DN = c.DN
+			v.OS = c.OS
+			index[name] = v
+		}
+	}
+	rows, e := records(ctx, db, "device", 4096)
+	if e != nil {
+		return nil, e
+	}
+	for _, r := range rows {
+		name := strings.ToLower(r.ID)
+		v, ok := index[name]
+		if !ok {
+			continue
+		}
+		var a fleetSnapshot
+		if json.Unmarshal(r.Data, &a) != nil || !strings.EqualFold(name, a.Node) {
+			return nil, errOperation
+		}
+		if a.OS == "" {
+			a.OS = v.OS
+		}
+		v.fleetSnapshot = a
+		index[name] = v
+	}
+	now := time.Now()
+	counts := map[string]int{}
+	var matches []string
+	for k, v := range index {
+		v.State = fleetState(v, now)
+		index[k] = v
+		counts[v.State]++
+		if v.PolicyFailure {
+			counts["policy"]++
+		}
+		if v.Updates > 0 {
+			counts["updates"]++
+		}
+		if v.LowSpace {
+			counts["low"]++
+		}
+		if v.Reboot {
+			counts["reboot"]++
+		}
+		if !matchStation(v, in.Filter) {
+			continue
+		}
+		if in.Filter.Package != "" {
+			if !v.Registered || v.At.IsZero() {
+				continue
+			}
+			var packages []string
+			if _, e = db.Get(ctx, "packageIndex", v.Node, &packages); e != nil && !errors.Is(e, sql.ErrNoRows) {
+				return nil, e
+			}
+			if !slices.ContainsFunc(packages, func(p string) bool { return strings.HasPrefix(p, in.Filter.Package+" ") }) {
+				continue
+			}
+		}
+		matches = append(matches, k)
+	}
+	slices.Sort(matches)
+	start := max(0, min(in.Wave, len(matches)))
+	var devices []fleetDevice
+	for _, k := range matches[start:min(start+100, len(matches))] {
+		devices = append(devices, index[k])
+	}
+	filters, e := records(ctx, db, "deviceFilter", 250)
+	return map[string]any{"Devices": devices, "Filters": filters, "Count": len(matches), "Total": len(index), "Counts": counts, "Warning": warning}, e
+}
+func (s *Server) deviceProfile(ctx context.Context, db *opsdb.Store, node string) (any, error) {
+	out := map[string]any{"Node": node}
+	var packages []string
+	if _, e := db.Get(ctx, "packageIndex", node, &packages); e == nil {
+		out["Packages"] = packages
+	}
+	if s.svcs != nil && s.svcs.Computers != nil {
+		c, e := s.svcs.Computers.List(ctx, node)
+		if e == nil {
+			for _, pc := range c {
+				if strings.EqualFold(pc.DNSHostName, node) {
+					out["Computer"] = pc
+					if certs, e := s.directoryCertificates(ctx, pc.DN); e == nil {
+						out["Certificates"] = certs
+					} else {
+						out["CertificateWarning"] = "Не удалось прочитать сертификаты AD"
+					}
+					if s.svcs.GPO != nil {
+						if model, e := s.svcs.GPO.Model(ctx, service.GPModelInput{Computer: pc.DN, Security: "unknown", WMI: "unknown", Loopback: "none"}); e == nil {
+							out["Model"] = model
+						}
+					}
+					break
+				}
+			}
+		}
+	}
+	if out["Computer"] == nil && !slices.Contains(s.fullBackupNodes(), node) && !slices.Contains(s.cfg.Server.Workstations, node) {
+		return nil, errOperation
+	}
+	if s.svcs != nil && s.svcs.Helpers != nil && s.svcs.Helpers.Has(node) {
+		var v service.FleetResult
+		check, cancel := context.WithTimeout(ctx, 25*time.Second)
+		defer cancel()
+		if e := s.svcs.Helpers.Call(check, node, "fleet.inventory", service.FleetInput{}, &v); e == nil {
+			out["Inventory"] = v
+		}
+	}
+	return out, nil
+}

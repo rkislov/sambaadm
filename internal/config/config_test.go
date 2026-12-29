@@ -116,3 +116,44 @@ func TestReplicationTimeoutConfiguration(t *testing.T) {
 		}
 	}
 }
+func TestEnterpriseWebConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+	if e := os.WriteFile(path, []byte(`server:
+  tls: {cert: /etc/ssl/test.pem, key: /etc/ssl/test.key}
+  workstations: [pc01.example.org]
+  wake:
+    - {node: pc01.example.org, mac: "02:11:22:33:44:55", destination: 192.168.10.255}
+  hr_inbox: /srv/hr/staff.csv
+  tls_monitors:
+    - {name: Portal, address: "portal.example.org:443"}
+  renew_ldaps: [dc01.example.org, dc02.example.org]
+auth:
+  control_roles: true
+  dual_fleet: true
+  roles:
+    admins: ["CN=Admins,DC=example,DC=org"]
+ldap:
+  uri: ldaps://dc01.example.org
+`), 0600); e != nil {
+		t.Fatal(e)
+	}
+	c, e := Load(path)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = c.ValidateWeb(); e != nil {
+		t.Fatal(e)
+	}
+	if len(c.Server.Wake) != 1 || len(c.Server.TLSMonitors) != 1 || !c.Auth.DualFleet || !c.Auth.ControlRoles || len(c.Server.RenewLDAPS) != 2 {
+		t.Fatal("missing enterprise options")
+	}
+	c.Server.Wake[0].Destination = "203.0.113.1"
+	if c.ValidateWeb() == nil {
+		t.Fatal("public WoL")
+	}
+	c.Server.Wake = nil
+	c.LDAP.URI = "ldap://dc01.example.org"
+	if c.ValidateWeb() == nil {
+		t.Fatal("plain LDAP")
+	}
+}

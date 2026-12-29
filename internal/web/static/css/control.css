@@ -1,4 +1,4 @@
-[data-observer='true'] #control-tools :is(button, a) {
+[data-observer='true'] #control-tools :is(button:not(.ctrl-read), a) {
   display: none !important;
 }
 [data-control] .setup-card {

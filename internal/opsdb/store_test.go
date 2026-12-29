@@ -36,6 +36,26 @@ func TestStoreIsolationAndArchive(t *testing.T) {
 				t.Fatal(e)
 			}
 			var n int
+			jobRev, e := a.Put(ctx, "departures", "batch", "", at, 42)
+			if e != nil {
+				t.Fatal(e)
+			}
+			occurrence := Record{Kind: "departures", ID: "batch", Revision: jobRev}
+			if _, e = b.ClaimJob(ctx, occurrence, at, 43); !errors.Is(e, Conflict) {
+				t.Fatal(e)
+			}
+			if _, e = a.ClaimJob(ctx, occurrence, at, 43); e != nil {
+				t.Fatal(e)
+			}
+			if _, e = a.ClaimJob(ctx, occurrence, at, 43); !errors.Is(e, Conflict) {
+				t.Fatal(e)
+			}
+			if _, e = a.Get(ctx, "job", "batch", &n); e != nil || n != 43 {
+				t.Fatal(n, e)
+			}
+			if _, e = a.Get(ctx, "departures", "batch", &n); !errors.Is(e, sql.ErrNoRows) {
+				t.Fatal(e)
+			}
 			if _, e = b.Get(ctx, "event", "id", &n); !errors.Is(e, sql.ErrNoRows) {
 				t.Fatal(e)
 			}

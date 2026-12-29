@@ -18,7 +18,9 @@ import (
 )
 
 func (s *Server) handleSelfPage(w http.ResponseWriter, r *http.Request) {
-	s.render(w, "self.html", s.page(r, "self.title", nil))
+	p := s.page(r, "self.title", nil)
+	p.Sections = s.delegatedSections(r)
+	s.render(w, "self.html", p)
 }
 func selfJSON(w http.ResponseWriter, r *http.Request, out any) bool {
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10))

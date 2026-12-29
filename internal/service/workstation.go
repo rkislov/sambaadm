@@ -15,11 +15,16 @@ import (
 	"github.com/shirou/gopsutil/v4/load"
 	"github.com/shirou/gopsutil/v4/mem"
 	"sambaadm/internal/config"
+	"sambaadm/internal/systemd"
 )
 
 // Only expose the machine-local inventory. Do not query domain group enumeration or sudo policy.
 func stationInventory(ctx context.Context, r *FleetResult) {
 	read := func(p string) string { b, _ := os.ReadFile(p); return strings.TrimSpace(string(b)) }
+	r.Vendor = read("/sys/class/dmi/id/sys_vendor")
+	r.Model = read("/sys/class/dmi/id/product_name")
+	_, err := os.Stat("/run/reboot-required")
+	r.RebootMarker = err == nil
 	r.Serial = read("/sys/class/dmi/id/product_serial")
 	r.Sessions = fleetCommand(ctx, "/usr/bin/loginctl", "list-sessions", "--no-legend", "--no-pager")
 	for _, line := range strings.Split(read("/etc/group"), "\n") {
@@ -80,6 +85,13 @@ func stationPlan(ctx context.Context, cfg *config.Config, in FleetInput) (string
 		}, nil
 	case "gpupdate":
 		args = []string{"/usr/bin/gpupdate", "--force"}
+	case "upgrade":
+		preview := fleetCommand(ctx, "/usr/bin/apt-get", "-s", "--no-remove", "upgrade")
+		if preview == "" || len(preview) >= 32768 {
+			return "", nil, errors.New("нет полного плана обновления APT")
+		}
+		args = []string{"/usr/bin/apt-get", "-y", "--no-remove", "upgrade"}
+		note = "\n" + preview
 	case "remove-zabbix-agent":
 		if err := stationRemoval(ctx); err != nil {
 			return "", nil, err
@@ -91,6 +103,11 @@ func stationPlan(ctx context.Context, cfg *config.Config, in FleetInput) (string
 	}
 	if st, e := os.Stat(args[0]); e != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0111 == 0 {
 		return "", nil, errors.New("нет программы на рабочей станции")
+	}
+	if in.Target == "upgrade" {
+		return strings.Join(args, " ") + note, func() error {
+			return (systemd.Transient{Name: "sambaadm-upgrade.service", Args: args, Type: "oneshot", Collect: true, NoBlock: true, NoCoreDump: true}).Start(ctx)
+		}, nil
 	}
 	return strings.Join(args, " ") + note, func() error { return fleetRun(ctx, args...) }, nil
 }
@@ -113,4 +130,22 @@ func stationLoginCall(target string) (string, []any, error) {
 		return manager + "PowerOff", []any{false}, nil
 	}
 	return "", nil, errors.New("неизвестная операция logind")
+}
+
+func filterJournal(raw, q string) string {
+	var rows []string
+	for _, line := range strings.Split(raw, "\n") {
+		low := strings.ToLower(line)
+		sensitive := false
+		for _, word := range []string{"password", "passwd", "парол", "secret", "keytab", "key=", "token", "authorization", "private key", "credential"} {
+			if strings.Contains(low, word) {
+				sensitive = true
+				break
+			}
+		}
+		if !sensitive && strings.Contains(low, strings.ToLower(q)) {
+			rows = append(rows, line)
+		}
+	}
+	return strings.Join(rows, "\n")
 }

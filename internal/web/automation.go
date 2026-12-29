@@ -2,9 +2,11 @@ package web
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -31,7 +33,7 @@ type jobResult struct {
 	Attempts                           int
 }
 
-var jobKinds = []string{"domain", "score", "sysvol", "lockouts", "updates", "inventory", "objects", "backup", "verify", "report"}
+var jobKinds = []string{"domain", "score", "certificates", "renew-ldaps", "hr", "sysvol", "lockouts", "updates", "inventory", "objects", "backup", "verify", "report"}
 
 func parseSchedule(j schedule) (cron.Schedule, error) {
 	if j.Kind == "backup" && j.Timeout < 300 {
@@ -40,7 +42,7 @@ func parseSchedule(j schedule) (cron.Schedule, error) {
 	if !slices.Contains(jobKinds, j.Kind) || j.Timeout < 10 || j.Timeout > 7200 || j.Retries < 0 || j.Retries > 3 || len(j.Label) > 150 || len(j.Cron) > 100 || len(strings.Fields(j.Cron)) != 5 {
 		return nil, errOperation
 	}
-	if slices.Contains([]string{"backup", "objects", "report"}, j.Kind) && j.Retries != 0 {
+	if slices.Contains([]string{"backup", "objects", "report", "renew-ldaps"}, j.Kind) && j.Retries != 0 {
 		return nil, errors.New("Автоповтор недоступен для копирования и отправки отчётов")
 	}
 	c, e := cron.ParseStandard(j.Cron)
@@ -64,6 +66,9 @@ func (s *Server) scheduleAPI(ctx context.Context, db *opsdb.Store, in controlInp
 	}
 	if in.Action == "create" {
 		j := in.Schedule
+		if j.Kind == "renew-ldaps" && (len(s.cfg.Server.RenewLDAPS) < 2 || j.Timeout < 3600) {
+			return nil, errors.New("Укажите server.renew_ldaps и тайм-аут от 3600 секунд")
+		}
 		j.BackupPlan = ""
 		c, e := parseSchedule(j)
 		if e != nil {
@@ -132,6 +137,7 @@ func (s *Server) scheduleAPI(ctx context.Context, db *opsdb.Store, in controlInp
 // Claim a single occurrence before starting it. Expired claims are marked
 // interrupted instead of automatically replaying a possibly completed backup.
 func (s *Server) due(ctx context.Context, db *opsdb.Store, now time.Time) {
+	s.runDepartures(ctx, db, now)
 	s.rollouts(ctx, db, now)
 	tasks, e := records(ctx, db, "schedule", 500)
 	if e != nil {
@@ -257,13 +263,50 @@ func (s *Server) job(ctx context.Context, db *opsdb.Store, j schedule) (string, 
 		return msg, nil
 	case "sysvol":
 		return s.compareSYSVOL(ctx, db)
+	case "hr":
+		data, format, rev, e := readInbox(s.cfg.Server.HRInbox)
+		if e != nil {
+			return "", e
+		}
+		rows, e := parsePeople(data, format, personRow{})
+		if e != nil {
+			return "", e
+		}
+		var last struct {
+			Revision string
+			Count    int
+		}
+		_, _ = db.Get(ctx, "hrInbox", "latest", &last)
+		if last.Revision == rev {
+			return "Кадровый файл не изменился", nil
+		}
+		last.Revision, last.Count = rev, len(rows)
+		_, e = db.Put(ctx, "hrInbox", "latest", "*", time.Now(), last)
+		return fmt.Sprintf("Новый файл кадров · %d строк · SHA-256 %s · требуется просмотр и подтверждение", len(rows), rev), e
+	case "renew-ldaps":
+		return s.renewLDAPS(ctx, db, j)
+	case "certificates":
+		raw, e := s.certificateRegister(ctx, controlInput{})
+		if e != nil {
+			return "", e
+		}
+		return certificateSummary(raw.(map[string]any)), nil
 	case "score":
+		prior, _ := records(ctx, db, "score", 1)
 		raw, e := s.assess(ctx, db, true)
 		if e != nil {
 			return "", e
 		}
 		a := raw.(*service.Assessment)
-		return fmt.Sprintf("Оценка %d/100 · проверено %d/%d", a.Score, a.Checked, a.Possible), nil
+		summary := fmt.Sprintf("Оценка %d/100 · проверено %d/%d", a.Score, a.Checked, a.Possible)
+		var previous service.Assessment
+		if len(prior) == 1 && json.Unmarshal(prior[0].Data, &previous) == nil {
+			summary += fmt.Sprintf(" · изменение %+d баллов", int(a.Score)-int(previous.Score))
+			if previous.Possible != a.Possible || previous.Checked != a.Checked {
+				summary += " · набор проверок изменился"
+			}
+		}
+		return summary, nil
 	case "lockouts", "report":
 		report, e := s.svcs.Users.MonitorAccounts(ctx, s.loginController())
 		if e != nil {
@@ -409,6 +452,26 @@ func (s *Server) job(ctx context.Context, db *opsdb.Store, j schedule) (string, 
 	return "", errOperation
 }
 
+type activeNode struct {
+	Host string
+	At   time.Time
+}
+
+func heartbeat(ctx context.Context, db *opsdb.Store, host string, now time.Time) error {
+	var previous activeNode
+	rev, e := db.Get(ctx, "activeNode", "current", &previous)
+	if e != nil && !errors.Is(e, sql.ErrNoRows) {
+		return e
+	}
+	current := activeNode{host, now.UTC()}
+	if _, e = db.Put(ctx, "activeNode", "current", rev, now, current); e != nil {
+		return e
+	}
+	if previous.Host != host || now.Sub(previous.At) > 2*time.Minute {
+		return logRecord(ctx, db, "activeHistory", map[string]any{"Previous": previous, "Current": current})
+	}
+	return nil
+}
 func (s *Server) MonitorAutomation(ctx context.Context) {
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
@@ -424,6 +487,11 @@ func (s *Server) MonitorAutomation(ctx context.Context) {
 			db, e := s.db(ctx)
 			if e != nil {
 				continue
+			}
+			if s.cfg.Server.Standby {
+				if host, e := os.Hostname(); e == nil {
+					_ = heartbeat(ctx, db, host, now)
+				}
 			}
 			s.expireAccess(ctx, db, now.UTC())
 			s.retryDelivery(ctx, db)

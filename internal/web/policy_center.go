@@ -2,8 +2,11 @@ package web
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -42,6 +45,70 @@ func freezePolicy(guid, actor string, p *service.ALTPolicy) (policyVersion, erro
 	return v, nil
 }
 
+// A portable template has no local IDs, revision or actor. Never trust a
+// revision from another domain. SetALTSetting validates each change again.
+func portablePolicy(raw, actor string) (policyVersion, error) {
+	var p struct {
+		Schema, Scope string
+		Settings      map[string]policyValue
+	}
+	dec := json.NewDecoder(strings.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if len(raw) > 1500000 || dec.Decode(&p) != nil || dec.Decode(new(any)) != io.EOF || p.Schema != "sambaadm.alt.v1" || !slices.Contains([]string{"Machine", "User"}, p.Scope) || len(p.Settings) == 0 || len(p.Settings) > 10000 {
+		return policyVersion{}, errOperation
+	}
+	for id, x := range p.Settings {
+		if id == "" || x.Key == "" || x.Digest == "" || !slices.Contains([]string{"enabled", "disabled", "not-configured"}, x.State) {
+			return policyVersion{}, errOperation
+		}
+	}
+	return policyVersion{ID: uuid.NewString(), GUID: "Импорт ALT", Actor: actor, Scope: p.Scope, At: time.Now().UTC(), Settings: p.Settings}, nil
+}
+
+type archiveInfo struct {
+	Name, GUID, Hash, Actor string
+	Files, Bytes            int
+}
+
+func (s *Server) archiveGPO(ctx context.Context, db *opsdb.Store, in controlInput, a service.EmployeeActor) (any, error) {
+	if !s.cfg.Server.PolicyHistory || !in.Confirm {
+		return nil, errOperation
+	}
+	if in.Action == "backup" {
+		if _, e := uuid.Parse(in.Label); e != nil {
+			return nil, errOperation
+		}
+		raw, name, n, e := s.svcs.GPO.ArchivePolicy(ctx, in.Label)
+		if e != nil {
+			return nil, e
+		}
+		id := uuid.NewString()
+		now := time.Now().UTC()
+		rev, e := db.Put(ctx, "gpoBody", id, "", now, raw)
+		if e != nil {
+			return nil, e
+		}
+		meta := archiveInfo{name, in.Label, fmt.Sprintf("%x", sha256.Sum256(raw)), a.Name, n, len(raw)}
+		if _, e = db.Put(ctx, "gpoIndex", id, "", now, meta); e != nil {
+			_ = db.Delete(ctx, "gpoBody", id, rev)
+			return nil, e
+		}
+		return id, nil
+	}
+	var info archiveInfo
+	rev, e := db.Get(ctx, "gpoIndex", in.ID, &info)
+	if e != nil || in.Revision != rev {
+		return nil, opsdb.Conflict
+	}
+	var raw json.RawMessage
+	if _, e = db.Get(ctx, "gpoBody", in.ID, &raw); e != nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != info.Hash {
+		return nil, opsdb.Conflict
+	}
+	if in.Action != "clone" {
+		return nil, errOperation
+	}
+	return true, s.svcs.GPO.RestoreArchive(ctx, in.Label, raw, a.Name, a.IP)
+}
 func (s *Server) policyCenter(ctx context.Context, db *opsdb.Store, in controlInput, a service.EmployeeActor) (any, error) {
 	if in.Action == "" {
 		rows, e := records(ctx, db, "policyVersion", 200)
@@ -61,10 +128,25 @@ func (s *Server) policyCenter(ctx context.Context, db *opsdb.Store, in controlIn
 		if s.svcs != nil && s.svcs.GPO != nil {
 			policies, e = s.svcs.GPO.List(ctx)
 		}
-		return map[string]any{"Versions": list, "Policies": policies}, e
+		if e != nil {
+			return nil, e
+		}
+		archives, e := records(ctx, db, "gpoIndex", 200)
+		return map[string]any{"Versions": list, "Native": s.cfg.Server.PolicyHistory, "Archives": archives, "Policies": policies}, e
 	}
 	if s.svcs == nil || s.svcs.GPO == nil {
 		return nil, errOperation
+	}
+	if in.Action == "backup" || in.Action == "clone" {
+		return s.archiveGPO(ctx, db, in, a)
+	}
+	if in.Action == "import" && in.Confirm {
+		v, e := portablePolicy(in.File, a.Name)
+		if e != nil {
+			return nil, e
+		}
+		_, e = db.Put(ctx, "policyVersion", v.ID, "", v.At, v)
+		return v.ID, e
 	}
 	svc := s.svcs.GPO
 	var old policyVersion

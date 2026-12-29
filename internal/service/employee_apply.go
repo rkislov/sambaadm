@@ -16,6 +16,18 @@ import (
 
 // Apply never retries an uncertain write. Review reconciles directory state first.
 func (s *EmployeeService) Apply(ctx context.Context, id, revision, password string, actor EmployeeActor) (*EmployeePlan, error) {
+	return s.applyApproved(ctx, id, revision, password, actor, time.Time{}, time.Time{})
+}
+
+// ApplyScheduledOffboard accepts only an unchanged offboarding plan approved
+// during the preview window. All original LDAP preconditions still apply.
+func (s *EmployeeService) ApplyScheduledOffboard(ctx context.Context, id, revision string, actor EmployeeActor, approved, due time.Time) (*EmployeePlan, error) {
+	if approved.IsZero() || due.Before(approved) || due.Sub(approved) > 30*24*time.Hour || time.Now().Before(due) || time.Since(due) > 15*time.Minute {
+		return nil, ErrEmployeeConflict
+	}
+	return s.applyApproved(ctx, id, revision, "", actor, approved, due)
+}
+func (s *EmployeeService) applyApproved(ctx context.Context, id, revision, password string, actor EmployeeActor, approved, due time.Time) (*EmployeePlan, error) {
 	unlock, e := s.lock()
 	if e != nil {
 		return nil, e
@@ -25,7 +37,11 @@ func (s *EmployeeService) Apply(ctx context.Context, id, revision, password stri
 	if e != nil {
 		return nil, e
 	}
-	if revision == "" || r.Plan.Revision != revision || r.Plan.State != "ready" || time.Now().After(r.Plan.Expires) {
+	valid := time.Now().Before(r.Plan.Expires)
+	if !due.IsZero() {
+		valid = r.Plan.Actor == actor.Name && r.Plan.Scenario == "offboard" && !r.Plan.NeedsPassword && !approved.Before(r.Plan.Created) && approved.Before(r.Plan.Expires)
+	}
+	if revision == "" || r.Plan.Revision != revision || r.Plan.State != "ready" || !valid {
 		return nil, ErrEmployeeConflict
 	}
 	if r.Plan.NeedsPassword && (password == "" || len(password) > 4096 || !utf8.ValidString(password) || strings.ContainsRune(password, 0)) {
