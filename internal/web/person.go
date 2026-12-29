@@ -38,7 +38,16 @@ func (s *Server) assess(ctx context.Context, db *opsdb.Store, run bool) (any, er
 			results[i] = res
 		}
 	})
+	legacy := service.Finding{Name: "Разрешён SMBv1", Weight: 7, Unknown: ldap.Unknown, Advice: "Проверьте минимальный протокол сервера и совместимость клиентов"}
 	for i, r := range results {
+		switch r.MinSMB {
+		case "core", "coreplus", "lanman1", "lanman2", "nt1":
+			legacy.Objects = append(legacy.Objects, nodes[i])
+		default:
+			if !strings.HasPrefix(r.MinSMB, "smb2") && !strings.HasPrefix(r.MinSMB, "smb3") {
+				legacy.Unknown = true
+			}
+		}
 		switch r.LDAPStrong {
 		case "yes", "true", "1":
 		case "no", "false", "0":
@@ -56,6 +65,7 @@ func (s *Server) assess(ctx context.Context, db *opsdb.Store, run bool) (any, er
 	}
 	a.Add(ldap)
 	a.Add(smb)
+	a.Add(legacy)
 	changes := service.Finding{Name: "Непроверенные изменения администраторов", Weight: 10, Advice: "Сверьте назначения прав с заявками и закройте рассмотренные инциденты"}
 	snapshot, err := s.monitorDomain(ctx, opsInput{}, false)
 	changes.Unknown = err != nil || snapshot.(domainSnapshot).At.IsZero() || time.Since(snapshot.(domainSnapshot).At) > 24*time.Hour
@@ -106,18 +116,7 @@ func (s *Server) person(ctx context.Context, login string) (any, error) {
 	add("Groups", groups, e)
 	if e == nil && s.svcs.Shares != nil {
 		shares, e := s.svcs.Shares.ListFileShares(ctx)
-		var matched []map[string]string
-		for _, sh := range shares {
-			for name, list := range map[string]string{"valid users": sh.ValidUsers, "write list": sh.WriteList, "read list": sh.ReadList} {
-				for _, token := range strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' || r == '\t' }) {
-					t := strings.Trim(token, "\"")
-					t = t[strings.LastIndex(t, "\\")+1:]
-					if strings.EqualFold(t, login) || slices.ContainsFunc(groups, func(g service.UserGroup) bool { return strings.EqualFold(strings.TrimLeft(t, "@+&"), g.Name) }) {
-						matched = append(matched, map[string]string{"Share": sh.Name, "Rule": name, "Principal": token})
-					}
-				}
-			}
-		}
+		matched := shareRules(shares, login, groups)
 		add("SMB", matched, e)
 	}
 	if s.svcs.GPO != nil {

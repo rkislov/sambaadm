@@ -67,7 +67,7 @@ func trackIncident(ctx context.Context, db *opsdb.Store, event monitorEvent) err
 				return nil
 			}
 			c = incident{Kind: event.Kind, Subject: event.Key, Priority: "normal"}
-			if slices.Contains([]string{"admins", "replication", "service", "backup", "failures", "sysvol", "network", "catalog"}, event.Kind) {
+			if slices.Contains([]string{"admins", "replication", "service", "backup", "failures", "spray", "privilege", "legacy", "sysvol", "network", "catalog"}, event.Kind) {
 				c.Priority = "high"
 			}
 		} else if e != nil {
@@ -164,6 +164,7 @@ func (s *Server) detectFailures(ctx context.Context, m *monitorState) {
 			logs[i] = service.RODCAuthReport{}
 		}
 	})
+	s.analyzeLogins(m, logs, cutoff)
 	for i, log := range logs {
 		node := m.Nodes[i].Node
 		complete := len(log.Events) > 0 && log.Status == "available" && !log.Truncated && log.Malformed == 0

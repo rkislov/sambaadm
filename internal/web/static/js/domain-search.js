@@ -26,6 +26,24 @@
       }
       if(rows.length>10){const more=el('a',t('Все результаты: ','All results: ')+rows.length);more.href='/'+kind+'?'+new URLSearchParams({q:query});section.append(more);}
     }
+    if(document.querySelector('meta[name=preferences]')?.dataset.admin==='true'){
+     try{
+      const answer=await fetch('/api/v1/infra-search?term='+encodeURIComponent(query),{signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])})
+      if(!answer.ok)throw Error()
+      const d=await answer.json()
+      if(id!==serial)return
+      if(d.Partial)failed++
+      if(d.Items?.length){
+       const section=el('section','','domain-search-section')
+       section.append(el('h3',t('Инфраструктура','Infrastructure')))
+       for(const item of d.Items){
+        const a=el('a',item.Kind+' · '+item.Title,'domain-search-result')
+        a.href=item.URL;section.append(a);count++
+       }
+       results.append(section)
+      }
+     }catch{if(id!==serial)return;failed++}
+    }
     notice.textContent=(count?t('Найдено: ','Found: ')+count:t('Объекты не найдены','No objects found'))+(failed?t(' · Часть разделов недоступна',' · Some sections unavailable'):'');submit.disabled=false;
   });
 })();

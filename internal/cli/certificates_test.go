@@ -74,7 +74,13 @@ func TestHTTPSConfigureAndRenewPreserveConfiguration(t *testing.T) {
 		t.Fatal("existing candidate overwritten")
 	}
 	renewed := filepath.Join(dir, "renewed.yaml")
-	if err = run("renew", candidate, renewed, nil); err != nil {
+	if err = run("renew", candidate, renewed, map[string]string{"if-due": "true"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = os.Stat(renewed); !os.IsNotExist(err) {
+		t.Fatal("renewed before threshold")
+	}
+	if err = run("renew", candidate, renewed, map[string]string{"if-due": "false"}); err != nil {
 		t.Fatal(err)
 	}
 	next, err := config.Load(renewed)

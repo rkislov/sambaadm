@@ -1,0 +1,101 @@
+.my-settings {
+  display: block;
+  margin-block: 0.6rem;
+  font-size: 0.9rem;
+}
+.my-settings summary {
+  cursor: pointer;
+  color: var(--accent);
+  width: fit-content;
+}
+.my-settings > div,
+.my-settings > div > div {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+.my-settings > div {
+  border: 1px solid var(--border);
+  padding: 0.8rem;
+  margin-block: 0.45rem;
+  background: var(--surface);
+  border-radius: 0.7rem;
+}
+.my-settings label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0;
+}
+.my-settings > div > div {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+.widget-hidden {
+  display: none !important;
+}
+:root.night {
+  color-scheme: dark;
+  --bg: #111a26;
+  --surface: #182536;
+  --ink: #edf4fc;
+  --muted: #b3c5d5;
+  --border: #3b4e63;
+  --accent: #69e0ca;
+  --accent-hover: #9bf0dd;
+  --error-ink: #ffb5a9;
+  --error-bg: #512735;
+}
+html.night body,
+html.night main {
+  background: var(--bg) !important;
+  color: var(--ink) !important;
+}
+html.night
+  body
+  :is(
+    .setup-card,
+    .topbar,
+    .app-navigation-panel,
+    dialog,
+    article,
+    section,
+    details,
+    table,
+    td,
+    th,
+    fieldset,
+    .ctrl-cards > div,
+    form,
+    .form-card,
+    pre,
+    .workspace-dialog,
+    .workspace-panel,
+    .role-card
+  ) {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border-color: var(--border) !important;
+}
+html.night body :is(h1, h2, h3, h4, label, p, summary, small, strong, dt, dd, legend) {
+  color: var(--ink) !important;
+}
+html.night
+  body
+  :is(input:not([type='checkbox'], [type='radio']), select, textarea, button:not(.btn-primary)) {
+  background: #22354b !important;
+  color: var(--ink) !important;
+  border-color: #51667f !important;
+}
+html.night body a:not(.btn-primary) {
+  color: var(--accent) !important;
+}
+html.night body :is(.btn-primary, button[aria-pressed='true']) {
+  background: #09695e !important;
+  color: white !important;
+}
+html.night body :is(.bad, .error, [role='alert']) {
+  background: var(--error-bg) !important;
+  color: var(--error-ink) !important;
+}

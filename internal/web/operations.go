@@ -196,7 +196,7 @@ func (s *Server) linuxFleet(ctx context.Context, in opsInput, actor string) (any
 		p.Task = service.FleetInput{}
 	}
 	if in.Action == "plan" {
-		if !slices.Contains([]string{"time", "banner", "ssh", "ca", "service", "package", "repository"}, p.Task.Action) {
+		if !slices.Contains([]string{"time", "station", "profile", "banner", "ssh", "ca", "service", "package", "repository"}, p.Task.Action) {
 			return nil, errOperation
 		}
 		options := service.FleetOptions()
@@ -222,6 +222,9 @@ func (s *Server) executeFleet(ctx context.Context, in opsInput, p fleetPlan, nod
 		return nil, errors.New("Выберите от 1 до 64 узлов")
 	}
 	for i, node := range p.Nodes {
+		if p.Task.Action == "station" && !slices.Contains(s.cfg.Server.Workstations, node) {
+			return nil, errors.New("Узел не входит в server.workstations")
+		}
 		if !slices.Contains(nodes, node) || slices.Contains(p.Nodes[:i], node) {
 			return nil, errors.New("Выберите уникальные зарегистрированные узлы")
 		}

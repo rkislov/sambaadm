@@ -21,6 +21,7 @@ import (
 	"sambaadm/internal/auth"
 	"sambaadm/internal/config"
 	ldapproto "sambaadm/internal/ldap"
+	"sambaadm/internal/opsdb"
 	"sambaadm/internal/pki"
 	"sambaadm/internal/service"
 	"sambaadm/internal/version"
@@ -90,6 +91,11 @@ var serveCmd = &cobra.Command{
 		if err := cfg.ValidateWeb(); err != nil {
 			return err
 		}
+		if checkStartup {
+			if _, err := cfg.Auth.FactorKeys(); err != nil {
+				return err
+			}
+		}
 		ldapClient := ldapproto.NewServiceClient(cfg.LDAP, cfg.BindPassword)
 		defer ldapClient.Close()
 		if level == slog.LevelDebug {
@@ -103,6 +109,16 @@ var serveCmd = &cobra.Command{
 		}
 		if (cfg.Server.TLS.Cert == "") != (cfg.Server.TLS.Key == "") {
 			return fmt.Errorf("HTTP TLS requires both --tls-cert and --tls-key")
+		}
+		var leader *opsdb.Leader
+		if cfg.Server.Standby {
+			slog.Info("waiting for database leadership")
+			var e error
+			leader, e = opsdb.WaitLeader(cmd.Context(), cfg.Server.OperationsDSNEnv, cfg.LDAP.BaseDN)
+			if e != nil {
+				return e
+			}
+			defer leader.Close()
 		}
 		auditLog, err := audit.NewWithSyslog(cfg.Audit.File, cfg.Audit.Syslog)
 		if err != nil {
@@ -177,6 +193,18 @@ var serveCmd = &cobra.Command{
 			}()
 		}
 		monitorCtx, stopMonitor := context.WithCancel(cmd.Context())
+		if leader != nil {
+			go func() {
+				if e := leader.Watch(monitorCtx); e != nil && monitorCtx.Err() == nil {
+					stopMonitor()
+					_ = httpSrv.Close()
+					if redirectSrv != nil {
+						_ = redirectSrv.Close()
+					}
+					errCh <- e
+				}
+			}()
+		}
 		finished := make(chan struct{})
 		go func() { defer close(finished); srv.MonitorAutomation(monitorCtx) }()
 		defer func() { stopMonitor(); <-finished; srv.CloseOperations() }()

@@ -332,9 +332,16 @@ func (s *Server) job(ctx context.Context, db *opsdb.Store, j schedule) (string, 
 			return "Выполняется другое копирование", errOperation
 		}
 		defer s.backupMu.Unlock()
-		_, e := s.objectBackupClient().Create(ctx, j.Actor, "")
+		snapshot, e := s.objectBackupClient().Create(ctx, j.Actor, "")
 		if e != nil {
 			return "", e
+		}
+		if c := s.cfg.Server.Archive; c.Directory != "" || c.Endpoint != "" {
+			_, e := s.archiveSnapshot(ctx, db, snapshot.ID)
+			if e != nil {
+				return "Локальная копия готова, проверьте архив", e
+			}
+			return "Внешняя копия проверена", nil
 		}
 		return "Создана копия объектов", nil
 	case "verify", "backup":
@@ -418,6 +425,7 @@ func (s *Server) MonitorAutomation(ctx context.Context) {
 			if e != nil {
 				continue
 			}
+			s.expireAccess(ctx, db, now.UTC())
 			s.retryDelivery(ctx, db)
 			if now.After(archiveAt) {
 				if _, e := s.archive(ctx, db); e == nil {

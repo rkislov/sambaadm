@@ -54,6 +54,31 @@
  async function refresh(){const id=++refreshID;clearTimeout(timer);try{const result=await api();if(id!==refreshID)return;packages.textContent='Версия '+result.version+'. Пакеты: '+Object.entries(result.packages).filter(([,ready])=>ready).map(([arch])=>arch).join(', ');historyPage=result.page||historyPage;historyPages=result.pages||1;const total=result.total??result.jobs?.length??0;pageInfo.textContent='Страница '+historyPage+' из '+historyPages+' · Заданий: '+total;previous.disabled=historyPage<=1;next.disabled=historyPage>=historyPages;pager.hidden=total<=5;render(result.jobs||[]);if(result.running??result.jobs?.some(j=>j.status==='running'))timer=setTimeout(refresh,2000);}catch(e){if(id===refreshID)say(e.message,true);}}
  const params = new URLSearchParams(location.search);
  const updateOnly = params.get('mode') === 'update';
+ let stationOU='';
+ if(!updateOnly){
+ const panel=make('details'),label=make('label','DN подразделения'),ou=make('input'),find=make('button','Найти рабочие станции'),reset=make('button','Вернуться к контроллерам');
+ find.type=reset.type='button';
+ label.append(ou);
+ panel.append(make('summary','Установка на рабочие станции из OU'),label,find,reset);
+ controllers.before(panel);
+ find.onclick=async()=>{
+ const dn=ou.value.trim();
+ if(!dn||busy)return;
+ try{
+ const data=await api({action:'stations',ou:dn});
+ stationOU=dn;
+ planForm.elements.newNode.value='';
+ controllers.replaceChildren();
+ for(const name of data.names||[]){
+ const item=make('label',undefined,'helper-install-controller'),box=make('input');
+ box.type='checkbox';box.value=name;item.append(box,make('strong',name));controllers.append(item);
+ }
+ say('Разрешено рабочих станций · '+(data.names?.length||0)+' · '+dn+'. Выберите до 16 узлов и проверьте SSH.');
+ planForm.dispatchEvent(new Event('change'));
+ }catch(e){say(e.message,true)}
+ };
+ reset.onclick=()=>{stationOU='';controllers.replaceChildren();loadNodes().catch(e=>say(e.message,true))};
+ }
  planForm.addEventListener('submit', async event => {
    event.preventDefault();
    if (busy) return;
@@ -76,7 +101,7 @@
    try {
      const input = {action: 'probe', nodes, port: Number(planForm.elements.port.value) || 22};
      if (updateOnly) input.updateOnly = true;
-     if (newNode) input.newNode = newNode;
+     if (newNode) input.newNode = newNode;else if(stationOU)input.ou=stationOU;
      const result = await api(input);
      historyPage = 1;
      await refresh();

@@ -33,7 +33,8 @@ type SelfEdit struct {
 	Office      string `json:"office"`
 }
 
-func identityFilter(guid string) (string, error) {
+// IdentityFilter encodes an AD objectGUID in LDAP byte order.
+func IdentityFilter(guid string) (string, error) {
 	raw, err := hex.DecodeString(guid)
 	if err != nil || len(raw) != 16 {
 		return "", fmt.Errorf("self.identity-required")
@@ -45,7 +46,7 @@ func identityFilter(guid string) (string, error) {
 	return "(objectGUID=" + b.String() + ")", nil
 }
 func (s *UserService) SelfEntry(ctx context.Context, guid string) (*ldap.Entry, error) {
-	filter, err := identityFilter(guid)
+	filter, err := IdentityFilter(guid)
 	if err != nil {
 		return nil, err
 	}
@@ -85,7 +86,7 @@ func selfControls(guid, revision string) ([]ldap.Control, error) {
 	if err != nil {
 		return nil, err
 	}
-	filter, err := identityFilter(guid)
+	filter, err := IdentityFilter(guid)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +213,7 @@ func (s *UserService) ChangeSelfPassword(ctx context.Context, guid string, cfg c
 	if err != nil || !strings.EqualFold(hex.EncodeToString(bound.GetRawAttributeValue("objectGUID")), guid) {
 		return fmt.Errorf("self.identity-changed")
 	}
-	filter, _ := identityFilter(guid)
+	filter, _ := IdentityFilter(guid)
 	assert, _ := ldap.CompileFilter(filter)
 	req := ldap.NewModifyRequest(bound.DN, []ldap.Control{ldap.NewControlString("1.3.6.1.1.12", true, string(assert.Bytes()))})
 	req.Delete("unicodePwd", []string{string(ldapproto.EncodeUnicodePwd(oldPassword))})

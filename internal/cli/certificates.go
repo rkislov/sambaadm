@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -65,6 +66,7 @@ func init() {
 		mode := mode
 		var dns, listen, output, keytab, realm, redirect string
 		var years int
+		var ifDue bool
 		cmd := &cobra.Command{Use: mode, Short: "Issue a domain-named HTTPS certificate and write a reviewed configuration candidate", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := *rootCfg
 			if cfg.Source == "" || output == "" {
@@ -210,6 +212,9 @@ func init() {
 				if e != nil {
 					return e
 				}
+				if ifDue && time.Until(leaf.NotAfter) > 30*24*time.Hour {
+					return nil
+				}
 				if e = leaf.CheckSignatureFrom(ca); e != nil {
 					return fmt.Errorf("HTTPS was issued by another CA; renew it with that CA instead of replacing trust")
 				}
@@ -291,6 +296,9 @@ func init() {
 			fmt.Fprintf(cmd.OutOrStdout(), "HTTPS %s; действует до %s; сертификат ЦС: %s; кандидат конфигурации: %s\n", publicURL, leaf.NotAfter.Format("2006-01-02"), filepath.Join(dir, "ca.pem"), target)
 			return nil
 		}}
+		if mode == "renew" {
+			cmd.Flags().BoolVar(&ifDue, "if-due", false, "only renew within 30 days of expiry")
+		}
 		cmd.Flags().StringVar(&dns, "dns", "", "HTTPS DNS name (default: current URL or sambaadm.DOMAIN)")
 		cmd.Flags().StringVar(&listen, "listen", "", "HTTPS bind address (default 0.0.0.0:443)")
 		cmd.Flags().IntVar(&years, "years", 10, "certificate lifetime: 1, 3, 5 or 10 years")

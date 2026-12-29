@@ -30,6 +30,7 @@ type Config struct {
 }
 
 type HelperServerConfig struct {
+	Workstation          bool      `mapstructure:"workstation"`
 	KeaDDNSConfig        string    `mapstructure:"kea_ddns_config"`
 	KeaDDNSKeytab        string    `mapstructure:"kea_ddns_keytab"`
 	Kea4Config           string    `mapstructure:"kea4_config"`
@@ -82,22 +83,38 @@ type DomainPeer struct {
 	URL      string `mapstructure:"url"`
 	TokenEnv string `mapstructure:"token_env"`
 }
+type ArchiveTarget struct {
+	RetentionDays int    `mapstructure:"retention_days"`
+	Directory     string `mapstructure:"directory"`
+	Endpoint      string `mapstructure:"endpoint"`
+	Bucket        string `mapstructure:"bucket"`
+	AccessEnv     string `mapstructure:"access_env"`
+	SecretEnv     string `mapstructure:"secret_env"`
+}
 type ServerConfig struct {
-	OperationsDSNEnv string       `mapstructure:"operations_dsn_env"`
-	HistoryDays      int          `mapstructure:"history_days"`
-	Domains          []DomainPeer `mapstructure:"domains"`
-	LegacyOS         []string     `mapstructure:"legacy_os"`
-	MetricsTokenEnv  string       `mapstructure:"metrics_token_env"`
-	PublicURL        string       `mapstructure:"public_url"`
-	HTTPRedirect     string       `mapstructure:"http_redirect"`
-	BackupDir        string       `mapstructure:"backup_dir"`
-	SettingsDir      string       `mapstructure:"settings_dir"`
-	CertificateDir   string       `mapstructure:"certificate_dir"`
-	EnrollmentDir    string       `mapstructure:"enrollment_dir"`
-	SurveyDir        string       `mapstructure:"survey_dir"`
-	Listen           string       `mapstructure:"listen"`
-	TLS              TLSConfig    `mapstructure:"tls"`
-	Metrics          bool         `mapstructure:"metrics"`
+	PolicyHistory    bool          `mapstructure:"policy_history"`
+	Standby          bool          `mapstructure:"standby"`
+	ExternalCA       string        `mapstructure:"external_ca"`
+	Archive          ArchiveTarget `mapstructure:"archive"`
+	OfficeHours      string        `mapstructure:"office_hours"`
+	Timezone         string        `mapstructure:"timezone"`
+	CriticalGroups   []string      `mapstructure:"critical_groups"`
+	Workstations     []string      `mapstructure:"workstations"`
+	OperationsDSNEnv string        `mapstructure:"operations_dsn_env"`
+	HistoryDays      int           `mapstructure:"history_days"`
+	Domains          []DomainPeer  `mapstructure:"domains"`
+	LegacyOS         []string      `mapstructure:"legacy_os"`
+	MetricsTokenEnv  string        `mapstructure:"metrics_token_env"`
+	PublicURL        string        `mapstructure:"public_url"`
+	HTTPRedirect     string        `mapstructure:"http_redirect"`
+	BackupDir        string        `mapstructure:"backup_dir"`
+	SettingsDir      string        `mapstructure:"settings_dir"`
+	CertificateDir   string        `mapstructure:"certificate_dir"`
+	EnrollmentDir    string        `mapstructure:"enrollment_dir"`
+	SurveyDir        string        `mapstructure:"survey_dir"`
+	Listen           string        `mapstructure:"listen"`
+	TLS              TLSConfig     `mapstructure:"tls"`
+	Metrics          bool          `mapstructure:"metrics"`
 }
 
 type TLSConfig struct {
@@ -128,14 +145,25 @@ type SSOConfig struct {
 	Realm     string `mapstructure:"realm"`
 }
 type AuthConfig struct {
-	SSO        SSOConfig     `mapstructure:"sso"`
-	SessionTTL time.Duration `mapstructure:"session_ttl"`
-	Roles      RolesConfig   `mapstructure:"roles"`
+	PortalOnly   bool          `mapstructure:"portal_only"`
+	TOTPEnv      string        `mapstructure:"totp_env"`
+	TOTPRequired string        `mapstructure:"totp_required"`
+	SelfUnlock   bool          `mapstructure:"self_unlock"`
+	AccessGroups []string      `mapstructure:"access_groups"`
+	Delegations  []Delegation  `mapstructure:"delegations"`
+	SSO          SSOConfig     `mapstructure:"sso"`
+	SessionTTL   time.Duration `mapstructure:"session_ttl"`
+	Roles        RolesConfig   `mapstructure:"roles"`
 }
 
+type Delegation struct {
+	Group string `mapstructure:"group"`
+	OU    string `mapstructure:"ou"`
+}
 type RolesConfig struct {
-	Admins   []string `mapstructure:"admins"`
-	Helpdesk []string `mapstructure:"helpdesk"`
+	Observers []string `mapstructure:"observers"`
+	Admins    []string `mapstructure:"admins"`
+	Helpdesk  []string `mapstructure:"helpdesk"`
 }
 
 type AuditConfig struct {

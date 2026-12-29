@@ -14,6 +14,7 @@ exec 9>/run/sambaadm-configure.lock
 flock -n 9 || { echo 'Другой мастер настройки уже запущен.' >&2;exit 1; }
 [[ -f $config_dir/config.yaml && ! -L $config_dir/config.yaml ]] || { echo 'Нужен обычный config.yaml.' >&2;exit 1; }
 args=()
+if [[ $# == 1 && $1 == --if-due ]];then args=(--if-due);shift;fi
 if (($#));then [[ $# == 2 && $1 == --dns && -n $2 ]] || { echo 'Поддерживается только --dns ИМЯ.' >&2;exit 2; };args=(--dns "$2");fi
 umask 077
 work=$(mktemp -d "$config_dir/.renew-XXXXXXXX")
@@ -22,6 +23,7 @@ chgrp sambaadm "$work";chmod 0750 "$work"
 install -d -o sambaadm -g sambaadm -m 0700 "$work/candidate"
 runuser -u sambaadm -- /usr/bin/sambaadm --config "$config_dir/config.yaml" certificates renew "${args[@]}" --output "$work/candidate/config.yaml"
 # Reuse the installed EnvironmentFile, without interpreting it as shell code.
+if [[ ${args[0]:-} == --if-due && ! -e "$work/candidate/config.yaml" ]];then exit 0;fi
 # systemd-run loads passwords using the same syntax as the real service.
 systemd-run --quiet --wait --pipe --collect --property=User=sambaadm --property=Group=sambaadm --property=EnvironmentFile=/etc/sambaadm/env /usr/bin/sambaadm --config "$work/candidate/config.yaml" serve --check
 install -d -m 0700 "$state_dir"

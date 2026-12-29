@@ -12,6 +12,7 @@ import (
 type Role string
 
 const (
+	RolePortal   Role = "portal"
 	RoleReadonly Role = "readonly"
 	RoleHelpdesk Role = "helpdesk"
 	RoleAdmin    Role = "admin"

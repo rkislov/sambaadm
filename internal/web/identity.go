@@ -52,6 +52,15 @@ func (s *Server) resolveLoginIdentity(ctx context.Context, client *ldapproto.Cli
 		return "", auth.RoleReadonly, "", fmt.Errorf("identity lookup: %w", err)
 	}
 	role = s.rbac.Resolve(entry.GetAttributeValues(ldapproto.AttrMemberOf))
+	if role == auth.RoleReadonly && s.cfg.Auth.PortalOnly {
+		role = auth.RolePortal
+		for _, g := range entry.GetAttributeValues(ldapproto.AttrMemberOf) {
+			if hasDN(s.cfg.Auth.Roles.Observers, g) {
+				role = auth.RoleReadonly
+				break
+			}
+		}
+	}
 	if raw := entry.GetRawAttributeValue("objectGUID"); len(raw) == 16 {
 		guid = hex.EncodeToString(raw)
 	}

@@ -13,6 +13,7 @@ done
 arch=$(uname -m)
 rpm -Uvh "$work/rpms/sambaadm-helper-0.31.0-alt1.$arch.rpm"
 /usr/bin/sambaadm-helper version
+test "$(stat -c '%a:%U:%G' /etc/sambaadm-managed)" == 755:root:root
 test "$(stat -c '%a:%U:%G' /etc/sambaadm-helper/config.yaml)" == 600:root:root
 test "$(stat -c '%a:%U:%G' /var/lib/sambaadm-helper)" == 700:root:root
 test ! -e /etc/systemd/system/multi-user.target.wants/sambaadm-helper.service

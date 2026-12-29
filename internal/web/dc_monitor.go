@@ -20,6 +20,8 @@ import (
 )
 
 type dcSnapshot struct {
+	Links                             []service.ReplNeighbor
+	Site                              string
 	Partners                          []string
 	Node, Helper, Replication, SYSVOL string
 	DNS, LDAP, Kerberos, LDAPS        bool
@@ -56,6 +58,7 @@ type monitorState struct {
 	domainSnapshot
 	Incidents map[string]string
 	Admins    []string
+	Critical  map[string][]string
 	Running   map[string]bool
 }
 
@@ -119,6 +122,7 @@ func (s *Server) observeDC(ctx context.Context, node string) dcSnapshot {
 		wg.Go(func() {
 			if r, err := s.svcs.Repl.StatusFor(ctx, node); err == nil {
 				out.Replication = r.Health
+				out.Links = r.Neighbors
 				for _, neighbor := range r.Neighbors {
 					if neighbor.Health == "degraded" {
 						out.Partners = append(out.Partners, neighbor.Partner+" · "+neighbor.Partition+" · "+neighbor.ResultDescription)
@@ -246,6 +250,7 @@ func (s *Server) scanDomain(ctx context.Context, m *monitorState) {
 		probeNodes(len(nodes), func(i int) { m.Nodes[i] = s.observeDC(ctx, nodes[i]) })
 		m.inspectNodes()
 		s.detectFailures(ctx, m)
+		s.inspectDomain(ctx, m)
 	}
 	if s.svcs != nil {
 		if s.svcs.Domain != nil {

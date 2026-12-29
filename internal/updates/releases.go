@@ -110,6 +110,9 @@ func (r Release) Download(ctx context.Context, dir string, helper bool, arch str
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
+	if err = r.signedAsset(ctx, a); err != nil {
+		return err
+	}
 	body, err := get(ctx, Repo+"/releases/download/"+r.Tag+"/"+name)
 	if err != nil {
 		return err

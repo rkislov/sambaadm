@@ -63,6 +63,7 @@ type Server struct {
 	cfg                 *config.Config
 	svcs                *service.Services
 	sessions            *auth.Store
+	factorKeys          map[string]string
 	rbac                *auth.RBAC
 	ldap                *ldapproto.Client
 	audit               *audit.Logger
@@ -105,6 +106,10 @@ func New(opts Options) (*Server, error) {
 	}).ParseFS(assets, "templates/*.html", "templates/*/*.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
+	}
+	s.factorKeys, err = opts.Config.Auth.FactorKeys()
+	if err != nil {
+		return nil, err
 	}
 	if opts.Config.Auth.SSO.Enabled {
 		if !strings.EqualFold(opts.Config.Auth.SSO.Realm, dnsFromBaseDN(opts.Config.LDAP.BaseDN)) {
@@ -269,6 +274,8 @@ func (s *Server) buildRouter() chi.Router {
 		r.Get("/backups/{id}/objects/{guid}/preview", s.handleAPIObjectBackups)
 		r.Post("/backups/{id}/objects/{guid}/restore", s.handleAPIObjectBackups)
 		r.Get("/me", s.handleSelfGet)
+		r.Get("/me/access", s.handleAccess)
+		r.Post("/me/access", s.handleAccess)
 		r.Put("/me", s.handleSelfUpdate)
 		r.Get("/me/photo", s.handleSelfPhotoGet)
 		r.Post("/me/photo", s.handleSelfPhotoSet)
@@ -365,6 +372,7 @@ func (s *Server) buildRouter() chi.Router {
 		r.Post("/shares/{name}/param", s.handleAPIShareParam)
 		r.Get("/users", s.handleAPIUsers)
 		r.Get("/operations/{section}", s.operationsAPI)
+		r.Get("/infra-search", s.infraSearch)
 		r.Get("/control/{section}", s.controlAPI)
 		r.Post("/control/{section}", s.controlAPI)
 		r.Post("/operations/{section}", s.operationsAPI)
@@ -595,6 +603,7 @@ func (s *Server) page(r *http.Request, titleKey string, content any) pageData {
 	if sess != nil {
 		pd.SSOUser = sess.AuthMethod == "kerberos"
 		pd.User = sess.Username
+		pd.Preferences = notificationDigest([]string{s.cfg.LDAP.BaseDN, sess.ObjectGUID, sess.Username})
 		pd.Role = sess.Role
 		if auth.CanAdmin(sess.Role) {
 			s.release.mu.Lock()
@@ -610,8 +619,10 @@ func (s *Server) page(r *http.Request, titleKey string, content any) pageData {
 }
 
 type pageData struct {
+	Preferences     string
 	AvailableUpdate string
 	HostNode        string
+	TOTPEnabled     bool
 	SSOEnabled      bool
 	SSOAuto         bool
 	SSOUser         bool

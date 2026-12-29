@@ -8,6 +8,19 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sambaadm-control-'));
 const Node = 'dc01.example.org',
   At = new Date().toISOString();
 const fixtures = {
+  tasks: [],
+  rights: [{ Share: 'office', Principal: '@staff', Rule: 'write list', Risk: true }],
+  map: {
+    At,
+    Nodes: [{ Node, Site: 'Office', LDAP: true, LDAPS: true, Partners: ['dc02'] }],
+    Events: [{ At, Kind: 'spray', Message: 'DC' }],
+  },
+  recovery: { Jobs: [{ At, Node, Verified: true, ID: 'backup' }] },
+  pki: { Items: [{ Name: 'LDAPS', Subject: Node, Until: At }] },
+  policies: {
+    Policies: [{ guid: 'one', displayName: 'Linux' }],
+    Versions: [{ ID: 'v1', GUID: 'one', Scope: 'Machine', Version: 1, At, Actor: 'test' }],
+  },
   score: [
     {
       Data: {
@@ -82,6 +95,16 @@ const fixtures = {
         if (body.Action) {
           assert.ok(req.headers()['x-csrf-token']);
           actions.push(body.Action);
+          if (body.Action === 'read' || body.Action === 'live')
+            return route.fulfill({
+              json: {
+                ID: 'v1',
+                GUID: 'one',
+                Scope: 'Machine',
+                Revision: 'v2',
+                Settings: { one: { Label: 'Audit', State: body.Action === 'read' ? 'enabled' : 'disabled' } },
+              },
+            });
           if (body.Action === 'preview')
             return route.fulfill({
               json: { ID: 'abc', Rows: [{ Login: 'user1', Plan: { state: 'ready' } }] },
@@ -100,6 +123,25 @@ const fixtures = {
       await p.waitForSelector('[data-control][aria-busy=false]');
       assert.equal(await p.locator('#control-message').innerText(), '', k);
       assert.ok((await p.locator('#control-body').innerText()).length > 0, k);
+      if (k === 'map') {
+        await p.locator('.domain-clusters button').first().click();
+        await p.getByText('Партнёры репликации').waitFor();
+        await p.getByLabel('Поиск по событиям').fill('other');
+        await p.locator('#control-body').getByText('Нет записей').waitFor();
+        await p.locator('.my-settings summary').click();
+        await p.getByLabel('Тёмная тема').check();
+        assert.ok(await p.locator('html.night').count());
+        await p.getByLabel('Тёмная тема').uncheck();
+        await p.locator('.my-settings summary').click();
+      }
+      if (k === 'rights') {
+        await p.locator('#control-tools button').click();
+        await p.getByText('@staff').waitFor();
+      }
+      if (k === 'policies') {
+        await p.getByText('Сравнить', { exact: true }).click();
+        await p.getByText('Восстановить', { exact: true }).waitFor();
+      }
       if (k === 'incidents') await p.getByText('Сохранить', { exact: true }).click();
       if (k === 'person')
         for (const title of ['Группы', 'SMB', 'GPO', 'Хронология'])
@@ -126,7 +168,7 @@ const fixtures = {
       await p.setViewportSize({ width: 1366, height: 880 });
     }
     assert.deepEqual(errors, []);
-    assert.deepEqual(actions, ['edit', 'preview', 'inventory']);
+    assert.deepEqual(actions, ['inspect', 'read', 'live', 'edit', 'preview', 'inventory']);
     console.log('Control pages OK');
   } finally {
     await browser.close();

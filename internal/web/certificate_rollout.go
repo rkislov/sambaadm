@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -142,18 +143,20 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var in struct {
-		Action  string `json:"action"`
-		ID      string `json:"id"`
-		Node    string `json:"node"`
-		Years   string `json:"years"`
-		Confirm bool   `json:"confirm"`
-		RenewCA bool   `json:"renewCA"`
+		Issued   map[string]string `json:"issued"`
+		External bool              `json:"external"`
+		Action   string            `json:"action"`
+		ID       string            `json:"id"`
+		Node     string            `json:"node"`
+		Years    string            `json:"years"`
+		Confirm  bool              `json:"confirm"`
+		RenewCA  bool              `json:"renewCA"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in); err != nil {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&in); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "invalid request"})
 		return
 	}
-	if in.Action != "plan" && in.Action != "apply" && in.Action != "rollback" {
+	if in.Action != "import" && in.Action != "plan" && in.Action != "apply" && in.Action != "rollback" {
 		writeJSON(w, 400, map[string]string{"error": "invalid rollout action"})
 		return
 	}
@@ -169,6 +172,21 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 		}
 	}
 	switch in.Action {
+	case "import":
+		job, e := s.loadCertificateRollout(in.ID)
+		ca, _, ce := s.externalAuthority()
+		if e != nil || ce != nil || job.Actor != sessionFrom(r).Username || importIssued(job, ca, in.Issued) != nil {
+			writeJSON(w, 409, map[string]string{"error": "Проверьте срок плана, УЦ, имена узлов и соответствие сертификатов запросам"})
+			return
+		}
+		if e = s.saveCertificateRollout(job); e != nil {
+			apiResult(w, nil, e)
+			return
+		}
+		if s.audit != nil {
+			s.audit.Success(job.Actor, "certificate.rollout.import", job.ID, r.RemoteAddr)
+		}
+		writeJSON(w, 200, job)
 	case "plan":
 		years, e := certificateYears(in.Years)
 		if e != nil {
@@ -202,7 +220,15 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 		}
 		sort.Slice(job.Nodes, func(i, j int) bool { return job.Nodes[i].Node < job.Nodes[j].Node })
 		s.certMu.Lock()
-		ca, key, caPEM, _, e := s.certificateAuthorityForYears(years, in.RenewCA)
+		var ca *x509.Certificate
+		var key *ecdsa.PrivateKey
+		var caPEM []byte
+		if in.External {
+			ca, caPEM, e = s.externalAuthority()
+			job.Status = "awaiting-ca"
+		} else {
+			ca, key, caPEM, _, e = s.certificateAuthorityForYears(years, in.RenewCA)
+		}
 		s.certMu.Unlock()
 		if e != nil {
 			apiResult(w, nil, e)
@@ -231,6 +257,10 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 					node.Error = parseErr.Error()
 				} else if parseErr = csr.CheckSignature(); parseErr != nil {
 					node.Error = parseErr.Error()
+				} else if in.External {
+					if len(csr.DNSNames) != 1 || csr.DNSNames[0] != node.Node {
+						node.Error = "CSR другого узла"
+					}
 				} else {
 					node.Certificate, parseErr = signLDAPCertificate(ca, key, node.Node, csr.PublicKey, years)
 					if parseErr != nil {

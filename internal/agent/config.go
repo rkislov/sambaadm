@@ -50,3 +50,16 @@ func (c Config) Validate() error {
 	}
 	return nil
 }
+
+// WorkstationMethod limits both the management client and the helper.
+// In particular, never route domain credentials to an employee machine.
+func WorkstationMethod(method string) bool {
+	if credentialMethod(method) {
+		return false
+	}
+	switch method {
+	case "health", "host.inventory", "fleet.dependencies", "fleet.inventory", "fleet.plan", "fleet.apply":
+		return true
+	}
+	return false
+}

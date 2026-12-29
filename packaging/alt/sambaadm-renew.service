@@ -1,0 +1,9 @@
+[Unit]
+Description=Renew local sambaadm HTTPS certificate when due
+ConditionPathExists=/etc/sambaadm/config.yaml
+After=network-online.target
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/sbin/sambaadm-renew-certificates --if-due

@@ -24,10 +24,11 @@
       <label>{{t .Lang "login.password"}}
         <input type="password" name="password" autocomplete="current-password" required>
       </label>
+      {{if .TOTPEnabled}}<label>Одноразовый код TOTP<input type="text" name="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code"></label>{{end}}
       <details class="login-advanced" {{if or .LegacyCN .SkipLDAPVerify}}open{{end}}><summary>Расширенные параметры</summary>
         <label class="session-auth-choice"><input type="checkbox" name="helper_auth" value="session" {{if .HelperSession}}checked{{end}}><span>Моя учётная запись для SYSVOL через helper<small>Пароль хранится зашифрованным в памяти до выхода или окончания сессии.</small></span></label>
         <label class="session-auth-choice"><input type="checkbox" name="ldap_legacy_cn" value="allow" {{if .LegacyCN}}checked{{end}}><span>Разрешить LDAP-сертификат без SAN с точным CN<small>Только для этой сессии. Доверие к CA, срок действия и имя контроллера проверяются. Сертификат с другим SAN не принимается.</small></span></label>
-        <label class="session-auth-choice"><input type="checkbox" name="ldap_skip_verify" value="allow" {{if .SkipLDAPVerify}}checked{{end}}><span>Не проверять LDAP-сертификат (только для теста)<small>Только для этой сессии. Отключает проверки CA, имени и срока действия. Соединение остаётся зашифрованным, но подлинность сервера не подтверждается: возможен перехват пароля. Проверка сертификатов helper не меняется.</small></span></label>
+        {{if not .TOTPEnabled}}<label class="session-auth-choice"><input type="checkbox" name="ldap_skip_verify" value="allow" {{if .SkipLDAPVerify}}checked{{end}}><span>Не проверять LDAP-сертификат (только для теста)<small>Только для этой сессии. Отключает проверки CA, имени и срока действия. Соединение остаётся зашифрованным, но подлинность сервера не подтверждается: возможен перехват пароля. Проверка сертификатов helper не меняется.</small></span></label>{{end}}
       </details>
       <button type="submit">{{t .Lang "login.submit"}}</button>
     </form>

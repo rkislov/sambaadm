@@ -13,12 +13,15 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/go-ldap/ldap/v3"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	ldapproto "sambaadm/internal/ldap"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -44,6 +47,7 @@ type helperInstallNode struct {
 	Error       string   `json:"error,omitempty"`
 }
 type helperInstallJob struct {
+	OU      string              `json:"ou,omitempty"`
 	Target  string              `json:"target,omitempty"`
 	ID      string              `json:"id"`
 	Actor   string              `json:"actor"`
@@ -197,6 +201,39 @@ func validateHelperInstallNodes(nodes []string, newNode, domain string, dcs []se
 	return nil
 }
 
+func (s *Server) stationNodes(ctx context.Context, ou string) ([]string, error) {
+	dir, e := ldap.ParseDN(ou)
+	base, f := ldap.ParseDN(s.cfg.LDAP.BaseDN)
+	if e != nil || f != nil || !base.AncestorOfFold(dir) || len(s.cfg.Server.Workstations) == 0 || !strings.HasPrefix(s.cfg.LDAP.URI, "ldaps://") {
+		return nil, errOperation
+	}
+	if _, e = s.ldap.SearchOne(ctx, ldapproto.SearchOptions{BaseDN: ou, Scope: ldapproto.ScopeBase(), Filter: "(objectClass=organizationalUnit)", Attributes: []string{"dn"}}); e != nil {
+		return nil, errOperation
+	}
+	dcs, e := s.svcs.Sites.Controllers(ctx)
+	if e != nil || len(dcs) == 0 {
+		return nil, errOperation
+	}
+	rows, e := s.ldap.Search(ctx, ldapproto.SearchOptions{BaseDN: ou, Scope: ldapproto.ScopeSubtree(), Filter: "(&(objectClass=computer)(dNSHostName=*))", Attributes: []string{"dNSHostName", "userAccountControl"}})
+	if e != nil {
+		return nil, errOperation
+	}
+	domain := "." + strings.ToLower(dnsFromBaseDN(s.cfg.LDAP.BaseDN))
+	var out []string
+	for _, row := range rows {
+		name := strings.ToLower(row.GetAttributeValue("dNSHostName"))
+		uac, err := strconv.ParseUint(row.GetAttributeValue("userAccountControl"), 10, 32)
+		if err != nil || uac&0x1000 == 0 || uac&(0x2|0x2000|0x4000000) != 0 || !enrollmentDNS(name) || !strings.HasSuffix(name, domain) || !slices.Contains(s.cfg.Server.Workstations, name) {
+			continue
+		}
+		if slices.ContainsFunc(dcs, func(d service.Controller) bool { return strings.EqualFold(name, d.DNS) }) {
+			continue
+		}
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return slices.Compact(out), nil
+}
 func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 	if !requireRole(w, r, auth.CanAdmin) {
 		return
@@ -230,6 +267,7 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		UpdateOnly   bool     `json:"updateOnly"`
+		OU           string   `json:"ou"`
 		NewNode      string   `json:"newNode"`
 		Action       string   `json:"action"`
 		ID           string   `json:"id"`
@@ -247,6 +285,15 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": "Некорректный запрос"})
 		return
 	}
+	if in.Action == "stations" {
+		names, e := s.stationNodes(r.Context(), in.OU)
+		if e != nil {
+			writeJSON(w, 400, map[string]string{"error": "Проверьте DN подразделения, LDAPS и server.workstations"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"names": names})
+		return
+	}
 	if in.Action == "probe" {
 		if len(in.Nodes) == 0 || len(in.Nodes) > 16 {
 			writeJSON(w, 400, map[string]string{"error": "Выберите от 1 до 16 контроллеров"})
@@ -261,7 +308,17 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 		}
 		var target string
 		var err error
-		if in.UpdateOnly {
+		if in.OU != "" {
+			names, e := s.stationNodes(r.Context(), in.OU)
+			if e != nil || in.NewNode != "" || in.UpdateOnly {
+				err = errOperation
+			}
+			for i, n := range in.Nodes {
+				if !slices.Contains(names, n) || slices.Contains(in.Nodes[:i], n) {
+					err = errOperation
+				}
+			}
+		} else if in.UpdateOnly {
 			target = updates.Current()
 			if in.NewNode != "" || !updates.Stable(target) {
 				writeJSON(w, 400, map[string]string{"error": "Нужна релизная панель и зарегистрированные узлы"})
@@ -280,7 +337,7 @@ func (s *Server) handleHelperInstall(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
-		j := &helperInstallJob{Target: target, ID: uuid.NewString(), Actor: actor, Created: time.Now().UTC(), Status: "ready", Port: in.Port, Nodes: []helperInstallNode{}}
+		j := &helperInstallJob{OU: in.OU, Target: target, ID: uuid.NewString(), Actor: actor, Created: time.Now().UTC(), Status: "ready", Port: in.Port, Nodes: []helperInstallNode{}}
 		j.Nodes = make([]helperInstallNode, len(in.Nodes))
 		var probes sync.WaitGroup
 		for i, n := range in.Nodes {
@@ -533,10 +590,16 @@ func (s *Server) prepareInstallRegistration(node, csrPEM string, fileServer ...b
 		return nil, e
 	}
 	caPath := filepath.Join(dir, fmt.Sprintf("%x.pem", sha256.Sum256(ca)))
-	entry := agent.Node{Name: node, Transport: "https", Endpoint: "https://" + node + ":8444", CACert: caPath}
+	entry := agent.Node{Workstation: len(fileServer) > 1 && fileServer[1], Name: node, Transport: "https", Endpoint: "https://" + node + ":8444", CACert: caPath}
 	found := false
 	for i, n := range c.Nodes {
+		if n.Workstation && strings.EqualFold(n.Name, c.HostNode) && !entry.Workstation {
+			c.HostNode = node
+		}
 		if n.Name == node {
+			if n.Workstation != entry.Workstation {
+				return nil, fmt.Errorf("Для смены профиля сначала удалите прежнюю привязку helper")
+			}
 			c.Nodes[i] = entry
 			found = true
 		}
@@ -587,7 +650,7 @@ func (s *Server) prepareInstallRegistration(node, csrPEM string, fileServer ...b
 		files["domain-ca.pem"] = certificates
 		ldapSettings["ca_cert"] = "/etc/sambaadm-helper/domain-ca.pem"
 	}
-	payload, e := json.MarshalIndent(map[string]any{"helper": map[string]any{"node": node, "trusted_keys": []string{"/etc/sambaadm-helper/management.pub"}, "listen": ":8444", "tls": map[string]string{"cert": "/etc/sambaadm-helper/tls.crt", "key": "/etc/sambaadm-helper/tls.key"}, "sysvol_prefix": domain + "/Policies", "backup_root": "/var/lib/sambaadm-helper/backups", "state_dir": "/var/lib/sambaadm-helper"}, "ldap": ldapSettings, "samba": map[string]string{"shares_root": "/srv/samba"}, "audit": map[string]string{"file": "/var/log/sambaadm-helper/audit.log"}}, "", "  ")
+	payload, e := json.MarshalIndent(map[string]any{"helper": map[string]any{"node": node, "workstation": entry.Workstation, "trusted_keys": []string{"/etc/sambaadm-helper/management.pub"}, "listen": ":8444", "tls": map[string]string{"cert": "/etc/sambaadm-helper/tls.crt", "key": "/etc/sambaadm-helper/tls.key"}, "sysvol_prefix": domain + "/Policies", "backup_root": "/var/lib/sambaadm-helper/backups", "state_dir": "/var/lib/sambaadm-helper"}, "ldap": ldapSettings, "samba": map[string]string{"shares_root": "/srv/samba"}, "audit": map[string]string{"file": "/var/log/sambaadm-helper/audit.log"}}, "", "  ")
 	if e != nil {
 		return nil, e
 	}
@@ -630,6 +693,12 @@ func installTar(files map[string][]byte) ([]byte, error) {
 }
 func (s *Server) installOneHelper(ctx context.Context, j *helperInstallJob, i int, user, password, rootPassword string, signer ssh.Signer, replace bool) error {
 	node := j.Nodes[i]
+	if j.OU != "" {
+		names, err := s.stationNodes(ctx, j.OU)
+		if err != nil || !slices.Contains(names, node.Node) {
+			return errors.New("Состав подразделения изменился")
+		}
+	}
 	var client *ssh.Client
 	var e error
 	if signer != nil {
@@ -694,6 +763,9 @@ func (s *Server) installOneHelper(ctx context.Context, j *helperInstallJob, i in
 	// Preflight is separate from installation: never alter a configured foreign helper silently.
 	preflight := "set -eu\ncommand -v apt-get >/dev/null || { echo Настройте репозитории ALT Linux; exit 1; }\nrepo_log=$(mktemp)\ntrap 'rm -f -- \"$repo_log\"' EXIT\nif ! apt-get update >\"$repo_log\" 2>&1; then cat \"$repo_log\"; echo Настройте доступные репозитории ALT Linux; exit 1; fi\nif grep -E '^(Err|E:|W:.*(failed|fetch|resolve))|Some index files failed' \"$repo_log\"; then echo Настройте доступные репозитории ALT Linux; exit 1; fi\nfor package in coreutils systemd shadow-utils openssl python3; do apt-cache policy \"$package\" | grep -E 'Candidate:.*[^[:space:]]' | grep -v '(none)' >/dev/null || { echo Недоступен пакет \"$package\". Настройте репозитории; exit 1; }; done\nif [ -s /etc/sambaadm-helper/config.yaml ]; then echo SAMBAADM_EXISTING; fi\ncommand -v rpm >/dev/null\ncommand -v systemctl >/dev/null\n\n"
 	preflight += "case \"$(testparm -s --parameter-name='server role' 2>/dev/null || :)\" in 'member server') printf '\\nSAMBAADM_ROLE=member\\n';; esac\n"
+	if j.OU != "" {
+		preflight += "test ! -e /var/lib/samba/private/sam.ldb || exit 1\n"
+	}
 	before, e := bootstrap.Su(ctx, client, preflight, rootPassword, nil)
 	if e != nil {
 		return fmt.Errorf("Повышение прав su - или проверка зависимостей не выполнены: %s", redactInstall(before, password, rootPassword))
@@ -739,7 +811,7 @@ func (s *Server) installOneHelper(ctx context.Context, j *helperInstallJob, i in
 		return fmt.Errorf("Не получен CSR узла")
 	}
 	isMember := strings.Contains("\n"+strings.ReplaceAll(before, "\r", ""), "\nSAMBAADM_ROLE=member\n")
-	p, e := s.prepareInstallRegistration(node.Node, strings.ReplaceAll(stage[start:], "\r", ""), isMember)
+	p, e := s.prepareInstallRegistration(node.Node, strings.ReplaceAll(stage[start:], "\r", ""), isMember || j.OU != "", j.OU != "")
 	if e != nil {
 		return e
 	}

@@ -55,7 +55,24 @@ func (s *Server) handleAPIGPOALTSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sess := sessionFrom(r)
-	result, err := s.svcs.GPO.SetALTSetting(r.Context(), chi.URLParam(r, "gpo"), change, sess.Username, r.RemoteAddr)
+	guid := chi.URLParam(r, "gpo")
+	if s.cfg.Server.PolicyHistory {
+		db, e := s.db(r.Context())
+		if e != nil {
+			writeJSON(w, 503, map[string]string{"error": "Хранилище версий недоступно"})
+			return
+		}
+		scope := change.Scope
+		if scope == "" {
+			scope = "Machine"
+		}
+		_, e = s.policyCenter(r.Context(), db, controlInput{Action: "snapshot", Kind: scope, Label: guid, Revision: change.Revision}, employeeActor(r))
+		if e != nil {
+			editorError(w, e)
+			return
+		}
+	}
+	result, err := s.svcs.GPO.SetALTSetting(r.Context(), guid, change, sess.Username, r.RemoteAddr)
 	if err != nil {
 		editorError(w, err)
 		return

@@ -235,3 +235,76 @@ func TestIntegrationControlPeople(t *testing.T) {
 	}
 	run("offboard", "")
 }
+
+func TestIntegrationTemporaryGrant(t *testing.T) {
+	if os.Getenv("SAMBAADM_IT") != "1" || os.Getenv("SAMBAADM_IT_MUTATE") != "SAMBAADM.TEST" {
+		t.Skip("requires disposable Samba lab")
+	}
+	s := testWorkspaceServer(t)
+	s.cfg.LDAP = config.LDAPConfig{URI: os.Getenv("SAMBAADM_IT_URI"), BaseDN: "DC=sambaadm,DC=test", Bind: config.BindConfig{User: os.Getenv("SAMBAADM_IT_USER"), Type: "simple", PasswordEnv: "SAMBAADM_PASSWORD"}}
+	s.ldap = ldapproto.NewServiceClient(s.cfg.LDAP, s.cfg.BindPassword)
+	defer s.ldap.Close()
+	s.cfg.Server.SettingsDir = t.TempDir()
+	logger, err := audit.New(filepath.Join(t.TempDir(), "audit.log"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer logger.Close()
+	s.audit = logger
+	s.svcs = service.NewWithOptions(s.ldap, s.audit, service.ServiceOptions{Username: s.cfg.LDAP.Bind.User, Password: s.cfg.BindPassword})
+	ctx := t.Context()
+	db, e := s.db(ctx)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.CloseOperations()
+	login := "grant" + time.Now().Format("150405")
+	g, e := s.svcs.Groups.Create(ctx, service.CreateGroupInput{Name: login + "group", Scope: "global", Category: "security"}, "test", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.svcs.Groups.Delete(ctx, g.SAMAccountName, "test", "")
+	ou, e := s.svcs.OU.Create(ctx, service.CreateOUInput{Name: login + "staff"}, "test", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.svcs.OU.Delete(ctx, ou.DN, "test", "")
+	u, e := s.svcs.Users.Create(ctx, service.CreateUserInput{Login: login, Password: "Only-For-Lab-9!" + login, Enabled: true}, "test", "")
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer s.svcs.Users.Delete(ctx, login, "test", "")
+	s.cfg.Auth.Roles.Admins = []string{"CN=Domain Admins,CN=Users," + s.cfg.LDAP.BaseDN}
+	s.cfg.Auth.AccessGroups = []string{g.DN}
+	dn, _, guid, e := s.resolveLoginIdentity(ctx, s.ldap, u.SAMAccountName)
+	if e != nil || len(guid) != 32 {
+		t.Fatal(e, guid)
+	}
+	q := accessRequest{UserID: guid, ID: "case", Login: login, DN: dn, Group: g.DN, Status: "pending", Days: 1}
+	if present, e := s.accessTarget(ctx, &q, true); present || e != nil {
+		t.Fatal(present, e)
+	}
+	if e = saveRequest(ctx, db, &q); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.changeAccess(ctx, db, q, "approve", "test", ""); e != nil {
+		t.Fatal(e)
+	}
+	if present, e := s.accessTarget(ctx, &q, false); !present || e != nil {
+		t.Fatal("not granted", e)
+	}
+	if e = s.svcs.Users.Move(ctx, login, ou.DN, "test", ""); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.svcs.Users.Disable(ctx, login, "test", ""); e != nil {
+		t.Fatal(e)
+	}
+	s.expireAccess(ctx, db, time.Now().Add(25*time.Hour))
+	if present, e := s.accessTarget(ctx, &q, false); present || e != nil {
+		t.Fatal("not revoked", e)
+	}
+	var final accessRequest
+	if _, e = db.Get(ctx, "access", q.ID, &final); e != nil || final.Status != "revoked" {
+		t.Fatal(e, final)
+	}
+}

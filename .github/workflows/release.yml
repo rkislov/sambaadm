@@ -108,6 +108,23 @@ jobs:
           cd dist
           sha256sum sambaadm-* caja-smb-previous-versions-*.rpm > SHA256SUMS
           sha256sum -c SHA256SUMS
+      - name: Sign release checksums with the configured Ed25519 key
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        env:
+          SIGNING_KEY: ${{ secrets.RELEASE_ED25519_PEM }}
+        run: |
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "::warning::Release signing key not configured"
+            exit 0
+          fi
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          unset SIGNING_KEY
+          openssl pkeyutl -sign -inkey "$key" -rawin -in dist/SHA256SUMS -out dist/SHA256SUMS.sig
+          test "$(wc -c < dist/SHA256SUMS.sig)" -eq 64
+          chmod 0644 dist/SHA256SUMS.sig
       - uses: actions/upload-artifact@v4
         with:
           name: release-verified

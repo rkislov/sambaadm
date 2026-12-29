@@ -281,6 +281,14 @@ func TestFileServerHelperUsesDomainLDAPS(t *testing.T) {
 	if cfg.LDAP.URI != s.cfg.LDAP.URI || !cfg.LDAP.Legacy {
 		t.Fatal("member helper incorrectly expects local LDAP", cfg)
 	}
+	station, err := s.prepareInstallRegistration("pc.example.com", csr, true, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload struct{ Helper struct{ Workstation bool } }
+	if err = json.Unmarshal(station.files["config.yaml"], &payload); err != nil || !payload.Helper.Workstation || !station.config.Nodes[0].Workstation {
+		t.Fatal("station profile missing")
+	}
 	s.cfg.LDAP.URI = "ldap://dc.example.com"
 	if _, err = s.prepareInstallRegistration("fs.example.com", csr, true); err == nil {
 		t.Fatal("member LDAP configuration lost TLS")

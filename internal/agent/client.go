@@ -26,12 +26,13 @@ import (
 type Node struct {
 	dialAddress string // internal pin; never loaded from configuration or API input
 
-	Name       string `mapstructure:"name"`
-	Transport  string `mapstructure:"transport"`
-	Endpoint   string `mapstructure:"endpoint"`
-	SSHKey     string `mapstructure:"ssh_key"`
-	KnownHosts string `mapstructure:"known_hosts"`
-	CACert     string `mapstructure:"ca_cert"`
+	Workstation bool   `mapstructure:"workstation" json:",omitempty"`
+	Name        string `mapstructure:"name"`
+	Transport   string `mapstructure:"transport"`
+	Endpoint    string `mapstructure:"endpoint"`
+	SSHKey      string `mapstructure:"ssh_key"`
+	KnownHosts  string `mapstructure:"known_hosts"`
+	CACert      string `mapstructure:"ca_cert"`
 }
 type Config struct {
 	PrivateKey string `mapstructure:"private_key"`
@@ -162,6 +163,9 @@ func (c *Client) call(ctx context.Context, name, method string, in, out any, add
 	}
 	if node == nil {
 		return fmt.Errorf("no sambaadm-helper configured for node %q", name)
+	}
+	if node.Workstation && !WorkstationMethod(method) {
+		return fmt.Errorf("method unavailable on a workstation")
 	}
 	if address != "" {
 		copyNode := *node

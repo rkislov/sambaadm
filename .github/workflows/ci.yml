@@ -9,12 +9,25 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: sambaadm_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sambaadm_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
       - name: Test
+        env:
+          SAMBAADM_TEST_PG_DSN: postgres://postgres:local-ci-only@127.0.0.1:${{ job.services.postgres.ports[5432] }}/sambaadm_test?sslmode=disable
         run: go test -race ./...
       - name: Domain deployment repository and mutation gates
         run: |
@@ -142,6 +155,8 @@ jobs:
         run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/helper-log-pagination.cjs
       - name: Shared compact action menus
         run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/compact-actions.cjs
+      - name: Portal access request and revocation
+        run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/self-access.cjs
       - name: Avatar upload and client resize
         run: NODE_PATH="$RUNNER_TEMP/browser/node_modules" node testdata/web/self-photo.cjs
       - name: Compact controls and complete policy tree

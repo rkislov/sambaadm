@@ -27,12 +27,14 @@ import (
 
 type FleetInput struct{ Action, Target, Value, Revision string }
 type FleetResult struct {
-	LDAPStrong, Signing, Samba, Routes, RAID, Updates, Repo string
-	Network, SMART, Disks                                   []string
-	Summary, Revision, Policy, OS, CPU                      string
-	RAM, Disk, FreeDisk                                     uint64
-	Packages                                                []string
-	Units                                                   []ServiceUnit
+	Serial, Sessions, Load, Memory                                  string
+	Admins, Thermal                                                 []string
+	MinSMB, LDAPStrong, Signing, Samba, Routes, RAID, Updates, Repo string
+	Network, SMART, Disks                                           []string
+	Summary, Revision, Policy, OS, CPU                              string
+	RAM, Disk, FreeDisk                                             uint64
+	Packages                                                        []string
+	Units                                                           []ServiceUnit
 }
 type FleetClock struct {
 	Time   time.Time
@@ -75,6 +77,7 @@ func fleetClock(ctx context.Context) FleetClock {
 
 func FleetOptions() map[string][]string {
 	return map[string][]string{
+		"station": {"lock", "gpupdate", "reboot", "poweroff", "remove-zabbix-agent"},
 		"package": {"chrony", "gpupdate", "audit", "rsyslog", "zabbix-agent", "ca-certificates"},
 		"service": {"chronyd.service", "cups.service", "rsyslog.service", "zabbix-agent.service", "gpupdate.timer"},
 		"action":  {"start", "restart", "stop", "enable", "disable"},
@@ -101,6 +104,7 @@ func fleetInventory(ctx context.Context, cfg *config.Config) FleetResult {
 		slices.Sort(out.Packages)
 	}
 	inspectFleet(ctx, &out)
+	stationInventory(ctx, &out)
 	out.Units = observeHostServices(ctx, cfg).Services
 	for _, unit := range FleetOptions()["service"] {
 		if value, e := systemd.Run(ctx, "show", "-p", "LoadState,ActiveState", "--value", unit); e == nil {
@@ -127,6 +131,10 @@ const fleetDir = "/etc/sambaadm-managed"
 
 func fleetFile(in FleetInput) (string, string, error) {
 	switch in.Action {
+	case "profile":
+		if len(in.Value) > 0 && len(in.Value) <= 16384 && !strings.ContainsAny(in.Value, "\x00\r\x1b") {
+			return fleetDir + "/profile.conf", in.Value, nil
+		}
 	case "repository":
 		const path = "/etc/apt/sources.list.d/sambaadm.list"
 		if in.Value == "off" {
@@ -208,6 +216,12 @@ func runFleet(ctx context.Context, cfg *config.Config, method string, in FleetIn
 	options := FleetOptions()
 	var apply func() error
 	switch in.Action {
+	case "station":
+		var err error
+		out.Summary, apply, err = stationPlan(ctx, cfg, in)
+		if err != nil {
+			return out, err
+		}
 	case "time":
 		h, err := newTimeHost(cfg)
 		if err != nil {
@@ -268,7 +282,7 @@ func runFleet(ctx context.Context, cfg *config.Config, method string, in FleetIn
 		}
 		out.Summary = in.Value + " " + in.Target + "\n" + info
 		apply = func() error { _, err := systemd.Run(ctx, in.Value, in.Target); return err }
-	case "ca", "banner", "ssh", "repository":
+	case "ca", "profile", "banner", "ssh", "repository":
 		path, value, e := fleetFile(in)
 		if e != nil {
 			return out, e
@@ -296,7 +310,7 @@ func runFleet(ctx context.Context, cfg *config.Config, method string, in FleetIn
 			key, _, _, _, _ := ssh.ParseAuthorizedKey([]byte(value))
 			out.Summary += "\n" + ssh.FingerprintSHA256(key)
 		}
-		if in.Action == "banner" || in.Action == "repository" {
+		if in.Action == "profile" || in.Action == "banner" || in.Action == "repository" {
 			out.Summary += "\n" + value
 		}
 		apply = func() error {
@@ -328,6 +342,9 @@ func runFleet(ctx context.Context, cfg *config.Config, method string, in FleetIn
 			return FleetResult{}, err
 		}
 		out.Summary = "Выполнено"
+		if in.Action == "station" {
+			out.Summary = "Запрос передан systemd. Проверьте состояние узла и результат запуска"
+		}
 	}
 	return out, nil
 }

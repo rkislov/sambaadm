@@ -41,9 +41,14 @@ type controlInput struct {
 }
 
 var controlPages = map[string]string{
-	"incidents": "Инциденты", "score": "Оценка безопасности", "person": "Карточка сотрудника", "people": "Кадровые операции", "automation": "Планировщик", "history": "История и графики", "systems": "Парк Linux", "support": "Самодиагностика", "domains": "Домены",
+	"tasks":    "Задачи",
+	"rights":   "Матрица доступа",
+	"pki":      "Сертификаты",
+	"recovery": "Восстановление",
+	"policies": "Версии GPO",
+	"map":      "Карта домена", "incidents": "Инциденты", "score": "Оценка безопасности", "person": "Карточка сотрудника", "people": "Кадровые операции", "automation": "Планировщик", "history": "История и графики", "systems": "Парк Linux", "support": "Самодиагностика", "domains": "Домены",
 }
-var historyTypes = []string{"sample", "event", "job", "delivery", "configuration", "change", "score", "batch", "note"}
+var historyTypes = []string{"sample", "event", "job", "delivery", "configuration", "change", "score", "batch", "note", "accessHistory"}
 
 func (s *Server) db(ctx context.Context) (*opsdb.Store, error) {
 	s.center.mu.Lock()
@@ -65,8 +70,23 @@ func (s *Server) CloseOperations() {
 		s.center.db = nil
 	}
 }
+
+// Observers may read the last samples only. They cannot trigger a scan or mutate an incident.
+func (s *Server) controlAccess(w http.ResponseWriter, r *http.Request) bool {
+	sess := sessionFrom(r)
+	if r.Method == http.MethodGet && slices.Contains([]string{"score", "map", "domains"}, chi.URLParam(r, "section")) && sess != nil && !auth.CanAdmin(sess.Role) && !sess.SkipLDAPVerify && len(s.cfg.Auth.Roles.Observers) > 0 && s.svcs != nil && s.svcs.Users != nil {
+		if u, e := s.svcs.Users.SelfEntry(r.Context(), sess.ObjectGUID); e == nil {
+			for _, g := range u.GetAttributeValues("memberOf") {
+				if hasDN(s.cfg.Auth.Roles.Observers, g) {
+					return true
+				}
+			}
+		}
+	}
+	return requireRole(w, r, auth.CanAdmin)
+}
 func (s *Server) controlPage(w http.ResponseWriter, r *http.Request) {
-	if !requireRole(w, r, auth.CanAdmin) {
+	if !s.controlAccess(w, r) {
 		return
 	}
 	section := chi.URLParam(r, "section")
@@ -81,7 +101,7 @@ func (s *Server) controlPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
-	if !requireRole(w, r, auth.CanAdmin) {
+	if !s.controlAccess(w, r) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
@@ -109,6 +129,26 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 	var out any
 	ctx := r.Context()
 	switch section {
+	case "tasks":
+		out, err = s.tasks(ctx, db, input, actor.Name)
+	case "rights":
+		out, err = s.rights(ctx, input)
+	case "pki":
+		out, err = s.certificateRegister(ctx, input)
+	case "recovery":
+		out, err = s.recoveryCenter(ctx, db, input)
+	case "policies":
+		out, err = s.policyCenter(ctx, db, input, actor)
+	case "map":
+		if post && input.Action != "scan" {
+			err = errOperation
+		} else {
+			out, err = s.monitorDomain(ctx, opsInput{Action: input.Action}, false)
+			if view, ok := out.(domainSnapshot); ok && !auth.CanAdmin(sessionFrom(r).Role) {
+				view.Settings = monitorSettings{}
+				out = view
+			}
+		}
 	case "incidents":
 		out, err = incidentAction(ctx, db, input, actor.Name)
 	case "history":

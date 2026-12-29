@@ -32,7 +32,7 @@ func fleetPosture(ctx context.Context) FleetResult {
 	read := func(name string) string {
 		return strings.ToLower(fleetCommand(ctx, "/usr/bin/testparm", "-s", "--parameter-name="+name))
 	}
-	return FleetResult{LDAPStrong: read("ldap server require strong auth"), Signing: read("server signing")}
+	return FleetResult{MinSMB: read("server min protocol"), LDAPStrong: read("ldap server require strong auth"), Signing: read("server signing")}
 }
 func inspectFleet(ctx context.Context, out *FleetResult) {
 	out.Samba = fleetCommand(ctx, "/usr/sbin/samba", "-V")

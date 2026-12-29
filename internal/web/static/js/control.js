@@ -618,6 +618,7 @@
       ['configuration', 'Конфигурация'],
       ['change', 'Изменения каталога'],
       ['delivery', 'Уведомления'],
+      ['accessHistory', 'Выдача прав'],
       ['batch', 'Кадровые операции'],
     ]);
     const from = field('С', 'datetime-local'),
@@ -739,6 +740,8 @@
       value = field('Значение', 'textarea'),
       action = field('Действие', [
         ['package', 'Установить пакет'],
+        ['station', 'Рабочая станция'],
+        ['profile', 'profile.conf · открытые данные'],
         ['service', 'Служба'],
         ['repository', 'Репозиторий ALT'],
         ['time', 'Время'],
@@ -771,7 +774,7 @@
       for (const name of data.Options[k] || []) target.add(new Option(name, name));
       op.box.hidden = k !== 'service';
       repo.box.hidden = k !== 'repository';
-      value.box.hidden = ['package', 'service', 'repository'].includes(k);
+      value.box.hidden = ['package', 'service', 'repository', 'station'].includes(k);
       value.value = '';
     }
     action.onchange = refresh;
@@ -814,6 +817,14 @@
         if (Action === 'inventory' && !x.Error)
           c.append(
             el('p', [v.OS, v.Samba, v.CPU, 'RAM ' + Math.round(v.RAM / 1073741824) + ' ГБ'].join(' · ')),
+            details('Рабочая станция', {
+              Номер: v.Serial,
+              Сеансы: v.Sessions,
+              Администраторы: v.Admins,
+              Температура: v.Thermal,
+              Нагрузка: v.Load,
+              RAM: v.Memory,
+            }),
             details('Диски, SMART и RAID', [v.Disks, v.SMART, v.RAID]),
             details('Сеть и маршруты', [v.Network, v.Routes]),
             details('Службы и gpupdate', [v.Units, v.Policy]),
@@ -952,5 +963,500 @@
       }),
     );
   }
-  run({ incidents, score, person, people, automation, history: timeline, systems, support, domains }[page]);
+  async function map() {
+    const d = await api(),
+      search = field('Контроллер, сайт или партнёр', 'text'),
+      user = field('Поиск по событиям', 'text');
+    const clusters = el('div'),
+      detail = el('div'),
+      events = el('div');
+    clusters.className = 'domain-clusters';
+    const draw = () => {
+      const sites = new Map();
+      for (const n of d.Nodes || []) {
+        const key = n.Site || 'Сайт не определён';
+        if (
+          ![n.Node, key, ...(n.Partners || []), ...(n.Links || []).map((l) => l.partner)]
+            .join(' ')
+            .toLowerCase()
+            .includes(search.value.toLowerCase())
+        )
+          continue;
+        if (!sites.has(key)) sites.set(key, card(key));
+        const b = button(n.Node + ' · ' + (n.Replication || 'нет данных'), () => {
+          detail.replaceChildren(
+            card(
+              n.Node,
+              cards({
+                DNS: n.DNS ? 'OK' : 'Ошибка',
+                LDAP: n.LDAP ? 'OK' : 'Ошибка',
+                Kerberos: n.Kerberos ? 'OK' : 'Ошибка',
+                LDAPS: n.LDAPS ? 'OK' : 'Ошибка',
+                Helper: n.Helper,
+                SYSVOL: n.SYSVOL,
+              }),
+              el('h3', 'Партнёры репликации'),
+              n.Links?.length
+                ? table(
+                    ['Источник', 'Получатель', 'Раздел', 'Состояние', 'Последний успех'],
+                    n.Links.map((l) => [
+                      l.partner,
+                      n.Node,
+                      l.partition,
+                      l.resultDescription || l.health,
+                      l.lastSuccess || '—',
+                    ]),
+                  )
+                : el('p', n.Partners?.join(' · ') || 'Нет сведений'),
+            ),
+          );
+        });
+        sites.get(key).append(b);
+        const neighbors = new Map();
+        for (const l of n.Links || []) {
+          const source = l.direction === 'outbound' ? n.Node : l.partner,
+            target = l.direction === 'outbound' ? l.partner : n.Node,
+            route = source + ' → ' + target;
+          neighbors.set(route, neighbors.get(route) || l.health === 'degraded');
+        }
+        for (const [route, bad] of neighbors) {
+          const line = el('small', (bad ? '⚠ ' : '') + route);
+          line.className = bad ? 'edge bad' : 'edge';
+          sites.get(key).append(line);
+        }
+      }
+      clusters.replaceChildren(...sites.values());
+      if (!sites.size) clusters.append(el('p', 'Нет контроллеров в выборке'));
+      detail.replaceChildren();
+    };
+    const filter = () =>
+      events.replaceChildren(
+        table(
+          ['Дата', 'Событие', 'Описание'],
+          (d.Events || [])
+            .slice()
+            .reverse()
+            .filter((e) => (e.Kind + ' ' + e.Message).toLowerCase().includes(user.value.toLowerCase()))
+            .map((e) => [date(e.At), e.Kind, e.Message]),
+        ),
+      );
+    search.oninput = draw;
+    user.oninput = filter;
+    tools.replaceChildren(
+      search.box,
+      button(
+        'Проверить сейчас',
+        async () => {
+          await api({ Action: 'scan' });
+          await map();
+        },
+        true,
+      ),
+      link('Все инциденты', '/control/incidents'),
+    );
+    body.replaceChildren(
+      el('p', 'Последняя проверка · ' + date(d.At)),
+      ...(d.Warnings || []).map((w) => el('p', w)),
+      clusters,
+      detail,
+      card('Последние события и изменения прав', user.box, events),
+    );
+    draw();
+    filter();
+  }
+  async function policies() {
+    const d = await api(),
+      gpo = field(
+        'Политика',
+        (d.Policies || []).map((g) => [g.guid, g.displayName]),
+      ),
+      scope = field('Область', ['Machine', 'User']);
+    const input = (Action) => ({ Action, Label: gpo.value, Kind: scope.value });
+    const makeVersion = (text, live) =>
+      field(text, [
+        ...(live ? [['', 'Текущая версия']] : []),
+        ...d.Versions.map((v) => [
+          v.ID,
+          [
+            (d.Policies || []).find((p) => p.guid === v.GUID)?.displayName || v.GUID,
+            v.Scope,
+            v.Version,
+            date(v.At),
+            v.Actor,
+          ].join(' · '),
+        ]),
+      ]);
+    const left = makeVersion('Снимок', false),
+      right = makeVersion('Сравнить с', true),
+      diff = el('div'),
+      ous = field('DN подразделений, по одному в строке', 'textarea'),
+      plan = el('div');
+    const compare = async () => {
+      if (!left.value) throw Error('Сначала сохраните снимок');
+      const a = await api({ Action: 'read', ID: left.value }),
+        b = await api(right.value ? { Action: 'read', ID: right.value } : input('live'));
+      if (a.Scope !== b.Scope) throw Error('Выберите одинаковую область настроек');
+      const changes = [],
+        same = a.GUID === b.GUID;
+      for (const id of new Set([...Object.keys(a.Settings || {}), ...Object.keys(b.Settings || {})])) {
+        const x = a.Settings?.[id],
+          y = b.Settings?.[id];
+        const str = (v) => (v ? v.State + ' ' + JSON.stringify(v.Values || {}) : 'Нет шаблона');
+        if (str(x) === str(y) && x?.Digest === y?.Digest) continue;
+        const conflict = !same && x && y && x.State !== 'not-configured' && y.State !== 'not-configured';
+        const can = !right.value && x && y && x.Digest === y.Digest && x.Key === y.Key && x.Value === y.Value;
+        const restore = button(same ? 'Восстановить' : 'Из шаблона', async () => {
+          if (
+            !confirm(
+              'Сохранить версию ' +
+                b.GUID +
+                ' и применить «' +
+                x.Label +
+                '» из снимка ' +
+                a.GUID +
+                ' · ' +
+                date(a.At) +
+                '?',
+            )
+          )
+            return;
+          await api({
+            Action: same ? 'restore' : 'template',
+            Label: b.GUID,
+            Kind: b.Scope,
+            ID: a.ID,
+            Comment: id,
+            Revision: b.Revision,
+            Confirm: true,
+          });
+          await policies();
+          msg('Параметр восстановлен');
+        });
+        changes.push([
+          (x || y).Label,
+          str(x),
+          str(y),
+          can
+            ? group(restore, el('small', conflict ? '⚠ Возможный конфликт' : ''))
+            : conflict
+              ? '⚠ Возможный конфликт'
+              : '—',
+        ]);
+      }
+      diff.replaceChildren(
+        el('p', 'Отличий · ' + changes.length + ' · ' + a.GUID + ' ↔ ' + b.GUID),
+        table(['Параметр', 'Снимок', 'Сравнение', 'Действие'], changes),
+      );
+    };
+    const preview = async () => {
+      const p = {
+        ...input('links'),
+        Nodes: ous.value
+          .split('\n')
+          .map((n) => n.trim())
+          .filter(Boolean),
+      };
+      const result = await api(p);
+      plan.replaceChildren(
+        el('pre', gpo.selectedOptions[0].text + '\n' + result.Nodes.join('\n')),
+        button('Привязать к выбранным OU', async () => {
+          if (confirm('Подтвердите привязку к ' + result.Nodes.length + ' OU'))
+            plan.replaceChildren(
+              el(
+                'pre',
+                JSON.stringify(
+                  await api({ ...p, Action: 'applyLinks', Confirm: true, Revision: result.Revision }),
+                  null,
+                  2,
+                ),
+              ),
+            );
+        }),
+      );
+    };
+    for (const v of [gpo, scope, left, right, ous])
+      v.oninput = () => {
+        diff.replaceChildren();
+        plan.replaceChildren();
+      };
+    tools.replaceChildren(
+      gpo.box,
+      scope.box,
+      button(
+        'Сохранить снимок',
+        async () => {
+          await api(input('snapshot'));
+          await policies();
+          msg('Снимок сохранён');
+        },
+        true,
+      ),
+      link('Редактор и моделирование', '/gpo'),
+    );
+    body.replaceChildren(
+      card(
+        'Сравнение параметров ALT',
+        el(
+          'p',
+          'Для отката сравните снимок с текущей версией той же политики. При сравнении разных GPO приоритет и фильтры не учитываются.',
+        ),
+        group(left.box, right.box, button('Сравнить', compare)),
+        diff,
+      ),
+      card('Назначение подразделениям', ous.box, button('Подготовить план', preview), plan),
+    );
+  }
+  async function recovery() {
+    const d = await api(),
+      period = field('Месяц', 'month'),
+      list = el('div');
+    const jobs = d.Jobs || [],
+      certified = jobs.filter((j) => j.Verified).sort((a, b) => b.At.localeCompare(a.At))[0];
+    const redraw = () => {
+      const rows = [
+        ...(d.Copies || []).map((c) => [
+          c.created,
+          c.id,
+          'Объекты · ' + c.count,
+          c.actor,
+          d.Enabled
+            ? button('В архив', async () => {
+                if (!confirm('Скопировать ' + c.id + ' и применить настроенную ротацию архива?')) return;
+                await api({ Action: 'copy', ID: c.id, Confirm: true });
+                await recovery();
+                msg('Внешняя копия проверена');
+              })
+            : 'Архив не настроен',
+        ]),
+        ...jobs.map((j) => [
+          j.At,
+          j.ID,
+          'Домен · ' + j.Node,
+          j.Status,
+          j.Verified ? 'Восстановление проверено' : 'Без подтверждения',
+        ]),
+      ]
+        .filter((r) => r[0].startsWith(period.value))
+        .sort((a, b) => b[0].localeCompare(a[0]));
+      list.replaceChildren(
+        table(
+          ['Дата', 'ID', 'Тип', 'Автор / статус', 'Проверка'],
+          rows.map(([t, ...rest]) => [date(t), ...rest]),
+        ),
+      );
+    };
+    period.oninput = redraw;
+    tools.replaceChildren(
+      link('Копирование и мастер восстановления', '/backups'),
+      link('Настроить расписание', '/control/automation'),
+    );
+    body.replaceChildren(
+      cards({
+        'Восстановление подтверждено': certified ? date(certified.At) : 'Нет данных',
+        'Проверено полных копий': jobs.filter((j) => j.Verified).length,
+        'Ротация архива': d.Retention ? d.Retention + ' дн.' : 'Отключена',
+      }),
+      el(
+        'p',
+        d.Incomplete
+          ? 'Некоторые источники недоступны'
+          : 'Показаны до 10 последних заданий полной копии и локальные снимки объектов. Месяц указан в UTC.',
+      ),
+      card('Календарь копий', period.box, list),
+      card(
+        'Проверенные внешние копии',
+        table(
+          ['Дата', 'Локальная копия', 'SHA-256'],
+          (d.Receipts || []).map((r) => [date(r.At), r.Data.Backup, r.Data.Hash]),
+        ),
+      ),
+    );
+    redraw();
+  }
+  async function pki() {
+    const d = await api();
+    tools.replaceChildren(
+      link('Установка и привязка LDAPS', '/settings/certificates'),
+      link('Доставка доверенного УЦ', '/control/systems'),
+      link('Обновить данные DC', '/control/map'),
+    );
+    body.replaceChildren(
+      ...(d.Warnings || []).map((w) => el('p', w)),
+      table(
+        ['Назначение', 'Кому выдан', 'Издатель', 'Действует до', 'Осталось дней', 'SHA-256'],
+        (d.Items || [])
+          .sort((a, b) => a.Until.localeCompare(b.Until))
+          .map((i) => {
+            const days = Math.floor((Date.parse(i.Until) - Date.now()) / 86400000);
+            return [
+              i.Name,
+              i.Subject,
+              i.Issuer || '—',
+              date(i.Until),
+              days < 0 ? 'Истёк' : days <= 30 ? '⚠ ' + days : days,
+              i.Hash ? details('Отпечаток', i.Hash) : '—',
+            ];
+          }),
+      ),
+    );
+    if (!d.External) return;
+    const rollout = async (input) => {
+      const r = await fetch(
+        '/api/v1/certificates/rollouts',
+        input
+          ? {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': document.querySelector('meta[name=csrf-token]').content,
+              },
+              body: JSON.stringify(input),
+            }
+          : {},
+      );
+      const result = await r.json();
+      if (!r.ok) throw Error(result.error || 'Ошибка подготовки');
+      return result;
+    };
+    const box = card(
+      'Корпоративный УЦ',
+      el(
+        'p',
+        'Запросы создаются на самих контроллерах. Подпишите их в течение часа и загрузите отдельный PEM для каждого DC.',
+      ),
+      button('Подготовить CSR на всех DC', async () => {
+        if (!confirm('Сформировать новые запросы на каждом контроллере?')) return;
+        const job = await rollout({ action: 'plan', external: true });
+        if (job.status !== 'awaiting-ca') throw Error('Проверьте журнал развёртывания LDAPS');
+        await pki();
+      }),
+    );
+    body.append(box);
+    for (const j of (await rollout()) || []) {
+      if (j.status !== 'awaiting-ca' || Date.now() - Date.parse(j.created) > 3600000) continue;
+      const inputs = new Map();
+      const panel = card(date(j.created) + ' · ' + j.actor);
+      for (const n of j.nodes) {
+        const file = field('Ответ УЦ для ' + n.node, 'file');
+        inputs.set(n.node, file);
+        const a = link(
+          'Скачать CSR · ' + n.node,
+          URL.createObjectURL(new Blob([atob(n.state.csr)], { type: 'application/pkcs10' })),
+        );
+        a.download = n.node + '.csr';
+        panel.append(group(a, file.box));
+      }
+      panel.append(
+        button('Проверить и сохранить план', async () => {
+          const issued = {};
+          for (const [name, input] of inputs) {
+            const f = input.files[0];
+            if (!f || f.size > 16384) throw Error('Нужен сертификат PEM для ' + name);
+            issued[name] = await f.text();
+          }
+          await rollout({ action: 'import', id: j.id, issued });
+          await pki();
+          msg('План готов. Подтвердите установку в разделе LDAPS.');
+        }),
+      );
+      box.append(panel);
+    }
+  }
+  async function rights() {
+    const login = field('Логин или все ресурсы'),
+      name = field('Ресурс', 'search'),
+      risk = field('Только на проверку', 'checkbox');
+    const note = el(
+      'p',
+      'Совпадения по правилам Samba и членству в группах. ACL файлов, исключения и ограничения конкретной сессии проверяются отдельно. Без логина показаны все правила, включая гостевой доступ.',
+    );
+    const result = el('div');
+    const load = async () => {
+      const data = await api({ Action: 'inspect', Login: login.value });
+      const draw = () => {
+        const rows = (data || [])
+          .filter(
+            (r) => (!risk.checked || r.Risk) && r.Share.toLowerCase().includes(name.value.toLowerCase()),
+          )
+          .map((r) => [r.Share, r.Principal, r.Rule, r.Risk ? 'Проверить' : '—']);
+        const header = ['Ресурс', 'Участник', 'Правило', 'Широкий доступ'];
+        result.replaceChildren(table(header, rows), exportsFor(rows, [header, ...rows]));
+      };
+      name.oninput = risk.onchange = draw;
+      draw();
+    };
+    tools.replaceChildren(
+      login.box,
+      button('Проверить', load, true),
+      name.box,
+      risk.box,
+      link('Заявки и согласование', '/me?tab=access'),
+    );
+    body.replaceChildren(note, result);
+  }
+  async function tasks() {
+    const search = field('Задача, автор или статус', 'search'),
+      info = el('p');
+    const draw = async () => {
+      const items = await api();
+      const filter = () => {
+        const rows = items
+          .filter((i) =>
+            [i.Title, i.Actor, i.State].join(' ').toLowerCase().includes(search.value.toLowerCase()),
+          )
+          .map((i) => {
+            const meter = el('progress');
+            if (i.Total) {
+              meter.max = i.Total;
+              meter.value = i.Done;
+            }
+            return [
+              date(i.At),
+              link(i.Title, i.Path),
+              i.Actor,
+              i.State,
+              i.Total
+                ? group(meter, el('span', i.Done + ' / ' + i.Total))
+                : i.State === 'running'
+                  ? meter
+                  : '—',
+            ];
+          });
+        body.replaceChildren(table(['Обновлено', 'Задача', 'Автор', 'Состояние', 'Обработано узлов'], rows));
+      };
+      search.oninput = filter;
+      filter();
+      info.textContent = 'Обновлено · ' + new Date().toLocaleTimeString();
+    };
+    tools.replaceChildren(
+      search.box,
+      button('Обновить', draw),
+      link('Планировщик', '/control/automation'),
+      info,
+    );
+    await draw();
+    const timer = setInterval(() => {
+      if (!document.hidden) run(draw);
+    }, 15000);
+    window.addEventListener('pagehide', () => clearInterval(timer), { once: true });
+  }
+  run(
+    {
+      incidents,
+      tasks,
+      rights,
+      pki,
+      recovery,
+      policies,
+      map,
+      score,
+      person,
+      people,
+      automation,
+      history: timeline,
+      systems,
+      support,
+      domains,
+    }[page],
+  );
 })();

@@ -21,6 +21,7 @@ type RODCAuthEvent struct {
 	Workstation    string    `json:"workstation"`
 	Status         string    `json:"status"`
 	Service        string    `json:"service"`
+	PasswordType   string    `json:"passwordType,omitempty"`
 	Authentication string    `json:"authentication"`
 }
 type RODCAuthReport struct {
@@ -136,14 +137,15 @@ func readRODCAuth(ctx context.Context, r io.Reader, after time.Time, account str
 			Timestamp      string `json:"timestamp"`
 			Type           string `json:"type"`
 			Authentication *struct {
-				Account     string `json:"clientAccount"`
-				SID         string `json:"becameSid"`
-				Domain      string `json:"clientDomain"`
-				Remote      string `json:"remoteAddress"`
-				Workstation string `json:"workstation"`
-				Status      string `json:"status"`
-				Service     string `json:"serviceDescription"`
-				Auth        string `json:"authDescription"`
+				Account      string `json:"clientAccount"`
+				SID          string `json:"becameSid"`
+				Domain       string `json:"clientDomain"`
+				Remote       string `json:"remoteAddress"`
+				Workstation  string `json:"workstation"`
+				Status       string `json:"status"`
+				Service      string `json:"serviceDescription"`
+				PasswordType string `json:"passwordType"`
+				Auth         string `json:"authDescription"`
 			} `json:"Authentication"`
 		}
 		if json.Unmarshal(line, &raw) != nil {
@@ -176,7 +178,7 @@ func readRODCAuth(ctx context.Context, r io.Reader, after time.Time, account str
 		if account != "" && !strings.Contains(strings.ToLower(a.Domain+"\\"+a.Account), strings.ToLower(account)) {
 			continue
 		}
-		out = append(out, RODCAuthEvent{SID: a.SID, Time: t, Account: a.Account, Domain: a.Domain, Client: a.Remote, Workstation: a.Workstation, Status: a.Status, Service: a.Service, Authentication: a.Auth})
+		out = append(out, RODCAuthEvent{SID: a.SID, Time: t, Account: a.Account, Domain: a.Domain, Client: a.Remote, Workstation: a.Workstation, Status: a.Status, Service: a.Service, Authentication: a.Auth, PasswordType: a.PasswordType})
 		if len(out) > 500 {
 			out = out[1:]
 			truncated = true

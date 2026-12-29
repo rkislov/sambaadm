@@ -114,6 +114,23 @@ func TestFleetALTContainer(t *testing.T) {
 		t.Fatal(err, inventory.OS, len(inventory.Packages))
 	}
 	t.Log(inventory.OS, "packages", len(inventory.Packages))
+	if inventory.Memory == "" || inventory.Load == "" || len(inventory.Admins) == 0 {
+		t.Fatal("missing host inventory")
+	}
+	defer os.Remove(fleetDir + "/profile.conf")
+	profile := FleetInput{Action: "profile", Value: "site=lab"}
+	proposed, err := runFleet(ctx, cfg, "fleet.plan", profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile.Revision = proposed.Revision
+	if _, err = runFleet(ctx, cfg, "fleet.apply", profile); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(fleetDir + "/profile.conf"); err != nil || string(data) != "site=lab" {
+		t.Fatal("profile not installed")
+	}
+
 	in := FleetInput{Action: "banner", Value: "ALT test"}
 	plan, err := runFleet(ctx, cfg, "fleet.plan", in)
 	if err != nil {

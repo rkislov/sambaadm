@@ -50,6 +50,11 @@ func (s *Server) finishKerberosLogin(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Доменная учётная запись недоступна", 403)
 		return
 	}
+	if !s.secondFactor(ctx, guid, role, "", false) {
+		s.auditSignIn(r, username, "login.kerberos.totp", role, "failure")
+		http.Error(w, "Войдите вручную с одноразовым кодом", 403)
+		return
+	}
 	sess, err := s.sessions.Create(username, dn, role)
 	if err != nil {
 		s.auditSignIn(r, username, "login.kerberos.session", role, "failure")

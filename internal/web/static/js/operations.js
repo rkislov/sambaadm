@@ -191,17 +191,17 @@
       options('target',opts[action] || []);
       $('targetLabel').hidden=!opts[action];$('verbLabel').hidden=action!=='service';
       $('valueLabel').hidden=!!opts[action];$('value').value='';
-      $('hint').textContent=({time:'По одному источнику на строку, например server ntp.example.org iburst. Служба будет перезапущена.',ssh:'Один открытый ключ ssh-ed25519. Пустое поле удалит управляемый ключ.',ca:'Доверенный корневой сертификат PEM. Сверьте его отпечаток до применения.',banner:'Текст приветствия для /etc/sambaadm-managed/issue'})[action]||'';
+      $('hint').textContent=({profile:'Открытые параметры без секретов, /etc/sambaadm-managed/profile.conf, права 0644',station:'Только рабочие станции. Перезагрузка и выключение прерывают сеансы.',time:'По одному источнику на строку, например server ntp.example.org iburst. Служба будет перезапущена.',ssh:'Один открытый ключ ssh-ed25519. Пустое поле удалит управляемый ключ.',ca:'Доверенный корневой сертификат PEM. Сверьте его отпечаток до применения.',banner:'Текст приветствия для /etc/sambaadm-managed/issue'})[action]||'';
     };
     $('action').onchange();
     $('inventory').onclick=()=>run(async()=>{
       const result=await request({Action:'inventory',Nodes:checked('nodes')});
       function report(){
         const pkg=$('package').value.trim(),unit=$('unit').value;
-        const header=['Узел','ОС','CPU','RAM, ГиБ','Свободно / всего на корневом разделе, ГиБ','Пакет '+pkg,'Служба '+unit,'Групповые политики'];
+        const header=['Узел','ОС','CPU','RAM, ГиБ','Свободно / всего на корневом разделе, ГиБ','Пакет '+pkg,'Служба '+unit,'Групповые политики','Серийный номер','Сеансы','Локальные администраторы','Температура','Нагрузка','Занято RAM','SMART'];
         const rows=result.Rows.map(({Node,Result:r,Error:err})=>[
           Node,err||r.OS,r.CPU,r.RAM?(r.RAM/2**30).toFixed(1):'—',r.Disk?(r.FreeDisk/2**30).toFixed(1)+' / '+(r.Disk/2**30).toFixed(1):'—',r.Packages?.length&&pkg?(r.Packages.find(p=>p.startsWith(pkg+' '))||'Отсутствует'):'Нет данных',
-          r.Units?.find(u=>u.unit===unit)?.state||'Нет данных',r.Policy
+          r.Units?.find(u=>u.unit===unit)?.state||'Нет данных',r.Policy,r.Serial,r.Sessions,r.Admins?.join(', '),r.Thermal?.join(', '),r.Load,r.Memory,r.SMART?.join(', ')
         ]);
         $('csv').disabled=false;$('csv').onclick=()=>csv([header,...rows]);
         header.push('Соответствие пакета и службы');

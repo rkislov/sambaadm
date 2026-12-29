@@ -5,9 +5,9 @@
  const button=(label,fn)=>{const b=el('button',label);b.type='button';b.addEventListener('click',fn);return b;};
  const token=()=>document.querySelector('meta[name="csrf-token"]')?.content||'';
  async function request(path,method='GET',body){const headers={'X-CSRF-Token':token()},multipart=body instanceof FormData;if(body!==undefined&&!multipart)headers['Content-Type']='application/json';const r=await fetch('/api/v1/me'+path,{method,credentials:'same-origin',headers,body:body===undefined?undefined:multipart?body:JSON.stringify(body)});const value=await r.json();if(!r.ok){const error=Error(value.error||'HTTP '+r.status);error.status=r.status;throw error;}return value;}
- let profile,tab='profile',serial=0,photoBusy=false;
+ let profile,tab=new URLSearchParams(location.search).get('tab')==='access'?'access':'profile',serial=0,photoBusy=false;
  const title=el('h1',t('Личный кабинет','My account')),notice=el('p','','workspace-message');notice.setAttribute('aria-live','polite');const summary=el('section','','self-summary'),tabs=el('nav','','workspace-views'),body=el('section','','self-body');tabs.setAttribute('aria-label',t('Разделы личного кабинета','Account sections'));root.append(title,notice,summary,tabs,body);
- const labels={profile:t('Мой профиль','My profile'),security:t('Безопасность','Security'),groups:t('Мои группы','My groups'),history:t('История входов','Sign-in history'),location:t('Сайт и контроллеры','Site and controllers')};
+ const labels={access:t('Доступ','Access'),profile:t('Мой профиль','My profile'),security:t('Безопасность','Security'),groups:t('Мои группы','My groups'),history:t('История входов','Sign-in history'),location:t('Сайт и контроллеры','Site and controllers')};
  for(const [id,label]of Object.entries(labels)){const b=button(label,()=>{tab=id;render();});b.dataset.tab=id;tabs.append(b);}
  function message(text,error=false){notice.textContent=text;notice.className=error?'alert error':'workspace-message';}
  function value(v){return v||'—';}
@@ -16,7 +16,48 @@
  async function refresh(){message(t('Загрузка профиля…','Loading profile…'));try{profile=await request('');message('');render();}catch(e){message(e.message,true);body.replaceChildren(button(t('Повторить','Retry'),refresh));}}
  function render(){const generation=++serial;for(const b of tabs.children){b.classList.toggle('selected',b.dataset.tab===tab);b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false');}body.replaceChildren();summary.replaceChildren();if(!profile)return;
   const avatar=button(t('Изменить фотографию','Change photo'),()=>file.click());avatar.className='self-avatar self-avatar-edit';avatar.setAttribute('aria-label',t('Изменить фотографию','Change photo'));avatar.title=t('Нажмите, чтобы выбрать фото','Click to choose a photo');avatar.disabled=photoBusy;avatar.textContent='';const file=el('input');file.type='file';file.accept='image/jpeg,image/png';file.hidden=true;file.setAttribute('aria-label',t('Выбрать фотографию','Choose photo'));file.addEventListener('change',()=>{if(file.files[0])saveAvatar(file.files[0]);});if(profile.photo){const image=el('img');image.src='/api/v1/me/photo?v='+encodeURIComponent(profile.revision);image.alt=t('Моя фотография','My photo');avatar.append(image);}else avatar.append(el('span',(profile.displayName||profile.samAccountName||'?').slice(0,2).toLocaleUpperCase()));const identity=el('div');identity.append(el('h2',profile.displayName||profile.samAccountName),el('p',profile.userPrincipalName||profile.samAccountName,'muted'));const tools=el('div','','self-avatar-tools');tools.append(el('small',photoBusy?t('Загрузка фото…','Uploading photo…'):t('Нажмите на аватар, чтобы изменить фото','Click your avatar to change photo'),'muted'));if(profile.photo){const remove=button(t('Удалить фото','Remove photo'),()=>saveAvatar(null));remove.className='linkish';remove.disabled=photoBusy;tools.append(remove);}identity.append(tools);summary.append(avatar,identity,file);
-  body.dataset.tab=tab;if(tab==='profile')renderProfile();if(tab==='security')renderSecurity();if(tab==='groups')renderGroups();if(tab==='history')renderHistory(generation);if(tab==='location')renderLocation(generation);
+  const expiry=Number(profile.attributes?.['msDS-UserPasswordExpiryTimeComputed']?.[0]);const days=Math.ceil((expiry/10000-11644473600000-Date.now())/86400000);
+ if(expiry>0&&days<=14)identity.append(el('strong',days<=0?t('Срок пароля истёк','Password expired'):t('До смены пароля осталось дней · ','Password expires in days · ')+days));
+ body.dataset.tab=tab;if(tab==='access')renderAccess(generation);if(tab==='profile')renderProfile();if(tab==='security')renderSecurity();if(tab==='groups')renderGroups();if(tab==='history')renderHistory(generation);if(tab==='location')renderLocation(generation);
+ }
+ async function renderAccess(generation){
+ const submit=async payload=>{
+  if(generation!==serial)return;
+  try{await request('/access','POST',payload);if(generation===serial){render();message(t('Операция выполнена','Done'));}}
+  catch(e){message(e.message,true);}
+ };
+ const input=(parent,label,type)=>{
+  const l=el('label',label),v=el(type==='select'?'select':'input');
+  if(type!=='select')v.type=type;
+  l.append(v);parent.append(l);return v;
+ };
+ try{
+ const d=await request('/access');if(generation!==serial)return;
+ const box=el('section','','setup-card');body.append(box);
+ box.append(el('h2',t('Временный доступ','Temporary access')));
+ if(d.Resources?.length)box.append(el('p',t('Совпадения в valid users, без проверки ACL · ','Matching valid users entries, ACL not checked · ')+[...new Set(d.Resources)].join(', ')));
+ if(d.Groups?.length){
+ const group=input(box,t('Группа','Group'),'select'),days=input(box,t('Срок в днях','Days'),'number'),reason=input(box,t('Основание','Reason'),'text');
+ days.min=1;days.max=90;days.value=7;reason.maxLength=500;
+ d.Groups.forEach(g=>group.add(new Option(g,g)));
+ box.append(button(t('Отправить заявку','Request access'),()=>submit({Action:'request',Group:group.value,Days:Number(days.value),Reason:reason.value})));
+ }else box.append(el('p',t('Нет доступных групп для заявок','No groups available')));
+ if(d.Unlock){
+ const code=input(box,t('Одноразовый код для разблокировки','Unlock code'),'password');code.autocomplete='one-time-code';
+ box.append(button(t('Разблокировать мою учётную запись','Unlock my account'),()=>{const Code=code.value;code.value='';submit({Action:'unlock',Code})}));
+ }
+ const status={pending:'На согласовании',active:'Выдан',applying:'Выдача',revoking:'Отзыв',rejected:'Отклонено',revoked:'Отозван',review:'Нужна проверка'};
+ for(const q of d.Requests||[]){
+ const row=el('section','','setup-card');
+ row.append(el('h3',q.Login+' · '+t(status[q.Status]||q.Status,q.Status)),el('p',q.Group),el('p',q.Reason+' · '+q.Days+t(' дн.',' days')),el('p',q.By+' · '+new Date(q.At).toLocaleString()));
+ if(q.Status==='active')row.append(el('p',t('До ','Until ')+new Date(q.Until).toLocaleString()));
+ const act=(Action,title)=>row.append(button(title,()=>{if(confirm(title+' · '+q.Login+' · '+q.Group+'?'))submit({Action,ID:q.ID,Revision:q.Revision})}));
+ if(q.Review&&q.Status==='pending'){act('approve',t('Одобрить','Approve'));act('reject',t('Отклонить','Reject'));}
+ if(q.Review&&(q.Status==='review'||q.Status==='applying'&&Date.now()-Date.parse(q.At)>300000))act('reject',t('Закрыть после ручной проверки членства','Close after manual membership check'));
+ if(q.Review&&q.Status==='active')act('revoke',t('Отозвать','Revoke'));
+ box.append(row);
+ }
+ }catch(e){if(generation===serial)message(e.message,true);}
  }
  function renderProfile(){const card=el('section','','setup-card');card.append(el('h2',t('Данные учётной записи','Account details')));detail(card,[[t('Имя','First name'),profile.givenName],[t('Фамилия','Last name'),profile.surname],[t('Логин','Login'),profile.samAccountName],['UPN',profile.userPrincipalName],[t('Электронная почта','Email'),profile.mail],[t('Должность','Job title'),profile.title],[t('Подразделение','Department'),profile.department]]);const technical=el('details','','self-technical');technical.append(el('summary',t('Путь в каталоге','Directory path')),el('p',profile.dn,'mono'));card.append(technical);card.classList.add('self-account-card');body.append(card);
   const form=el('form','','form-card self-contact-card');form.append(el('h2',t('Контактные данные','Contact details')));const inputs={};for(const [key,label]of [['description',t('Описание','Description')],['telephone',t('Телефон','Telephone')],['mobile',t('Мобильный телефон','Mobile phone')],['office',t('Кабинет','Office')]]){const l=el('label',label),i=el(key==='description'?'textarea':'input');if(key!=='description')i.type=key==='office'?'text':'tel';else{i.rows=2;l.className='self-description';}i.name=key;i.setAttribute('aria-label',label);i.value=profile[key]||'';i.maxLength=key==='description'?1024:128;l.append(i);form.append(l);inputs[key]=i;}const save=el('button',t('Сохранить мои данные','Save my details'));save.type='submit';const actions=el('div','','self-form-actions');actions.append(save);form.append(actions);form.addEventListener('submit',async e=>{e.preventDefault();save.disabled=true;const payload={revision:profile.revision};for(const [key,i]of Object.entries(inputs))payload[key]=i.value;try{profile=await request('','PUT',payload);render();message(t('Профиль сохранён','Profile saved'));}catch(err){message(err.message,true);save.disabled=false;}});body.append(form);

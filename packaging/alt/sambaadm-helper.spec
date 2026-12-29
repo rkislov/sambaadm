@@ -25,7 +25,7 @@ on the management server.
 %build
 %install
 mkdir -p %buildroot/usr/libexec %buildroot/usr/bin %buildroot/lib/systemd/system
-mkdir -p %buildroot/etc/sambaadm-helper %buildroot/var/lib/sambaadm-helper
+mkdir -p %buildroot/etc/sambaadm-managed %buildroot/etc/sambaadm-helper %buildroot/var/lib/sambaadm-helper
 mkdir -p %buildroot/var/lib/sambaadm-helper/backups
 mkdir -p %buildroot/var/log/sambaadm-helper %buildroot/usr/share/doc/sambaadm-helper
 mkdir -p %buildroot/srv/samba
@@ -63,6 +63,7 @@ if [ -d /run/systemd/system ]; then systemctl daemon-reload || :; fi
 %attr(0700,root,root) /usr/libexec/sambaadm-filecluster-secret
 /lib/systemd/system/sambaadm-helper.service
 /lib/systemd/system/sambaadm-dfsr.service
+%dir %attr(0755,root,root) /etc/sambaadm-managed
 %dir %attr(0700,root,root) /etc/sambaadm-helper
 %config(noreplace) %attr(0600,root,root) /etc/sambaadm-helper/config.yaml
 %dir %attr(0700,root,root) /var/lib/sambaadm-helper

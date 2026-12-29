@@ -18,7 +18,7 @@ func (s *Server) handleLoginGet(w http.ResponseWriter, r *http.Request) {
 	}
 	lang := langFrom(r)
 	allowLegacy, _ := s.cfg.LDAP.LegacyCNAllowed()
-	s.render(w, "login.html", pageData{SSOEnabled: s.kerberos != nil, SSOAuto: s.kerberos != nil && r.URL.Query().Get("manual") != "1", HelperSession: true, LegacyCN: allowLegacy,
+	s.render(w, "login.html", pageData{TOTPEnabled: s.cfg.Auth.TOTPEnv != "", SSOEnabled: s.kerberos != nil, SSOAuto: s.kerberos != nil && r.URL.Query().Get("manual") != "1", HelperSession: true, LegacyCN: allowLegacy,
 		Title: i18n.T(lang, "login.title"),
 		Lang:  lang,
 	})
@@ -31,7 +31,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		if extra != "" {
 			msg = msg + ": " + extra
 		}
-		s.render(w, "login.html", pageData{SSOEnabled: s.kerberos != nil, HelperSession: r.FormValue("helper_auth") == "session", LegacyCN: r.FormValue("ldap_legacy_cn") == "allow", SkipLDAPVerify: r.FormValue("ldap_skip_verify") == "allow",
+		s.render(w, "login.html", pageData{TOTPEnabled: s.cfg.Auth.TOTPEnv != "", SSOEnabled: s.kerberos != nil, HelperSession: r.FormValue("helper_auth") == "session", LegacyCN: r.FormValue("ldap_legacy_cn") == "allow", SkipLDAPVerify: r.FormValue("ldap_skip_verify") == "allow",
 			Title: i18n.T(lang, "login.title"),
 			Lang:  lang,
 			Error: msg,
@@ -55,6 +55,10 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	allowLegacy := r.FormValue("ldap_legacy_cn") == "allow"
 	loginContext = ldapproto.WithLegacyCN(loginContext, allowLegacy)
 	skipVerify := r.FormValue("ldap_skip_verify") == "allow"
+	if (s.cfg.Auth.PortalOnly || s.cfg.Auth.TOTPEnv != "" || len(s.cfg.Auth.AccessGroups) > 0 || len(s.cfg.Auth.Delegations) > 0 || len(s.cfg.Auth.Roles.Observers) > 0 || len(s.cfg.Server.Workstations) > 0) && (skipVerify || r.TLS == nil) {
+		loginPage("login.error.auth", "Требуется HTTPS и проверка LDAP")
+		return
+	}
 	loginContext = ldapproto.WithInsecureTLS(loginContext, skipVerify)
 	loginLDAP := ldapproto.NewClient(s.cfg.LDAP)
 	defer loginLDAP.Close()
@@ -77,6 +81,11 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 		loginPage("login.error.identity", "")
 		return
 	}
+	if !s.secondFactor(r.Context(), guid, role, r.PostForm.Get("otp"), false) {
+		s.auditSignIn(r, username, "login.totp", role, "failure")
+		loginPage("login.error.auth", "Проверьте одноразовый код или обратитесь к администратору")
+		return
+	}
 	// Ensure operations are bound to their own configured service identity.
 	// A failed service bind must never leave a browser identity on that connection.
 	if err := s.ldap.Connect(loginContext); err != nil {
@@ -95,7 +104,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	sess.ObjectGUID = guid
 	sess.AllowLegacyCN = allowLegacy
 	sess.SkipLDAPVerify = skipVerify
-	if r.FormValue("helper_auth") == "session" {
+	if role != auth.RolePortal && r.FormValue("helper_auth") == "session" {
 		if err := s.sessions.RememberHelperPassword(sess.ID, password); err != nil {
 			s.sessions.Delete(sess.ID)
 			s.auditSignIn(r, username, "login.session", role, "failure")

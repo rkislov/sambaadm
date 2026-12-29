@@ -159,6 +159,9 @@ func (s *Server) registerHelper(dir, node, domain string, csr *x509.CertificateR
 	replaced := false
 	for i, n := range c.Nodes {
 		if n.Name == node {
+			if n.Workstation {
+				return nil, fmt.Errorf("Для рабочей станции используйте установку из OU")
+			}
 			c.Nodes[i] = entry
 			replaced = true
 			break

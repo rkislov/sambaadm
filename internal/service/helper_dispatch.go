@@ -59,6 +59,9 @@ func decodeHost(raw []byte, out any) error {
 // HelperDispatch is the closed host-operation allowlist. There is no shell,
 // arbitrary executable, credential export, or general filesystem endpoint.
 func (s *Services) HelperDispatch(ctx context.Context, cfg *config.Config, method string, raw json.RawMessage) (result any, err error) {
+	if cfg != nil && cfg.Helper.Workstation && !agent.WorkstationMethod(method) {
+		return nil, fmt.Errorf("метод недоступен на рабочей станции")
+	}
 	if method == "printing.jobs" || method == "printing.inspect" || method == "printing.models" || method == "printing.windows.catalog" {
 		var in HostOperation
 		if e := decodeHost(raw, &in); e != nil {
