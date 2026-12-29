@@ -43,9 +43,27 @@ const path = require('node:path');
       JSON.stringify({At:new Date(Date.now()-seconds*1000),Counts:{locked:1},Nodes:[{Node:'dc.example.com'}]}));
     snapshot(3600);
     await check('устарел');
-    snapshot(30);
-    await check('Доступно');
     await button('Скрыть').click();
+    assert.equal(await page.locator('#new-key').inputValue(), '');
+    assert.equal(await page.locator('#check-key').inputValue(), '');
+    if (process.env.SAMBAADM_MONITORING_GALLERY) {
+      const dir = process.env.SAMBAADM_MONITORING_GALLERY;
+      await page.setViewportSize({width:1280,height:1460});
+      await page.locator('main section').filter({hasText:'Шаблоны мониторинга'}).screenshot({path:path.join(dir,'monitoring-templates.png')});
+      const menu = page.locator('.my-settings summary');
+      await menu.click();
+      await page.getByLabel('Тёмная тема').check();
+      await menu.click();
+      await page.locator('#metrics-check').screenshot({path:path.join(dir,'monitoring-check.png')});
+      await menu.click();
+      await page.getByLabel('Тёмная тема').uncheck();
+      await menu.click();
+      await page.setViewportSize({width:1360,height:1000});
+    }
+    snapshot(30);
+    await page.locator('#check-key').fill(key);
+    await check('Доступно');
+    await page.locator('#check-key').fill('');
     assert.ok(!(await page.locator('#check-key').inputValue()));
     if (SAMBAADM_MONITORING_SCREENSHOT) {
       await page.evaluate(() => window.scrollTo({top:0, behavior:'instant'}));
