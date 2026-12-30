@@ -21,6 +21,7 @@ import (
 )
 
 type dcSnapshot struct {
+	AuthWindow                        *[2]int              `json:",omitempty"`
 	DynamicTCP                        *int                 `json:",omitempty"`
 	Listeners                         []service.DCListener `json:",omitempty"`
 	SRV                               []string

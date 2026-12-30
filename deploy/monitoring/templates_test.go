@@ -27,7 +27,7 @@ func TestMatchingTemplates(t *testing.T) {
 		if err != nil || json.Unmarshal([]byte(raw), &dashboard) != nil ||
 			dashboard.UID == "" || len(dashboard.UID) > 40 || seen[dashboard.UID] ||
 			len(dashboard.Links) != 1 || dashboard.Links[0].URL != strings.TrimSuffix(origin, "/")+"/operations/health" ||
-			len(dashboard.Panels) != 24 {
+			len(dashboard.Panels) != 30 {
 			t.Fatal(origin, err)
 		}
 		seen[dashboard.UID] = true
@@ -75,7 +75,7 @@ func TestGrafanaLayout(t *testing.T) {
 		if p.ID == 23 {
 			wantQueries = 3
 		}
-		if p.ID < 1 || p.ID > 24 || ids[p.ID] || pos.X < 0 || pos.Y < 0 || pos.W < 1 || pos.H < 1 || pos.X+pos.W > 24 || len(p.Targets) != wantQueries {
+		if p.ID < 1 || p.ID > 30 || ids[p.ID] || pos.X < 0 || pos.Y < 0 || pos.W < 1 || pos.H < 1 || pos.X+pos.W > 24 || len(p.Targets) != wantQueries {
 			t.Fatalf("invalid panel %d", p.ID)
 		}
 		ids[p.ID] = true
@@ -93,11 +93,11 @@ func TestGrafanaLayout(t *testing.T) {
 		switch {
 		case p.ID == 23:
 			expected = "table"
-		case p.ID <= 6 || p.ID == 21 || p.ID == 22:
+		case p.ID <= 6 || p.ID == 21 || p.ID == 22 || p.ID == 28:
 			expected = "state-timeline"
 		case p.ID == 7 || p.ID == 24:
 			expected = "bargauge"
-		case p.ID == 8:
+		case p.ID == 8 || p.ID >= 25:
 			expected = "timeseries"
 		}
 		instant := expected == "table" || expected == "stat" || expected == "bargauge"
@@ -118,7 +118,7 @@ func TestGrafanaLayout(t *testing.T) {
 			}
 		}
 	}
-	if len(ids) != 24 {
+	if len(ids) != 30 {
 		t.Fatal(ids)
 	}
 }

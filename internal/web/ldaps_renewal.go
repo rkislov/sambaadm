@@ -2,10 +2,13 @@ package web
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"errors"
 	"net"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -38,8 +41,8 @@ func renewalNodes(allow, found []string) ([]string, error) {
 }
 
 func (s *Server) renewLDAPS(ctx context.Context, db *opsdb.Store, j schedule) (string, error) {
-	if len(s.cfg.Server.RenewLDAPS) < 2 || s.cfg.Server.ExternalCA != "" || s.svcs == nil || s.svcs.Sites == nil || j.Retries != 0 || j.Timeout < 3600 {
-		return "Проверьте разрешённые DC и локальный УЦ", errOperation
+	if len(s.cfg.Server.RenewLDAPS) < 2 || (j.Kind != "renew-external" && s.cfg.Server.ExternalCA != "") || s.svcs == nil || s.svcs.Sites == nil || j.Retries != 0 || j.Timeout < 3600 {
+		return "Проверьте разрешённые DC и выбранный УЦ", errOperation
 	}
 	if !s.certRolloutMu.TryLock() {
 		return "Идёт другое развёртывание", errOperation
@@ -93,11 +96,27 @@ func (s *Server) prepareRenewal(ctx context.Context, db *opsdb.Store, j schedule
 	if e != nil {
 		return fail("Проверьте регистрацию helper")
 	}
-	s.certMu.Lock()
-	ca, key, raw, e := pki.LoadAuthority(s.cfg.Server.CertificateDir)
-	s.certMu.Unlock()
-	if e != nil || time.Until(ca.NotAfter) < 370*24*time.Hour {
-		return fail("Проверьте срок локального УЦ")
+	external := j.Kind == "renew-external"
+	var ca *x509.Certificate
+	var key *ecdsa.PrivateKey
+	var raw []byte
+	var issuer string
+	if external {
+		issuer = os.Getenv("SAMBAADM_RENEW_ISSUER")
+		if issuer == "" {
+			return fail("Укажите SAMBAADM_RENEW_ISSUER")
+		}
+		if issuer == "gateway" {
+			issuer = ""
+		}
+		ca, raw, e = s.issuerAuthority(issuer)
+	} else {
+		s.certMu.Lock()
+		ca, key, raw, e = pki.LoadAuthority(s.cfg.Server.CertificateDir)
+		s.certMu.Unlock()
+	}
+	if e != nil || time.Until(ca.NotAfter) < 60*24*time.Hour || !external && time.Until(ca.NotAfter) < 370*24*time.Hour {
+		return fail("Проверьте срок и настройки УЦ")
 	}
 	dial := tls.Dialer{Config: &tls.Config{RootCAs: issuerPool(ca), MinVersion: tls.VersionTLS12}}
 	job := &certificateRollout{Inventory: nodes, Actor: j.Actor, ID: certificateRolloutID(), Created: time.Now(), Status: "planned", CA: raw, Years: 1}
@@ -109,7 +128,7 @@ func (s *Server) prepareRenewal(ctx context.Context, db *opsdb.Store, j schedule
 		conn, e := dial.DialContext(request, "tcp", net.JoinHostPort(node, "636"))
 		cancel()
 		if e != nil {
-			return fail("Не удалось подтвердить действующий LDAPS локального УЦ · " + node)
+			return fail("Не удалось подтвердить действующий LDAPS выбранного УЦ · " + node)
 		}
 		leaf := conn.(*tls.Conn).ConnectionState().PeerCertificates[0]
 		conn.Close()
@@ -123,7 +142,22 @@ func (s *Server) prepareRenewal(ctx context.Context, db *opsdb.Store, j schedule
 	if len(job.Nodes) == 0 {
 		return nil, nil, "Продление пока не требуется", nil
 	}
-	prepareCertificates(ctx, job, client, ca, key, false)
+	if external {
+		job.Issuer = issuer
+		job.Status = "awaiting-ca"
+	}
+	prepareCertificates(ctx, job, client, ca, key, external)
+	if external && job.Status == "awaiting-ca" {
+		if e = s.saveCertificateRollout(job); e != nil {
+			return fail("Не удалось сохранить CSR")
+		}
+		if _, e = db.Put(ctx, "ldaps", "last", rev, time.Now(), job.ID); e != nil {
+			return fail("Конфликт продления")
+		}
+		if e = externalRenewal(ctx, job, ca); e != nil {
+			return fail("Автопродление остановлено. Сверьте заявку " + job.ID + " · " + e.Error())
+		}
+	}
 	if job.Status != "planned" {
 		_ = s.saveCertificateRollout(job)
 		return fail("Не готовы запросы на сертификаты · " + job.ID)
@@ -135,12 +169,53 @@ func (s *Server) prepareRenewal(ctx context.Context, db *opsdb.Store, j schedule
 	if e = s.saveCertificateRollout(job); e != nil {
 		return fail("Журнал недоступен")
 	}
-	if _, e = db.Put(ctx, "ldaps", "last", rev, time.Now(), job.ID); e != nil {
-		return fail("Конфликт задания продления")
+	if !external {
+		if _, e = db.Put(ctx, "ldaps", "last", rev, time.Now(), job.ID); e != nil {
+			return fail("Конфликт задания продления")
+		}
 	}
 	if s.certRolloutActive == nil {
 		s.certRolloutActive = map[string]bool{}
 	}
 	s.certRolloutActive[job.ID] = true
 	return job, client, "", nil
+}
+
+// A gateway submission is never retried automatically. CUS de-duplicates
+// by the DER CSR hash, so a pending request can be polled with the same CSR.
+func externalRenewal(ctx context.Context, job *certificateRollout, ca *x509.Certificate) error {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+	defer cancel()
+	for {
+		var issued map[string]string
+		var err error
+		if job.Issuer == "" {
+			issued, err = issueViaGateway(ctx, job)
+		} else {
+			states := map[string]string{}
+			issued, err = cusRequests(ctx, job, ca, states)
+			if err == nil && len(issued) != len(job.Nodes) {
+				for _, state := range states {
+					if state == "rejected" {
+						return errors.New("ЦУС отклонил запрос")
+					}
+				}
+				select {
+				case <-ctx.Done():
+					return ctx.Err()
+				case <-time.After(30 * time.Second):
+					continue
+				}
+			}
+		}
+		if err != nil || importIssued(job, ca, issued) != nil {
+			return errors.New("проверьте ответ УЦ и соответствие CSR")
+		}
+		for _, n := range job.Nodes {
+			if time.Until(n.Expires) <= 30*24*time.Hour {
+				return errors.New("срок нового сертификата не превышает 30 дней")
+			}
+		}
+		return nil
+	}
 }

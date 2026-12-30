@@ -644,6 +644,7 @@
     domain: 'Проверка DC',
     score: 'Оценка безопасности',
     certificates: 'Проверка сертификатов',
+    'renew-external': 'Продление LDAPS через внешний УЦ или ЦУС-ГОСТ с перезапуском Samba',
     'renew-ldaps': 'Продление LDAPS при остатке до 30 дней с перезапуском Samba на DC',
     hr: 'Проверка входящего файла кадров',
     sysvol: 'Сравнение файлов SYSVOL',
@@ -671,8 +672,8 @@
     function change() {
       report.box.hidden=period.box.hidden=kind.value!=='attachments';
       nodes.box.hidden = !['backup', 'verify', 'inventory'].includes(kind.value);
-      retries.disabled = ['backup', 'objects', 'report', 'attachments', 'renew-ldaps'].includes(kind.value);
-      if (kind.value === 'renew-ldaps') timeout.value = '5400';
+      retries.disabled = ['backup', 'objects', 'report', 'attachments', 'renew-ldaps','renew-external'].includes(kind.value);
+      if (['renew-ldaps','renew-external'].includes(kind.value)) timeout.value = '5400';
       if (retries.disabled) retries.value = 0;
       if (kind.value === 'report') cron.value = '0 6 1 * *';
     }
@@ -755,6 +756,174 @@
       ),
     );
   }
+  async function estate() {
+    const term=field('Станция, ОС или серийный номер','search');
+    const pkg=field('Программа или версия','search');
+    const state=field('Состояние',[['','Все станции'],['updates','Есть обновления'],['unknown','Нет сведений об обновлениях'],['forbidden','Запрещённое ПО'],['stale','Сбой опроса или снимок старше 48 ч']]);
+    let results=[], query={}, offset=0;
+    async function inspect(row){
+      const v=await api({Action:'inspect',Kind:row.Platform,ID:row.Node});
+      const requested=field('Ожидаемые GPO · по одному имени или ID в строке','textarea');
+      const compare=el('div'), statuses={applied:'Применена',disabled:'Отключена',filtered:'Исключена фильтром',denied:'Нет доступа',unknown:'Неизвестно'};
+      const scope=field('Область',[['computer','Компьютер'],['user','Пользователь']]);
+      function redraw(){
+        const observed=scope.value==='computer'?v.Policies:v.UserPolicies;
+        const expected=[...new Set(requested.value.split('\n').map(s=>s.trim()).filter(Boolean))];
+        const rows=(observed||[]).map(p=>[p.Name,p.ID,statuses[p.Status],p.Version]);
+        const differences=expected.map(name=>{
+          const match=(observed||[]).filter(p=>[p.ID,p.Name].some(s=>s.toLowerCase()===name.toLowerCase()));
+          return [name,!observed?'Нет данных':match.length>1?'Уточните ID':match.length?statuses[match[0].Status]:'Не найдена в RSoP'];
+        });
+        const rules=new Map();
+        for(const entry of v.Settings||[]){
+          if(entry.Scope!==scope.value)continue;
+          const key=(entry.Key+' · '+entry.Name).toLowerCase();
+          if(!rules.has(key))rules.set(key,[]);
+          rules.get(key).push(entry);
+        }
+        const ordered=[...rules.values()].map(group=>group.sort((a,b)=>a.Priority-b.Priority));
+        const conflicts=ordered.filter(g=>new Set(g.map(v=>v.GPO)).size>1);
+        const projection=g=>[g[0].Key,g[0].Name,g.map(v=>v.Priority+' · '+v.GPO).join(' → ')];
+        const head=['Ключ','Параметр','Приоритет и GPO'];
+        compare.replaceChildren(
+          ...(expected.length?[table(['Ожидаемая политика','Фактический результат'],differences)]:[]),
+          observed?table(['Политика','Идентификатор','Статус','Версия'],rows):el('p','Нет сведений RSoP для выбранной области'),
+          el('h3','Пересечения параметров · '+conflicts.length),
+          el('p','Приоритет 1 — старший. Несколько источников одного параметра требуют проверки. Значения реестра не собираются.'),
+          ...(conflicts.length?[table(head,conflicts.map(projection))]:[]),
+          details('Все параметры реестра · '+ordered.length,table(head,ordered.map(projection))));
+      }
+      requested.oninput=scope.onchange=redraw;
+      redraw();
+      const programs=field('Поиск в списке программ','search',''+(query.Package||'')), found=el('div');
+      programs.oninput=()=>found.replaceChildren(table(['Название и версия'],(v.Packages||[]).filter(p=>p.toLowerCase().includes(programs.value.toLowerCase())).map(p=>[p])));
+      programs.oninput();
+      const history=(v.History||[]).map(c=>[date(c.At),c.Hardware?.join(', '),c.Added?.join(', '),c.Removed?.join(', '),c.More]);
+      const linux=el('div');
+      if(row.Platform==='Linux'){
+        const check=field('Ожидаемый GUID или имя GPO','search'), outcome=el('p');
+        check.oninput=()=>outcome.textContent=!check.value?'':!v.GPResult?'Нет данных gpresult':v.GPResult.toLowerCase().includes(check.value.trim().toLowerCase())?'Упоминается в gpresult. Проверьте раздел применения.':'Не найдено в отчёте';
+        linux.append(el('pre',v.Policy||'Нет данных gpupdate'),check.box,outcome,el('pre',v.GPResult||'Нет данных gpresult'));
+      }
+      tools.replaceChildren(button('Вернуться к реестру',show),el('strong',row.Node),el('span',row.OS));
+      body.replaceChildren(row.Platform==='Windows'?card('Результирующие политики',group(scope.box,el('p',v.User||'Пользовательский сеанс не указан')),requested.box,compare):card('Диагностика политик Альт',linux),
+        card('Изменения оборудования и ПО',table(['Когда','Оборудование','Добавлено','Удалено','Ещё'],history)),
+        card('Установленные программы',programs.box,found));
+    }
+    function show(){
+      const controls=group(term.box,pkg.box,state.box,button('Найти',loadRows,true));
+      tools.replaceChildren(controls,link('Подключить Windows','/control/exchange'),link('Опросить Linux','/control/systems'));
+      const head=['Узел','ОС','Модель','Снимок','Программ','Обновления','Запрещено','Найдено','Изменений'];
+      const cells=r=>[r.Node,r.OS||r.Platform,r.Model,date(r.At)+(r.Offline?' · Нет связи':''),r.Programs<0?'—':r.Programs,r.Update,r.Forbidden||'—',r.Match||'—',r.Changes];
+      const nav=group(exportsFor(results,[head,...results.map(cells)]),button('Excel',async()=>{
+        const encoded=await api({Action:'excel',Filter:query});
+        download(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)),'xlsx');
+      }));
+      if(offset)nav.append(button('Назад',()=>{offset-=100;show()}));
+      if(results.length>offset+100)nav.append(button('Далее',()=>{offset+=100;show()}));
+      body.replaceChildren(cards({'В выборке':results.length,'Windows':results.filter(r=>r.Platform==='Windows').length,'Linux':results.filter(r=>r.Platform==='Linux').length,'Есть обновления':results.filter(r=>r.Update==='Есть').length,'Запрещённое ПО':results.filter(r=>r.Forbidden).length}),
+        card('Станции · '+(results.length?offset+1:0)+'–'+Math.min(offset+100,results.length),nav,
+        table(head,results.slice(offset,offset+100).map(r=>[!r.At || r.At.startsWith("0001-") ? r.Node : button(r.Node,()=>inspect(r)),...cells(r).slice(1)]))));
+    }
+    async function loadRows(){
+      query={Text:term.value,Package:pkg.value,State:state.value};
+      results=await api({Action:'find',Filter:query}); offset=0;show();
+    }
+    await loadRows();
+  }
+
+  async function absences(){
+    const data=await api(), result=el('div');
+    const login=field('Логин сотрудника'), deputy=field('Замещающий сотрудник');
+    const kind=field('Причина',[['leave','Отпуск'],['trip','Командировка']]);
+    const start=field('Начало','datetime-local'), end=field('Окончание','datetime-local');
+    const access=field('Временная группа',[['','Без передачи прав'],...data.Groups]);
+    const file=field('CSV из 1С · до 100 строк','file');
+    const labels={scheduled:'Запланировано',active:'Действует',complete:'Завершено',expired:'Срок прошёл',cancelled:'Отменено',review:'Нужна проверка'};
+    const cells=v=>[v.Login,v.Kind==='leave'?'Отпуск':'Командировка',date(v.Start),date(v.End),v.Deputy||'—',v.Group||'—'];
+    const headers=['Сотрудник','Причина','Начало','Окончание','Заместитель','Временная группа'];
+    const month=field('Месяц','month'),calendar=el('div');
+    month.value=new Date().toISOString().slice(0,7);
+    function refresh(){
+      const from=new Date(month.value+'-01T00:00:00'),to=new Date(from);
+      to.setMonth(to.getMonth()+1);
+      const rows=data.Rows.filter(r=>!month.value||(new Date(r.Data.Start)<to&&new Date(r.Data.End)>from)).reverse();
+      calendar.replaceChildren(table([...headers,'Статус','Действия'],rows.map(r=>[...cells(r.Data),labels[r.Data.Status],r.Data.Status==='scheduled'?button('Отменить',async()=>{
+        if(!confirm('Отменить запланированное отсутствие '+r.Data.Login+'?'))return;
+        await api({Action:'cancel',ID:r.ID,Revision:r.Revision,Confirm:true});await absences();
+      }):'—'])));
+    }
+    refresh();month.onchange=refresh;
+    async function preview(importFile){
+      result.replaceChildren();
+      const input={Action:'preview'};
+      if(importFile){
+        if(!file.files[0]||file.files[0].size>1000000)throw Error('Выберите CSV до 1 МБ');
+        input.File=await file.files[0].text();
+      }else{
+        if(!login.value||!start.value||!end.value)throw Error('Укажите логин и период');
+        input.Absence={Login:login.value,Deputy:deputy.value,Kind:kind.value,Group:access.value,Start:new Date(start.value),End:new Date(end.value)};
+      }
+      const plan=await api(input);
+      result.append(card('Проверка перед записью',table(headers,plan.Plans.map(cells)),button('Внести в календарь',async()=>{
+        if(!confirm('Подтвердить записи и указанную временную передачу прав?'))return;
+        await api({...input,Action:'book',Confirm:true,Revision:plan.Revision});await absences();
+      },true)));
+    }
+    tools.replaceChildren(month.box,link('Кадровые операции','/control/people'));
+    body.replaceChildren(card('Отпуска и командировки',calendar),
+      card('Новое отсутствие',group(login.box,kind.box,start.box,end.box),group(deputy.box,access.box),
+        el('p','Можно передать одну разрешённую группу на срок до 90 дней. Исходные права сотрудника сохраняются. По окончании срока панель отзовёт выданный доступ.'),
+        button('Проверить запись',()=>preview(false),true),
+        details('Обмен с 1С',group(file.box,button('Проверить CSV',()=>preview(true)),button('Шаблон CSV',()=>download('login;kind;start;end;deputy;group\r\n','csv'))))),result);
+  }
+  async function continuity(){
+    const d=await api();
+    const issuer=field('Издатель',[['local','Локальный УЦ'],...(d.External?[['external','Внешний УЦ']]:[]),...(d.Issuers||[]).map(x=>['cus/'+x,'ЦУС-ГОСТ · '+x])]);
+    const gpo=field('GUID отдельной GPO для Windows'), certificate=el('div');
+    const section=field('Раздел архива',d.Sections), file=field('Архив JSONL.GZ до 2 МиБ','file'), summary=el('div');
+    async function trust(){
+      certificate.replaceChildren();
+      const input={Action:'root',ID:gpo.value.trim(),Kind:issuer.value};
+      const root=await api(input);
+      certificate.append(el('p',root.Subject+' · до '+date(root.Expires)),el('pre','SHA-256 · '+root.SHA256),
+        button('Скачать PEM для Альт',()=>download(root.PEM,'crt')),link('Доставка через helper','/control/systems'));
+      if(root.Revision){
+        const hash=field('Подтвердите SHA-256 по независимому источнику');
+        certificate.append(hash.box,button('Добавить сертификат в GPO',async()=>{
+          if(!confirm('Добавить сценарий PowerShell для установки доверенного корня при запуске компьютера в '+input.ID+'?'))return;
+          await api({...input,Revision:root.Revision,Confirm:true,Label:hash.value.trim().toLowerCase()});
+          certificate.replaceChildren(el('p','Политика обновлена. Проверьте применение на пилотном компьютере.'));
+        }));
+      }
+    }
+    async function archive(){
+      summary.replaceChildren();
+      const upload=file.files[0];if(!upload||upload.size>2**21)throw Error('Выберите архив до 2 МиБ');
+      const buf=new Uint8Array(await upload.arrayBuffer());let binary='';
+      for(let i=0;i<buf.length;i+=16384)binary+=String.fromCharCode(...buf.subarray(i,i+16384));
+      const input={Action:'archive',Kind:section.value,File:btoa(binary)};
+      const check=await api(input);
+      summary.append(el('p',check.BaseDN+' · '+check.Kind+' · записей '+check.Count),el('pre',check.SHA256),button('Импортировать архив',async()=>{
+        if(!confirm('Включить этот архив в поиск по истории домена?'))return;
+        await api({...input,Revision:check.SHA256,Confirm:true});
+        summary.replaceChildren(el('p','Архив включён в поиск по истории.'));
+      }));
+    }
+    tools.replaceChildren(link('Карта и передача ролей','/control/map'),link('Резервные копии','/control/recovery'),link('Планировщик','/control/automation'));
+    const peers=Object.entries(d.Peers);
+    body.replaceChildren(cards({'Активный узел':d.Leader.Host||'—','Синхронизация':d.Sync?'Включена':'Отключена','Резервных узлов':peers.length,'Владельцы FSMO':d.Roles.filter(v=>v.State==='В норме').length+' / 7'}),
+      card('Роли FSMO',el('p','Снимок домена · '+date(d.At)),table(['Роль','Контроллер','Состояние'],d.Roles.map(v=>[v.Role,v.Owner||'—',v.State]))),
+      card('Резервная панель',peers.length?table(['Узел','Состояние'],peers.map(([n,ok])=>[n,ok?'Базовые настройки совпадают':'Проверьте синхронизацию, версию и настройки'])):el('p','Нет сигналов резервных узлов за 30 секунд.')),
+      card('Проверка внешних копий',table(['Копия','Сохранена','Контрольная сумма'],(d.Backups||[]).map(r=>[r.Name,date(r.At),button('Проверить SHA-256',async()=>{
+        await api({Action:'verify',ID:r.ID});msg('Контрольная сумма совпала · '+r.Name);
+      })]))),
+      card('Доверенные корневые сертификаты',group(issuer.box,gpo.box),el('p','Оставьте GUID пустым, чтобы проверить срок или скачать корень. Для Windows укажите отдельную политику с пустым разделом PowerShell при запуске компьютера.'),
+        button('Проверить сертификат и политику',trust),certificate),
+      card('Перенос архива истории',el('p','Для файлов без метки домена заранее подтвердите SHA-256, домен и раздел в legacy-archives.json.'),
+        group(section.box,file.box,button('Проверить архив',archive)),summary));
+  }
+
   async function exchange(issued = null) {
     const data=await api();
     const search=field('Поиск по узлам','search'), list=el('div'), detail=el('div');
@@ -2310,7 +2479,7 @@
       person,
       people,
       automation,
-      exchange,
+      estate, absences, continuity, exchange,
       history: timeline,
       roles,
       fleet,

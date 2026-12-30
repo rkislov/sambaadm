@@ -30,6 +30,7 @@ func WaitForLeadership(ctx context.Context, c *config.Config) (*opsdb.Leader, er
 	defer db.Close()
 	leader, e := opsdb.WaitLeaderObserved(ctx, env, realm, func(wait context.Context) {
 		now := time.Now().UTC()
+		_, _ = db.Put(wait, "passiveConfig", host, "*", now, standbyProfile(c))
 		_, _ = db.Put(wait, "passiveNode", host, "*", now, activeNode{host, now})
 	})
 	if e != nil {
@@ -38,7 +39,10 @@ func WaitForLeadership(ctx context.Context, c *config.Config) (*opsdb.Leader, er
 	init, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
 	if c.Server.StandbySync {
-		if e = promoteMonitor(init, db, dir); e != nil {
+		if e = promoteMonitor(init, db, dir); e == nil {
+			e = seedMetricKeys(init, db, c)
+		}
+		if e != nil {
 			leader.Close()
 			return nil, e
 		}

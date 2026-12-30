@@ -16,6 +16,9 @@ import (
 )
 
 type nodeMetrics struct {
+	sample                                          service.HostSample
+	units                                           []service.ServiceUnit
+	auth                                            *[2]int
 	dynamicTCP                                      *int
 	listeners                                       []service.DCListener
 	links                                           []service.ReplNeighbor
@@ -64,6 +67,7 @@ func (s *Server) metricsReport(ctx context.Context) (domainMetricsReport, error)
 		hashes[n.SYSVOL] = true
 		node := nodeMetrics{Node: n.Node, Helper: intFlag(n.Helper != ""), Replication: intFlag(n.Replication == "healthy" || len(snap.Nodes) == 1 && n.Replication == "no-partners"), DNS: intFlag(n.DNS), LDAP: intFlag(n.LDAP), LDAPS: intFlag(n.LDAPS), Kerberos: intFlag(n.Kerberos)}
 		node.dynamicTCP = n.DynamicTCP
+		node.auth, node.sample, node.units = n.AuthWindow, n.Sample, n.Units
 		node.links, node.listeners, node.drs = n.Links, n.Listeners, n.Replication
 		if n.Certificate != nil {
 			x := time.Until(*n.Certificate).Hours() / 24
@@ -220,6 +224,24 @@ func (s *Server) domainSites(ctx context.Context) []siteStatus {
 // for a standalone DC. A failed read is distinct from a replication failure.
 func writeDCMetrics(w io.Writer, domain string, n nodeMetrics) {
 	labels := fmt.Sprintf("domain=%q,dc=%q", domain, n.Node)
+	for name, value := range map[string]*float64{"cpu": n.sample.CPU, "memory": n.sample.Memory, "disk": n.sample.Disk} {
+		if value != nil && *value >= 0 && *value <= 100 {
+			fmt.Fprintf(w, "sambaadm_dc_%s_percent{%s} %g\n", name, labels, *value)
+		}
+	}
+	if n.auth != nil {
+		for i, k := range []string{"success", "failure"} {
+			fmt.Fprintf(w, "sambaadm_auth_15m{%s,result=%q} %d\n", labels, k, n.auth[i])
+		}
+	}
+	for _, u := range n.units {
+		switch u.ID {
+		case "ad", "sssd", "dns", "winbind":
+			if u.State == "active" || u.State == "inactive" || u.State == "failed" {
+				fmt.Fprintf(w, "sambaadm_dc_unit_up{%s,service=%q} %d\n", labels, u.ID, intFlag(u.State == "active"))
+			}
+		}
+	}
 	state, known := map[string]int{"degraded": 0, "healthy": 1, "no-partners": 2, "unverified": 3}[n.drs]
 	if !known {
 		state = 4

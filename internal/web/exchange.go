@@ -51,6 +51,11 @@ type computerPolicy struct {
 }
 
 type windowsInventory struct {
+	User                                         string
+	UserPolicies                                 []computerPolicy
+	Settings                                     []policySetting
+	PendingUpdates                               *int
+	History                                      []inventoryChange
 	Node, OS, Vendor, Model, Serial, CPU, Source string
 	Policies                                     []computerPolicy
 	RAM                                          uint64
@@ -65,10 +70,19 @@ func parseWindows(raw string, now time.Time) (windowsInventory, error) {
 	}
 	item.Node = strings.ToLower(item.Node)
 	item.Source = "file"
-	if len(item.Policies) > 1024 {
+	item.History = nil
+	if len(item.Settings) > 2048 || len(item.User) > 256 || strings.ContainsAny(item.User, "\x00\r\n") || item.PendingUpdates != nil && (*item.PendingUpdates < 0 || *item.PendingUpdates > 100000) {
 		return item, errOperation
 	}
-	for _, p := range item.Policies {
+	for _, v := range item.Settings {
+		if !slices.Contains([]string{"computer", "user"}, v.Scope) || v.Key == "" || v.GPO == "" || len(v.Key+v.Name+v.GPO) > 1024 || strings.ContainsAny(v.Key+v.Name+v.GPO, "\x00\r\n") || v.Priority < 1 || v.Priority > 65535 {
+			return item, errOperation
+		}
+	}
+	if len(item.Policies) > 1024 || len(item.UserPolicies) > 1024 {
+		return item, errOperation
+	}
+	for _, p := range slices.Concat(item.Policies, item.UserPolicies) {
 		if len(p.Name) > 512 || len(p.ID) > 512 || strings.TrimSpace(p.Name) == "" || strings.ContainsAny(p.Name+p.ID, "\r\n\x00") || !slices.Contains([]string{"applied", "disabled", "denied", "filtered", "unknown"}, p.Status) {
 			return item, errOperation
 		}

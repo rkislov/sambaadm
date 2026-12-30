@@ -35,7 +35,7 @@ type jobResult struct {
 	Attempts                           int
 }
 
-var jobKinds = []string{"domain", "score", "certificates", "renew-ldaps", "hr", "sysvol", "lockouts", "updates", "inventory", "objects", "backup", "verify", "report", "attachments"}
+var jobKinds = []string{"domain", "score", "certificates", "renew-ldaps", "renew-external", "hr", "sysvol", "lockouts", "updates", "inventory", "objects", "backup", "verify", "report", "attachments"}
 
 func parseSchedule(j schedule) (cron.Schedule, error) {
 	if j.Kind == "attachments" && (!reportPeriod(j.Days) || !slices.Contains([]string{"sla", "security", "recovery"}, j.Report)) {
@@ -47,7 +47,7 @@ func parseSchedule(j schedule) (cron.Schedule, error) {
 	if !slices.Contains(jobKinds, j.Kind) || j.Timeout < 10 || j.Timeout > 7200 || j.Retries < 0 || j.Retries > 3 || len(j.Label) > 150 || len(j.Cron) > 100 || len(strings.Fields(j.Cron)) != 5 {
 		return nil, errOperation
 	}
-	if slices.Contains([]string{"backup", "objects", "report", "attachments", "renew-ldaps"}, j.Kind) && j.Retries != 0 {
+	if slices.Contains([]string{"backup", "objects", "report", "attachments", "renew-ldaps", "renew-external"}, j.Kind) && j.Retries != 0 {
 		return nil, errors.New("Автоповтор недоступен для копирования и отправки отчётов")
 	}
 	c, e := cron.ParseStandard(j.Cron)
@@ -71,7 +71,7 @@ func (s *Server) scheduleAPI(ctx context.Context, db *opsdb.Store, in controlInp
 	}
 	if in.Action == "create" {
 		j := in.Schedule
-		if j.Kind == "renew-ldaps" && (len(s.cfg.Server.RenewLDAPS) < 2 || j.Timeout < 3600) {
+		if (j.Kind == "renew-ldaps" || j.Kind == "renew-external") && (len(s.cfg.Server.RenewLDAPS) < 2 || j.Timeout < 3600) {
 			return nil, errors.New("Укажите server.renew_ldaps и тайм-аут от 3600 секунд")
 		}
 		j.BackupPlan = ""
@@ -288,7 +288,7 @@ func (s *Server) job(ctx context.Context, db *opsdb.Store, j schedule) (string, 
 		last.Revision, last.Count = rev, len(rows)
 		_, e = db.Put(ctx, "hrInbox", "latest", "*", time.Now(), last)
 		return fmt.Sprintf("Новый файл кадров · %d строк · SHA-256 %s · требуется просмотр и подтверждение", len(rows), rev), e
-	case "renew-ldaps":
+	case "renew-ldaps", "renew-external":
 		return s.renewLDAPS(ctx, db, j)
 	case "certificates":
 		raw, e := s.certificateRegister(ctx, controlInput{})
@@ -501,6 +501,7 @@ func (s *Server) MonitorAutomation(ctx context.Context) {
 				}
 			}
 			s.expireAccess(ctx, db, now.UTC())
+			s.runAbsences(ctx, db, now.UTC())
 			s.retryDelivery(ctx, db)
 			if now.After(archiveAt) {
 				if _, e := s.archive(ctx, db); e == nil {

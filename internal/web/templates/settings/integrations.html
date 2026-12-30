@@ -33,11 +33,13 @@
             <h3>Prometheus</h3>
             <p>Добавьте задание в <code>scrape_configs</code>. Сохраните токен в файле <code>/etc/prometheus/secrets/sambaadm.token</code>.</p>
             <button type="submit" formaction="/settings/integrations/download/prometheus.yml">Скачать prometheus.yml</button>
+            <button type="submit" formaction="/settings/integrations/download/prometheus-rules.yml">Правила Prometheus</button>
           </div>
           <div>
             <h3>Grafana</h3>
             <p>Импортируйте дашборд и выберите источник Prometheus. Панели отфильтрованы по адресу сервера из задания.</p>
             <button type="submit" formaction="/settings/integrations/download/grafana.json">Скачать grafana.json</button>
+            <button type="submit" formaction="/settings/integrations/download/grafana-alerts.json">Правила Grafana</button>
           </div>
         </div>
         {{if .TLS}}<details><summary>Импорт через API</summary>

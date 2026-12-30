@@ -52,7 +52,7 @@ jobs:
           cp docs/admin-guide/sambaadm-admin-guide.docx "dist/sambaadm-admin-guide-${VERSION#v}.docx"
           cp docs/user-guide/sambaadm-user-guide.docx "dist/sambaadm-user-guide-${VERSION#v}.docx"
           cp docs/domain-init-guide/sambaadm-domain-init-guide.docx "dist/sambaadm-domain-init-guide-${VERSION#v}.docx"
-          tar -czf "dist/sambaadm-documentation-${VERSION#v}.tar.gz" README.md docs configs deploy contrib/caja-shadow-copies website/assets/windows-rsop.png website/assets/grafana-{domain,drs}.png
+          tar -czf "dist/sambaadm-documentation-${VERSION#v}.tar.gz" README.md docs configs deploy contrib/caja-shadow-copies website/assets/{windows-rsop,estate,policy-result,absences,grafana-resources}.png website/assets/grafana-{domain,drs}.png
       - name: Verify static Linux binaries
         run: |
           for binary in dist/sambaadm-linux-* dist/sambaadm-helper-linux-* dist/sambaadm-repo-linux-*; do

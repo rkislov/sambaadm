@@ -19,6 +19,12 @@ var zabbix string
 //go:embed grafana.json
 var grafana string
 
+//go:embed grafana-alerts.json
+var grafanaAlerts string
+
+//go:embed prometheus-rules.yml
+var promRules string
+
 //go:embed prometheus.yml
 var prometheus string
 
@@ -82,6 +88,13 @@ func DownloadForListener(name, origin string, allowHTTP bool, panel string) (str
 		return strings.ReplaceAll(zabbix, "https://panel.example.org:8443", scheme+"://"+host), nil
 	case "prometheus.yml":
 		return strings.ReplaceAll(strings.Replace(prometheus, "scheme: https", "scheme: "+scheme, 1), "panel.example.org:8443", instance), nil
+	case "prometheus-rules.yml":
+		return strings.ReplaceAll(promRules, "panel.example.org:8443", instance), nil
+	case "grafana-alerts.json":
+		digest := sha256.Sum256([]byte(instance))
+		rules := strings.ReplaceAll(grafanaAlerts, "panel.example.org:8443", instance)
+		rules = strings.ReplaceAll(rules, "sadm-", fmt.Sprintf("sadm-%x-", digest[:6]))
+		return strings.ReplaceAll(rules, `"folder": "sambaadm"`, `"folder": "sambaadm `+instance+`"`), nil
 	case "grafana.json":
 		// Each query targets the instance scraped by the companion job.
 		content := metric.ReplaceAllString(grafana, `$1{instance=\"`+instance+`\"}"`)

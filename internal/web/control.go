@@ -28,6 +28,7 @@ type controlCenter struct {
 	batches map[string]*personBatch
 }
 type controlInput struct {
+	Absence                                                                             absenceInput
 	RevokeCertificates                                                                  bool
 	Reconcile                                                                           bool
 	Homes                                                                               bool
@@ -46,6 +47,7 @@ type controlInput struct {
 }
 
 var controlPages = map[string]string{
+	"estate": "Реестр станций", "absences": "Календарь замещений", "continuity": "Готовность домена",
 	"exchange": "Обмен инвентаризацией",
 	"reports":  "Отчёты и доступность",
 	"roles":    "Роли центра управления",
@@ -149,6 +151,18 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 	var out any
 	ctx := r.Context()
 	switch section {
+	case "estate", "absences", "continuity":
+		if !auth.CanAdmin(sessionFrom(r).Role) {
+			err = errOperation
+			break
+		}
+		if section == "estate" {
+			out, err = s.estate(ctx, db, input)
+		} else if section == "absences" {
+			out, err = s.absences(ctx, db, input, actor, r.TLS != nil && !sessionFrom(r).SkipLDAPVerify)
+		} else {
+			out, err = s.continuity(ctx, db, input, actor, r.TLS != nil && !sessionFrom(r).SkipLDAPVerify)
+		}
 	case "exchange":
 		if !auth.CanAdmin(sessionFrom(r).Role) || (input.Action == "zabbix" || input.Action == "issueWindows" || input.Action == "revokeWindows") && r.TLS == nil {
 			err = errOperation

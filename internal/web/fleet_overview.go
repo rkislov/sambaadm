@@ -2,8 +2,9 @@ package web
 
 import (
 	"context"
-
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"net"
 	"slices"
 	"strings"
@@ -15,6 +16,9 @@ import (
 )
 
 type fleetSnapshot struct {
+	CPU                                      string
+	RAM                                      uint64
+	ChangeCount                              int
 	Node, OS, Vendor, Model, Serial, Version string
 	At                                       time.Time
 	OK, Reboot, LowSpace, PolicyFailure      bool
@@ -48,6 +52,24 @@ func saveFleetSnapshot(ctx context.Context, db *opsdb.Store, r fleetRow, now tim
 	}
 	// No sessions, journal contents or configuration files in the persisted index.
 	if a.OK {
+		a.CPU, a.RAM = v.CPU, v.RAM
+		var detail estateDetail
+		if _, e := db.Get(ctx, "stationPolicy", r.Node, &detail); e != nil && !errors.Is(e, sql.ErrNoRows) {
+			return e
+		}
+		detail.GPResult, detail.Policy = v.GPResult, v.Policy
+		var old fleetSnapshot
+		if _, e := db.Get(ctx, "device", r.Node, &old); e == nil && !old.At.IsZero() {
+			var prior []string
+			_, _ = db.Get(ctx, "packageIndex", r.Node, &prior)
+			hw := func(d fleetSnapshot) equipment { return equipment{d.Vendor, d.Model, d.Serial, d.CPU, d.RAM} }
+			detail.History = changes(detail.History, now, hw(old), hw(a), prior, v.Packages)
+		}
+
+		a.ChangeCount = len(detail.History)
+		if _, e := db.Put(ctx, "stationPolicy", r.Node, "*", now, detail); e != nil {
+			return e
+		}
 		if _, e := db.Put(ctx, "packageIndex", r.Node, "*", now, v.Packages); e != nil {
 			return e
 		}

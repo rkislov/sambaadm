@@ -108,7 +108,7 @@ func TestMonitoringIntegrations(t *testing.T) {
 		if strings.HasSuffix(name, "json") && !json.Valid([]byte(data)) {
 			t.Fatal(name)
 		}
-		if name == "grafana.json" && strings.Count(data, `instance=\"monitor.example.com:8443\"`) != 26 {
+		if name == "grafana.json" && strings.Count(data, `instance=\"monitor.example.com:8443\"`) != 32 {
 			t.Fatal("dashboard filters")
 		}
 	}
@@ -198,6 +198,29 @@ func TestMonitoringBrowser(t *testing.T) {
 			t.Fatal(err)
 		}
 		now := time.Now().UTC()
+		for i := 1; i <= 5; i++ {
+			name := fmt.Sprintf("alt%02d.example.com", i)
+			v := fleetRow{Node: name, Result: service.FleetResult{OS: "Альт " + []string{"p10", "p11"}[i%2], Model: "ThinkCentre M90", Packages: []string{"chrony 4.5", "gpupdate 0.12", "firefox 140"}, Updates: "0 upgraded,", GPResult: "Базовые настройки", Policy: "Result=success"}}
+			if i == 3 {
+				v.Result.Updates = "Inst firefox"
+			}
+			if e := saveFleetSnapshot(t.Context(), db, v, now.Add(-time.Duration(i)*time.Hour)); e != nil {
+				t.Fatal(e)
+			}
+		}
+		for i, person := range []string{"a.ivanov", "i.petrova", "s.orlov"} {
+			start := time.Date(now.Year(), now.Month(), 4+i*8, 9, 0, 0, 0, time.UTC)
+			item := absence{absenceInput: absenceInput{Login: person, Kind: []string{"leave", "trip", "leave"}[i], Deputy: []string{"m.volkov", "e.lebedeva", ""}[i], Start: start, End: start.Add(5 * 24 * time.Hour)}, Status: "scheduled"}
+			if start.Before(now) {
+				item.Status = "active"
+			}
+			if item.End.Before(now) {
+				item.Status = "complete"
+			}
+			if _, e := db.Put(t.Context(), "absence", person, "", start, item); e != nil {
+				t.Fatal(e)
+			}
+		}
 		for dc := 1; dc <= 4; dc++ {
 			for i := range 168 {
 				sample := historicalSample{Node: fmt.Sprintf("dc%02d.example.com", dc), DNS: dc != 2 || i > 0, LDAP: dc != 4 || i > 1, Kerberos: dc != 4 || i > 0, Helper: dc != 3 || i > 2}

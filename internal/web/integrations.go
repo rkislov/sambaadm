@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -42,6 +43,23 @@ func (s *Server) metricsKey(slot string) (metricsCredential, error) {
 	if !filepath.IsAbs(s.cfg.Server.SettingsDir) {
 		return key, errors.New("invalid settings directory")
 	}
+	if s.cfg.Server.StandbySync {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		db, e := s.db(ctx)
+		if e != nil {
+			return key, e
+		}
+		_, e = db.Get(ctx, "standby", "metrics-"+slot, &key)
+		if e != nil {
+			return metricsCredential{}, e
+		}
+		return key, nil
+	}
+	return s.localMetricKey(slot)
+}
+func (s *Server) localMetricKey(slot string) (metricsCredential, error) {
+	var key metricsCredential
 	raw, err := os.ReadFile(s.slotPath(slot))
 	if errors.Is(err, os.ErrNotExist) {
 		return key, nil
@@ -157,7 +175,13 @@ func (s *Server) integrationDownload(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	if name == "prometheus.yml" {
+	if name == "grafana-alerts.json" {
+		if uid := os.Getenv("SAMBAADM_GRAFANA_DATASOURCE"); datasourceID.MatchString(uid) {
+			content = strings.ReplaceAll(content, `"datasourceUid": "prometheus"`, `"datasourceUid": "`+uid+`"`)
+			content = strings.ReplaceAll(content, `"uid": "prometheus"`, `"uid": "`+uid+`"`)
+		}
+	}
+	if strings.HasSuffix(name, ".yml") {
 		w.Header().Set("Content-Type", "application/yaml")
 	} else {
 		w.Header().Set("Content-Type", "application/json")
@@ -212,14 +236,25 @@ func (s *Server) integrationToken(w http.ResponseWriter, r *http.Request) {
 	}
 	var token string
 	if action == "revoke" {
-		err = os.Remove(s.slotPath(slot))
+		if !s.cfg.Server.StandbySync {
+			err = os.Remove(s.slotPath(slot))
+		}
 		key = metricsCredential{}
 	} else {
 		var secret [32]byte
 		rand.Read(secret[:])
 		token = hex.EncodeToString(secret[:])
 		key = metricsCredential{ID: rand.Text(), Digest: metricsDigest(token), Expires: time.Now().UTC().AddDate(0, 0, days)}
-		err = saveHAJSON(s.slotPath(slot), key)
+		if !s.cfg.Server.StandbySync {
+			err = saveHAJSON(s.slotPath(slot), key)
+		}
+	}
+	if s.cfg.Server.StandbySync {
+		db, e := s.db(r.Context())
+		err = e
+		if e == nil {
+			_, err = db.Put(r.Context(), "standby", "metrics-"+slot, "*", time.Now(), key)
+		}
 	}
 	if err != nil {
 		fail(500, "Проверьте права на server.settings_dir и обновите страницу.")

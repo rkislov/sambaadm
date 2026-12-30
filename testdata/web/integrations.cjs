@@ -166,7 +166,10 @@ const path = require('node:path');
     await button('Отозвать').click();
     await page.getByText('Ручной импорт JSON').click();
     await page.getByLabel('Отчёт windows-inventory.ps1').setInputFiles({
-      name:'pc.json', mimeType:'application/json',buffer:Buffer.from(JSON.stringify({Node:'win01.example.com',OS:'Windows 11',Model:'ThinkCentre M90',CPU:'Core i5',RAM:17179869184,At:new Date().toISOString(),
+      name:'pc.json', mimeType:'application/json',buffer:Buffer.from(JSON.stringify({Node:'win01.example.com',OS:'Windows 11',User:'LAB / ivanov',PendingUpdates:2,UserPolicies:[{Name:'Рабочая среда',ID:'Desktop',Status:'applied',Version:9}],
+        Settings:[{Scope:'computer',Key:'Software\\Policies\\Lab',Name:'Enable',GPO:'Baseline',Priority:1},
+          {Scope:'computer',Key:'Software\\Policies\\Lab',Name:'Enable',GPO:'Legacy',Priority:2}],
+        Model:'ThinkCentre M90',CPU:'Core i5',RAM:17179869184,At:new Date().toISOString(),
         Policies:[{Name:'Базовые настройки',ID:'Baseline',Status:'applied',Version:12},
           {Name:'Сетевые принтеры',ID:'Printers',Status:'applied',Version:6},
           {Name:'Удалённая работа',ID:'Remote',Status:'filtered',Version:3}],
@@ -186,6 +189,27 @@ const path = require('node:path');
     await page.getByText('Получен',{exact:true}).waitFor();
     const matches=await page.request.get(PANEL_URL + '/api/v1/infra-search?term=win01');
     assert.ok((await matches.json()).Items.some(item=>item.Kind==='Windows' && item.Title==='win01.example.com'));
+    await page.goto(PANEL_URL+'/control/estate');
+    await button('win01.example.com').waitFor();
+    if(gallery)await page.locator('main').screenshot({path:path.join(gallery,'estate.png')});
+    await page.getByLabel('Программа или версия').fill('LibreOffice');
+    await button('Найти').click();
+    await page.getByText('LibreOffice 25.2',{exact:true}).waitFor();
+    const [xlsx]=await Promise.all([page.waitForEvent('download'),button('Excel').click()]);
+    assert.equal(fs.readFileSync(await xlsx.path()).subarray(0,2).toString(),'PK');
+    await button('win01.example.com').click();
+    await page.getByText('Пересечения параметров · 1').waitFor();
+    await page.getByLabel(/Ожидаемые GPO/).fill('Baseline\nRemote\nBranch');
+    await page.getByText('Не найдена в RSoP').waitFor();
+    if(gallery)await page.locator('section.setup-card').first().screenshot({path:path.join(gallery,'policy-result.png')});
+    await page.locator('#control-body select').first().selectOption('user');
+    await page.getByText('Рабочая среда',{exact:true}).waitFor();
+    await page.goto(PANEL_URL+'/control/absences');
+    await button('Проверить запись').waitFor();
+    if(gallery)await page.locator('main').screenshot({path:path.join(gallery,'absences.png')});
+    await page.goto(PANEL_URL+'/control/continuity');
+    await button('Проверить архив').waitFor();
+    await page.getByText('SchemaMaster',{exact:true}).waitFor();
     await page.route('**/api/v1/control/history?*',route=>route.fulfill({json:{
       Days:30,Driver:'SQLite',Rows:Array.from({length:13},(_,i)=>({
         At:new Date().toISOString(), Data:{Node:'dc01',Partner:'dc02',Partition:'domain-'+i,AgeSeconds:30}

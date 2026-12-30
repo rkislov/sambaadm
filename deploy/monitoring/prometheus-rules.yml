@@ -1,0 +1,59 @@
+groups:
+  - name: sambaadm
+    rules:
+      - alert: SambaAdmSnapshotStale
+        expr: time() - sambaadm_snapshot_timestamp_seconds{instance="panel.example.org:8443"} > 900
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Устарели данные мониторинга
+      - alert: SambaAdmSambaService
+        expr: sambaadm_dc_unit_up{instance="panel.example.org:8443"} < 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Остановлена служба контроллера
+      - alert: SambaAdmReplication
+        expr: sambaadm_drs_consecutive_failures{instance="panel.example.org:8443"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ошибки входящей репликации
+      - alert: SambaAdmDisk
+        expr: sambaadm_dc_disk_percent{instance="panel.example.org:8443"} > 90
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: На контроллере заканчивается место
+      - alert: SambaAdmSysvol
+        expr: sambaadm_sysvol_versions_match{instance="panel.example.org:8443"} < 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Расходятся версии SYSVOL
+      - alert: SambaAdmLocked
+        expr: sambaadm_locked_users{instance="panel.example.org:8443"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Есть заблокированные учётные записи
+      - alert: SambaAdmHelper
+        expr: sambaadm_helper_up{instance="panel.example.org:8443"} < 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Нет связи с helper
+      - alert: SambaAdmCertificate
+        expr: sambaadm_certificate_days{instance="panel.example.org:8443"} < 30
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: Истекает сертификат LDAPS

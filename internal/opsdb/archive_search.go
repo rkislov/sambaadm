@@ -129,3 +129,60 @@ func readBatch(ctx context.Context, path string, remaining *int64, visit func(Re
 		}
 	}
 }
+
+// ImportLegacy requires a separately approved binding for old, unlabelled
+// batches. The browser cannot supply that binding or choose a destination.
+func (s *Store) ImportLegacy(ctx context.Context, kind string, raw []byte, confirm string) (map[string]any, error) {
+	if !filepath.IsLocal(kind) || filepath.Base(kind) != kind || kind == "." || strings.ContainsAny(kind, "\\\x00") || len(raw) > 2<<20 || s.realm == "" {
+		return nil, errArchiveRead
+	}
+	hash := fmt.Sprintf("%x", sha256.Sum256(raw))
+	var approved map[string]struct{ BaseDN, Kind string }
+	manifest := filepath.Join(s.dir, "legacy-archives.json")
+	st, e := os.Lstat(manifest)
+	if e != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0022 != 0 || st.Size() > 1<<20 {
+		return nil, errors.New("нет защищённого списка legacy-archives.json")
+	}
+	data, e := os.ReadFile(manifest)
+	if e != nil || json.Unmarshal(data, &approved) != nil || strings.ToLower(approved[hash].BaseDN) != s.realm || approved[hash].Kind != kind {
+		return nil, errors.New("не подтверждены домен, раздел или SHA-256 архива")
+	}
+	dir := filepath.Join(s.dir, "archive")
+	if e = os.MkdirAll(dir, 0700); e != nil {
+		return nil, e
+	}
+	f, e := os.CreateTemp(dir, ".legacy-")
+	if e != nil {
+		return nil, e
+	}
+	defer os.Remove(f.Name())
+	_, e = f.Write(raw)
+	if e = errors.Join(e, f.Sync(), f.Close()); e != nil {
+		return nil, e
+	}
+	budget := int64(32 << 20)
+	var rows []Record
+	seen := map[string]bool{}
+	e = readBatch(ctx, f.Name(), &budget, func(r Record) error {
+		if r.Kind != kind || r.ID == "" || r.Revision == "" || seen[r.Revision] || r.At.UnixMilli() <= 0 || r.At.After(time.Now().Add(time.Minute)) || !json.Valid(r.Data) {
+			return errArchiveRead
+		}
+		seen[r.Revision] = true
+		r.Data = nil
+		rows = append(rows, r)
+		return nil
+	})
+	if e != nil || len(rows) == 0 {
+		return nil, errArchiveRead
+	}
+	slices.SortFunc(rows, func(a, b Record) int { return b.At.Compare(a.At) })
+	if confirm != "" {
+		if confirm != hash {
+			return nil, Conflict
+		}
+		if e = os.Link(f.Name(), filepath.Join(dir, s.archiveName(kind, hash, rows))); e != nil {
+			return nil, errors.New("архив уже добавлен или каталог недоступен")
+		}
+	}
+	return map[string]any{"SHA256": hash, "Count": len(rows), "BaseDN": s.realm, "Kind": kind}, nil
+}

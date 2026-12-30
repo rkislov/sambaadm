@@ -154,7 +154,11 @@ func (s *Server) changeAccess(ctx context.Context, db *opsdb.Store, q accessRequ
 			return errOperation
 		}
 		q.Status = "applying"
-		q.Until = time.Now().UTC().Add(time.Duration(q.Days) * 24 * time.Hour)
+		if q.Until.IsZero() {
+			q.Until = time.Now().UTC().Add(time.Duration(q.Days) * 24 * time.Hour)
+		} else if q.Days != 0 || !q.Until.After(time.Now()) || time.Until(q.Until) > 90*24*time.Hour {
+			return errOperation
+		}
 	} else {
 		q.Status = "revoking"
 	}

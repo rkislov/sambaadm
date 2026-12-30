@@ -11,6 +11,10 @@ function Get-CimInstance {
     switch ($ClassName) {
         'Win32_ComputerSystem' { [pscustomobject]@{ DNSHostName='PC01'; Domain='LAB.EXAMPLE'; PartOfDomain=$true; TotalPhysicalMemory=8GB } }
         'Win32_OperatingSystem' { [pscustomobject]@{ Caption='Windows 11' } }
+        'RSOP_RegistryPolicySetting' {
+            [pscustomobject]@{ registryKey='Software\Policies\Lab'; valueName='Enable'; GPOID='Baseline'; precedence=1 }
+            [pscustomobject]@{ registryKey='Software\Policies\Lab'; valueName='Enable'; GPOID='Legacy'; precedence=2 }
+        }
         'RSOP_GPO' {
             if ($global:smokeunavailable) { throw 'no access' }
             foreach ($state in 'applied','denied','disabled','filtered') {
@@ -31,7 +35,7 @@ function Invoke-WebRequest {
 }
 function Register-ScheduledTask {
     param($TaskName,$Action,$Trigger,$Principal,$Settings,[switch]$Force)
-    if ($Action.Arguments -notlike '* -Send' -or $Action.Arguments.Contains(('a'*64))) { throw 'Unsafe task' }
+    if ($Action.Arguments -notlike '* -Send*' -or $Action.Arguments.Contains(('a'*64))) { throw 'Unsafe task' }
     $global:smokeregistered = $true
 }
 $global:smokecount=0
@@ -43,7 +47,19 @@ $global:smokeunavailable=$false
 & $collector -OutputPath $path
 $local = Get-Content $path -Raw | ConvertFrom-Json
 if (($local.Policies.Status -join ',') -ne 'applied,denied,disabled,filtered') { throw 'Policy classification failed' }
+if ($local.UserPolicies.Count -ne 4 -or $local.Settings.Count -ne 4 -or $local.Settings[1].Priority -ne 2) { throw 'User policies or precedence missing' }
 & $collector -Register https://panel.example
 if (-not $global:smokeregistered) { throw 'Task missing' }
 & $collector -Send
 if ($global:smokecount -ne 2) { throw 'Expected initial upload and scheduled upload' }
+
+# Isolate machine registration under a disposable Windows runner directory.
+$env:ProgramFiles = $env:LOCALAPPDATA
+$folder = Join-Path $env:ProgramFiles 'sambaadm-inventory'
+$null = New-Item -ItemType Directory -Path $folder
+Copy-Item -LiteralPath $collector -Destination $folder
+$machineScript = Join-Path $folder 'windows-inventory.ps1'
+& $machineScript -Register https://panel.example -Machine
+& $machineScript -Send -Machine
+if ($global:smokecount -ne 4) { throw 'Machine registration failed' }
+if ((Get-Content (Join-Path $folder 'machine.key') -Raw).Contains(('a'*64))) { throw 'Unprotected credential' }

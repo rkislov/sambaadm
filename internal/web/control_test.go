@@ -18,6 +18,7 @@ import (
 	"sambaadm/internal/audit"
 	"sambaadm/internal/auth"
 	"sambaadm/internal/opsdb"
+	"sambaadm/internal/pki"
 	"sambaadm/internal/service"
 )
 
@@ -339,6 +340,63 @@ func TestIntegrationTemporaryGrant(t *testing.T) {
 	}
 	if present, e := s.accessTarget(ctx, &q, false); !present || e != nil {
 		t.Fatal("not granted", e)
+	}
+	// Exercise scoped delegation through a real Samba AD group without changing the owner.
+	deputy := login + "sub"
+	if _, e := s.svcs.Users.Create(ctx, service.CreateUserInput{Login: deputy, Password: "Only-For-Lab-9!" + deputy, Enabled: true}, "test", ""); e != nil {
+		t.Fatal(e)
+	}
+	defer s.svcs.Users.Delete(ctx, deputy, "test", "")
+	now := time.Now().UTC()
+	request := controlInput{Action: "preview", Absence: absenceInput{Login: login, Kind: "trip", Deputy: deputy, Group: g.DN, Start: now.Add(-time.Minute), End: now.Add(time.Hour)}}
+	actor := service.EmployeeActor{ID: "lab-admin", Name: "test"}
+	plan, e := s.absences(ctx, db, request, actor, true)
+	if e != nil {
+		t.Fatal(e)
+	}
+	request.Revision = plan.(map[string]any)["Revision"].(string)
+	request.Action = "book"
+	request.Confirm = true
+	if _, e = s.absences(ctx, db, request, actor, true); e != nil {
+		t.Fatal(e)
+	}
+	s.runAbsences(ctx, db, now)
+	grant := plan.(map[string]any)["Plans"].([]absence)[0].Grant
+	if ok, e := s.accessTarget(ctx, &grant, false); e != nil || !ok {
+		t.Fatal("temporary deputy", e)
+	}
+	s.expireAccess(ctx, db, now.Add(2*time.Hour))
+	if ok, e := s.accessTarget(ctx, &grant, false); e != nil || ok {
+		t.Fatal("deputy retained membership", e)
+	}
+	if ok, e := s.accessTarget(ctx, &q, false); e != nil || !ok {
+		t.Fatal("owner lost membership", e)
+	}
+	s.cfg.Server.CertificateDir = filepath.Join(t.TempDir(), "authority")
+	if _, _, _, _, e := pki.AuthorityForYears(s.cfg.Server.CertificateDir, 2, false); e != nil {
+		t.Fatal(e)
+	}
+	policyName := "Trust-" + login
+	if _, e := s.svcs.GPO.Create(ctx, policyName, "test", ""); e != nil {
+		t.Fatal(e)
+	}
+	defer s.svcs.GPO.Delete(ctx, policyName, "test", "")
+	root := controlInput{Kind: "local", ID: policyName}
+	v, e := s.rootPolicy(ctx, root, actor)
+	if e != nil {
+		t.Fatal(e)
+	}
+	root.Confirm = true
+	root.Revision = v.(map[string]any)["Revision"].(string)
+	if _, e = s.rootPolicy(ctx, root, actor); e == nil {
+		t.Fatal("empty fingerprint")
+	}
+	root.Label = v.(map[string]any)["SHA256"].(string)
+	if _, e = s.rootPolicy(ctx, root, actor); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.rootPolicy(ctx, root, actor); e == nil {
+		t.Fatal("duplicate trust policy")
 	}
 	// Check actual LDAP membership, the GUID binding, the portal API boundary,
 	// and fresh membership on every request.

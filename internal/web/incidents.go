@@ -187,6 +187,19 @@ func (s *Server) detectFailures(ctx context.Context, m *monitorState) {
 		}
 	})
 	s.analyzeLogins(m, logs, cutoff)
+	for i, l := range logs {
+		if l.Status != "available" || l.Truncated || l.Malformed != 0 || len(l.Events) == 0 {
+			continue
+		}
+		counts := new([2]int)
+		for _, event := range l.Events {
+			if event.Time.Before(cutoff) || event.Time.After(m.At) || event.Status == "" {
+				continue
+			}
+			counts[intFlag(!strings.EqualFold(event.Status, "NT_STATUS_OK"))]++
+		}
+		m.Nodes[i].AuthWindow = counts
+	}
 	for i, log := range logs {
 		node := m.Nodes[i].Node
 		complete := len(log.Events) > 0 && log.Status == "available" && !log.Truncated && log.Malformed == 0

@@ -47,13 +47,17 @@ func changeWindowsAgent(ctx context.Context, db *opsdb.Store, in controlInput) (
 }
 
 func saveWindows(ctx context.Context, db *opsdb.Store, item windowsInventory, now time.Time) error {
-	var previous struct{ At time.Time }
+	var previous windowsInventory
 	rev, err := db.Get(ctx, "windowsInventory", item.Node, &previous)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	if !item.At.After(previous.At) {
 		return errOldWindows
+	}
+	if rev != "" {
+		hw := func(d windowsInventory) equipment { return equipment{d.Vendor, d.Model, d.Serial, d.CPU, d.RAM} }
+		item.History = changes(previous.History, item.At, hw(previous), hw(item), previous.Packages, item.Packages)
 	}
 	_, err = db.Put(ctx, "windowsInventory", item.Node, rev, now, item)
 	return err
