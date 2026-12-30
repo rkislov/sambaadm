@@ -134,12 +134,54 @@ func TestMonitoringIntegrations(t *testing.T) {
 		t.Fatal(err)
 	}
 	probe(origin, token, 200)
+	s.cfg.Server.MetricsHTTPListen = "127.0.0.1:9108"
+	if body := call(admin, page, "", false, true, 200); !strings.Contains(body, "http://127.0.0.1:9108") {
+		t.Fatal("missing HTTP listener")
+	}
+	for _, name := range []string{"grafana.json", "zabbix.json", "prometheus.yml"} {
+		data := call(admin, page+"/download/"+name+"?origin=http://dc", "", false, true, 200)
+		if name == "prometheus.yml" && (!strings.Contains(data, "scheme: http\n") || !strings.Contains(data, "dc:80")) || name == "zabbix.json" && !strings.Contains(data, `"http://dc"`) || name == "grafana.json" && (!strings.Contains(data, "dc:80") || !strings.Contains(data, "https://panel.example.com:8443/operations/health")) {
+			t.Fatal(name, data)
+		}
+	}
+	restarted.cfg.Server.MetricsHTTPListen = "127.0.0.1:9108"
+	probe("http://local.test", token, 401)
+	listener := httptest.NewServer(restarted.MetricsHTTPHandler())
+	defer listener.Close()
+	get := func(path, key string, status int) {
+		t.Helper()
+		req, err := http.NewRequest("GET", listener.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if key != "" {
+			req.Header.Set("Authorization", "Bearer "+key)
+		}
+		resp, err := listener.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != status {
+			t.Fatal(path, resp.StatusCode, status)
+		}
+	}
+	for _, path := range []string{"/metrics", "/metrics/domain", "/metrics/domain?format=json"} {
+		get(path, "", 401)
+		get(path, token, 200)
+		get(path, env, 200)
+	}
+	get("/settings/integrations", token, 404)
+	get("/api/v1/control/history", token, 404)
 	newToken, newID := change("rotate", id)
 	probe(origin, token, 401)
+	get("/metrics/domain", token, 401)
+	get("/metrics/domain", newToken, 200)
 	probe(origin, newToken, 200)
 	call(admin, page+"/token", "action=revoke&id="+id, true, true, 409)
 	change("revoke", newID)
 	probe(origin, newToken, 401)
+	get("/metrics/domain", newToken, 401)
 	probe(origin, env, 200)
 }
 

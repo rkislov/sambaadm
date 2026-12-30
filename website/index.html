@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="sambaadm — единая панель управления Samba Active Directory на русском языке. Веб-интерфейс, CLI и REST API.">
   <title>sambaadm — управление Samba Active Directory</title>
-  <link rel="stylesheet" href="styles.css?v=0.69.0">
+  <link rel="stylesheet" href="styles.css?v=0.70.0">
 </head>
 <body>
   <header class="top">
@@ -33,8 +33,8 @@
         <div class="platform"><span>ALT Linux p10 / p11</span><span>Web · CLI · REST API</span></div>
       </div>
       <figure class="hero-shot">
-        <div class="window"><span></span><span></span><span></span><span class="window-title">sambaadm / Состояние компьютеров</span></div>
-        <img src="assets/ops-fleet.png" alt="Сводка компьютеров домена, обновлений и доступности helper" width="1440" height="1532" fetchpriority="high">
+        <div class="window"><span></span><span></span><span></span><span class="window-title">sambaadm / Безопасность домена</span></div>
+        <img src="assets/assessment-preview.png" alt="Прогноз оценки безопасности домена" width="1320" height="1338" fetchpriority="high">
       </figure>
     </section>
     <section class="features-section" id="features">
@@ -51,6 +51,13 @@
       </div>
     </section>
     <section id="screenshots" class="shell gallery-section">
+      <div class="section-head"><h2>Безопасность и инвентаризация · v0.70.0</h2><p>Выберите риски и посмотрите, как изменится оценка домена. В разделе обмена сопоставьте компьютеры с виртуальными машинами Proxmox или откройте отчёт Windows.</p></div>
+      <div class="gallery highlights enterprise">
+        <figure><a href="assets/assessment-preview.png"><img src="assets/assessment-preview.png" alt="Оценка домена при устранении рисков LAPS" width="1320" height="1338" loading="lazy"></a><figcaption>Предпросмотр оценки безопасности</figcaption></figure>
+        <figure><a href="assets/inventory-exchange.png"><img src="assets/inventory-exchange.png" alt="Настроенные узлы и отчёт о компьютере Windows" width="1320" height="1351" loading="lazy"></a><figcaption>Обмен инвентаризацией</figcaption></figure>
+      </div>
+      <p>Демонстрационные данные. Нажмите на снимок, чтобы рассмотреть детали.</p>
+      <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/infrastructure-next.md">Проверить подпись обновления →</a> · <a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md#метрики-по-http">Настроить метрики по HTTP →</a></p>
       <div class="section-head"><h2>Отчёты и сертификаты · v0.69.0</h2><p>Сравните доступность контроллеров за неделю, найдите компьютеры с запрещёнными пакетами и выберите столбцы для выгрузки в PDF или XLSX.</p></div>
       <div class="gallery highlights enterprise">
         <figure><a href="assets/domain-sla.png"><img src="assets/domain-sla.png" alt="Показатели DNS, LDAP, Kerberos и helper за неделю и выбор столбцов для PDF и XLSX" width="1272" height="593" loading="lazy"></a><figcaption>Доступность контроллеров</figcaption></figure>

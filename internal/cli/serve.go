@@ -174,7 +174,23 @@ var serveCmd = &cobra.Command{
 			scheme = "https"
 		}
 		slog.Info("sambaadm listening", "addr", listener.Addr().String(), "scheme", scheme)
-		errCh := make(chan error, 2)
+		errCh := make(chan error, 4)
+		var metricsSrv *http.Server
+		if addr := cfg.Server.MetricsHTTPListen; addr != "" {
+			ml, e := net.Listen("tcp", addr)
+			if e != nil {
+				return fmt.Errorf("HTTP metrics listener: %w", e)
+			}
+			defer ml.Close()
+			metricsSrv = &http.Server{Handler: srv.MetricsHTTPHandler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384}
+			defer metricsSrv.Close()
+			slog.Warn("HTTP metrics enabled, restrict access to trusted monitoring clients", "addr", ml.Addr().String())
+			go func() {
+				if e := metricsSrv.Serve(ml); e != nil && e != http.ErrServerClosed {
+					errCh <- e
+				}
+			}()
+		}
 		var redirectSrv *http.Server
 		if cfg.Server.HTTPRedirect != "" {
 			redirectListener, e := net.Listen("tcp", cfg.Server.HTTPRedirect)
@@ -198,6 +214,9 @@ var serveCmd = &cobra.Command{
 				if e := leader.Watch(monitorCtx); e != nil && monitorCtx.Err() == nil {
 					stopMonitor()
 					_ = httpSrv.Close()
+					if metricsSrv != nil {
+						_ = metricsSrv.Close()
+					}
 					if redirectSrv != nil {
 						_ = redirectSrv.Close()
 					}
@@ -238,6 +257,11 @@ var serveCmd = &cobra.Command{
 		defer cancel()
 		_ = ldapClient.Close()
 		err = httpSrv.Shutdown(ctx)
+		if metricsSrv != nil {
+			if e := metricsSrv.Shutdown(ctx); err == nil {
+				err = e
+			}
+		}
 		if redirectSrv != nil {
 			if e := redirectSrv.Shutdown(ctx); err == nil {
 				err = e

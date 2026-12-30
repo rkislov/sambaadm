@@ -58,19 +58,30 @@ func Target(origin string) (string, error) {
 }
 
 func Download(name, origin string) (string, error) {
+	return DownloadForListener(name, origin, false, "")
+}
+
+// DownloadForListener allows HTTP only for explicitly configured metrics ports.
+// Dashboard navigation always points to the HTTPS panel, never the scrape port.
+func DownloadForListener(name, origin string, allowHTTP bool, panel string) (string, error) {
+	scheme, port := "https", ":443"
+	if allowHTTP && strings.HasPrefix(origin, "http://") {
+		scheme, port = "http", ":80"
+		origin = "https://" + strings.TrimPrefix(origin, "http://")
+	}
 	host, err := Target(origin)
 	if err != nil {
 		return "", err
 	}
 	instance := host
 	if !strings.Contains(host, ":") || strings.HasSuffix(host, "]") {
-		instance += ":443"
+		instance += port
 	}
 	switch name {
 	case "zabbix.json":
-		return strings.ReplaceAll(zabbix, "panel.example.org:8443", host), nil
+		return strings.ReplaceAll(zabbix, "https://panel.example.org:8443", scheme+"://"+host), nil
 	case "prometheus.yml":
-		return strings.ReplaceAll(prometheus, "panel.example.org:8443", instance), nil
+		return strings.ReplaceAll(strings.Replace(prometheus, "scheme: https", "scheme: "+scheme, 1), "panel.example.org:8443", instance), nil
 	case "grafana.json":
 		// Each query targets the instance scraped by the companion job.
 		content := metric.ReplaceAllString(grafana, `$1{instance=\"`+instance+`\"}"`)
@@ -81,10 +92,17 @@ func Download(name, origin string) (string, error) {
 		dashboard["title"] = "sambaadm · " + host
 		digest := sha256.Sum256([]byte(instance))
 		dashboard["uid"] = fmt.Sprintf("sambaadm-%x", digest[:8])
-		dashboard["links"] = []map[string]any{{
-			"type": "link", "title": "Открыть sambaadm", "targetBlank": true,
-			"url": "https://" + host + "/operations/health",
-		}}
+		panelHost := host
+		if scheme == "http" {
+			panelHost, _ = Target(panel)
+		}
+		delete(dashboard, "links")
+		if panelHost != "" {
+			dashboard["links"] = []map[string]any{{
+				"type": "link", "title": "Открыть sambaadm", "targetBlank": true,
+				"url": "https://" + panelHost + "/operations/health",
+			}}
+		}
 		data, err := json.MarshalIndent(dashboard, "", "  ")
 		return string(data), err
 	default:

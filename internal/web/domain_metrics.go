@@ -82,12 +82,15 @@ type metricUse struct{ ID, Format, Peer string }
 
 // Keep the last successful read per hour, without the token or request headers.
 func (s *Server) recordRead(r *http.Request, id string) {
-	if id == "" || r.TLS == nil {
+	if id == "" {
 		return
 	}
 	format := "prometheus"
 	if r.URL.Query().Get("format") == "json" {
 		format = "zabbix"
+	}
+	if r.TLS == nil {
+		format += " (HTTP)"
 	}
 	now := time.Now().UTC()
 	if db, err := s.db(r.Context()); err == nil {
@@ -101,6 +104,10 @@ func (s *Server) domainMetrics(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Unauthorized", 401)
 		return
 	}
+	s.writeDomainMetrics(w, r, id)
+}
+
+func (s *Server) writeDomainMetrics(w http.ResponseWriter, r *http.Request, id string) {
 	m, e := s.metricsReport(r.Context())
 	if e != nil || m.At.IsZero() {
 		http.Error(w, "No snapshot", 503)

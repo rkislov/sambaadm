@@ -27,6 +27,14 @@ func (c *Config) ValidateWeb() error {
 			return fmt.Errorf("server.public_url must be https://FQDN[:port]")
 		}
 	}
+	if addr := c.Server.MetricsHTTPListen; addr != "" {
+		host, port, err := net.SplitHostPort(addr)
+		ip := net.ParseIP(host)
+		n, e := strconv.ParseUint(port, 10, 16)
+		if !c.Server.Metrics || err != nil || e != nil || n == 0 || ip == nil || !(ip.IsPrivate() || ip.IsLoopback()) || addr == c.Server.Listen || addr == c.Server.HTTPRedirect {
+			return fmt.Errorf("server.metrics_http_listen requires metrics and a separate loopback or private IP:port")
+		}
+	}
 	if c.Server.HTTPRedirect != "" {
 		host, _, err := net.SplitHostPort(c.Server.HTTPRedirect)
 		ip := net.ParseIP(host)

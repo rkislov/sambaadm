@@ -22,6 +22,24 @@ func TestFactorEnrollmentValidation(t *testing.T) {
 	}
 }
 func TestWebArchiveAndTimeValidation(t *testing.T) {
+	var test Config
+	test.Server.Metrics = true
+	for _, addr := range []string{"0.0.0.0:9108", "[::]:9108", "192.0.2.1:8081", ":9108", "localhost:9108", "127.0.0.1:0", "127.0.0.1:66000"} {
+		test.Server.MetricsHTTPListen = addr
+		if test.ValidateWeb() == nil {
+			t.Fatal(addr)
+		}
+	}
+	for _, addr := range []string{"[::1]:9108", "127.0.0.1:9108", "10.1.0.8:9108"} {
+		test.Server.MetricsHTTPListen = addr
+		if e := test.ValidateWeb(); e != nil {
+			t.Fatal(addr, e)
+		}
+	}
+	test.Server.Metrics = false
+	if test.ValidateWeb() == nil {
+		t.Fatal("metrics disabled")
+	}
 	c := &Config{}
 	for _, a := range []ArchiveTarget{{Directory: "relative"}, {RetentionDays: -1}, {RetentionWeeks: 1}, {RetentionDays: 1, RetentionMonths: 121}, {Directory: "/backup", Endpoint: "s3.example.org"}, {Endpoint: "https://s3.example.org", Bucket: "ad", AccessEnv: "ACCESS", SecretEnv: "SECRET"}, {Bucket: "ad"}} {
 		c.Server.Archive = a

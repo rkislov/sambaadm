@@ -6,6 +6,9 @@ server:
   #   cert: /etc/sambaadm/server.crt
   #   key:  /etc/sambaadm/server.key
   metrics: true
+  # Optional metrics-only HTTP port. Bearer tokens travel in cleartext.
+  # Use a trusted network and restrict access to monitoring hosts.
+  # metrics_http_listen: "127.0.0.1:9108"
   # home_node: fs.example.com
   # job_resources:
   #   бухгалтер: [finance-share, finance-printer]

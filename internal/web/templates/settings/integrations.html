@@ -14,12 +14,13 @@
     <p>Подключите мониторинг домена через Zabbix или Grafana с Prometheus.</p>
     {{with .Content}}
     {{if not .Enabled}}<p class="alert error">Метрики выключены. Укажите <code>metrics: true</code> в разделе <code>server</code> и перезапустите sambaadm.</p>{{end}}
-    {{if not .TLS}}<p class="alert error">Для управления токеном и проверки метрик откройте панель по HTTPS. Для шаблонов укажите адрес с доверенным сертификатом.</p>{{end}}
+    {{if not .TLS}}<p class="alert error">Для управления токеном и проверки из браузера откройте панель по HTTPS.</p>{{end}}
     <section>
       <h2>Шаблоны мониторинга</h2>
+      {{if .HTTPListen}}<p class="alert">Доступен отдельный адрес метрик <code>http://{{.HTTPListen}}</code>. Для шаблонов укажите адрес, доступный сборщику. HTTP передаёт токен открытым текстом. Используйте только защищённую сеть. Проверка в браузере обращается к самой панели.</p>{{end}}
       <form method="get" action="/settings/integrations/download/zabbix.json">
         <label>Адрес панели для системы мониторинга
-          <input type="url" name="origin" value="{{.Origin}}" required placeholder="https://panel.example.org:8443" pattern="https://(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.\-]+)(:[0-9]{1,5})?/?" title="Укажите адрес HTTPS без пути и параметров">
+          <input type="url" name="origin" value="{{.Origin}}" required placeholder="https://panel.example.org:8443" pattern="https{{if .HTTPListen}}?{{end}}://(\[[0-9a-fA-F:]+\]|[a-zA-Z0-9.\-]+)(:[0-9]{1,5})?/?" title="Укажите адрес {{if .HTTPListen}}HTTP или {{end}}HTTPS без пути и параметров">
         </label>
         <p class="muted">Адрес используется только в скачиваемых файлах. Токен добавьте отдельно.</p>
         <div class="integration-files">

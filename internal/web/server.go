@@ -145,6 +145,37 @@ func (s *Server) Router() http.Handler {
 	return s.router
 }
 
+// MetricsHTTPHandler intentionally has no UI, session, redirect or management routes.
+func (s *Server) MetricsHTTPHandler() http.Handler {
+	process := promhttp.Handler()
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if !s.cfg.Server.Metrics || s.cfg.Server.MetricsHTTPListen == "" || (r.URL.Path != "/metrics/domain" && r.URL.Path != "/metrics") {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method != "GET" {
+			w.Header().Set("Allow", "GET")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if r.URL.Path == "/metrics" && r.URL.RawQuery != "" {
+			http.Error(w, "Invalid query", 400)
+			return
+		}
+		id, ok := s.authorizeScrape(r, true)
+		if !ok {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return
+		}
+		if r.URL.Path == "/metrics" {
+			process.ServeHTTP(w, r)
+			return
+		}
+		s.writeDomainMetrics(w, r, id)
+	})
+}
+
 func (s *Server) buildRouter() chi.Router {
 	r := chi.NewRouter()
 	r.Use(chimw.RequestID)

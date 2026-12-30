@@ -61,6 +61,11 @@ func metricsDigest(token string) string {
 }
 
 func (s *Server) authorizeMetrics(r *http.Request) (string, bool) {
+	return s.authorizeScrape(r, false)
+}
+
+// Only the dedicated metrics listener may opt into cleartext for issued tokens.
+func (s *Server) authorizeScrape(r *http.Request, dedicated bool) (string, bool) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	if !ok || len(token) < 32 {
 		return "", false
@@ -68,7 +73,7 @@ func (s *Server) authorizeMetrics(r *http.Request) (string, bool) {
 	if secureEqual(token, os.Getenv(s.cfg.Server.MetricsTokenEnv)) {
 		return "", true
 	}
-	if r.TLS == nil || len(token) != 64 {
+	if (r.TLS == nil && !dedicated) || len(token) != 64 {
 		return "", false
 	}
 	slot := "prometheus"
@@ -131,11 +136,11 @@ func (s *Server) integrations(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	data := struct {
-		Origin, ID, Slot, Expires   string
-		Usage                       []string
-		Zabbix, Grafana             bool
-		Enabled, TLS, Env, KeyError bool
-	}{origin, key.ID, slot, expires, usage, os.Getenv("SAMBAADM_ZABBIX_API") != "", os.Getenv("SAMBAADM_GRAFANA_API") != "", s.cfg.Server.Metrics, r.TLS != nil, len(os.Getenv(s.cfg.Server.MetricsTokenEnv)) >= 32, err != nil}
+		Origin, ID, Slot, Expires, HTTPListen string
+		Usage                                 []string
+		Zabbix, Grafana                       bool
+		Enabled, TLS, Env, KeyError           bool
+	}{origin, key.ID, slot, expires, s.cfg.Server.MetricsHTTPListen, usage, os.Getenv("SAMBAADM_ZABBIX_API") != "", os.Getenv("SAMBAADM_GRAFANA_API") != "", s.cfg.Server.Metrics, r.TLS != nil, len(os.Getenv(s.cfg.Server.MetricsTokenEnv)) >= 32, err != nil}
 	s.render(w, "settings/integrations.html", s.page(r, "Интеграции", data))
 }
 
@@ -144,7 +149,7 @@ func (s *Server) integrationDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := chi.URLParam(r, "name")
-	content, err := monitoring.Download(name, r.URL.Query().Get("origin"))
+	content, err := monitoring.DownloadForListener(name, r.URL.Query().Get("origin"), s.cfg.Server.MetricsHTTPListen != "", s.cfg.Server.PublicURL)
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 		return

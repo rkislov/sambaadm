@@ -130,6 +130,7 @@ type ServerConfig struct {
 	HistoryDays       int                 `mapstructure:"history_days"`
 	Domains           []DomainPeer        `mapstructure:"domains"`
 	LegacyOS          []string            `mapstructure:"legacy_os"`
+	MetricsHTTPListen string              `mapstructure:"metrics_http_listen"`
 	MetricsTokenEnv   string              `mapstructure:"metrics_token_env"`
 	PublicURL         string              `mapstructure:"public_url"`
 	HTTPRedirect      string              `mapstructure:"http_redirect"`
