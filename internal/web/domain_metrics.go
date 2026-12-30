@@ -8,11 +8,18 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
+
+	"sambaadm/internal/service"
 )
 
 type nodeMetrics struct {
+	dynamicTCP                                      *int
+	listeners                                       []service.DCListener
+	links                                           []service.ReplNeighbor
+	drs                                             string
 	Node                                            string
 	Helper, Replication, DNS, LDAP, LDAPS, Kerberos int
 	CertificateDays, DriftSeconds                   *float64
@@ -56,6 +63,8 @@ func (s *Server) metricsReport(ctx context.Context) (domainMetricsReport, error)
 		}
 		hashes[n.SYSVOL] = true
 		node := nodeMetrics{Node: n.Node, Helper: intFlag(n.Helper != ""), Replication: intFlag(n.Replication == "healthy" || len(snap.Nodes) == 1 && n.Replication == "no-partners"), DNS: intFlag(n.DNS), LDAP: intFlag(n.LDAP), LDAPS: intFlag(n.LDAPS), Kerberos: intFlag(n.Kerberos)}
+		node.dynamicTCP = n.DynamicTCP
+		node.links, node.listeners, node.drs = n.Links, n.Listeners, n.Replication
 		if n.Certificate != nil {
 			x := time.Until(*n.Certificate).Hours() / 24
 			node.CertificateDays = &x
@@ -142,6 +151,7 @@ func (s *Server) writeDomainMetrics(w http.ResponseWriter, r *http.Request, id s
 		metric("backup_age_hours", "", *m.BackupHours)
 	}
 	for _, n := range m.Nodes {
+		writeDCMetrics(w, m.Domain, n)
 		for name, val := range map[string]int{"helper_up": n.Helper, "replication_ok": n.Replication, "dns_up": n.DNS, "ldap_up": n.LDAP, "ldaps_up": n.LDAPS, "kerberos_up": n.Kerberos} {
 			metric(name, n.Node, val)
 		}
@@ -204,4 +214,42 @@ func (s *Server) domainSites(ctx context.Context) []siteStatus {
 		}
 	})
 	return sites
+}
+
+// Keep per-link details out of the Zabbix snapshot. Status 2 is not a failure
+// for a standalone DC. A failed read is distinct from a replication failure.
+func writeDCMetrics(w io.Writer, domain string, n nodeMetrics) {
+	labels := fmt.Sprintf("domain=%q,dc=%q", domain, n.Node)
+	state, known := map[string]int{"degraded": 0, "healthy": 1, "no-partners": 2, "unverified": 3}[n.drs]
+	if !known {
+		state = 4
+	}
+	fmt.Fprintf(w, "sambaadm_drs_status{%s} %d\n", labels, state)
+	seen := map[string]bool{}
+	for _, l := range n.links {
+		if l.Direction != "inbound" || l.Partner == "" || l.Partition == "" {
+			continue
+		}
+		key := fmt.Sprintf("%s,partner=%q,partition=%q", labels, l.Partner, l.Partition)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		fmt.Fprintf(w, "sambaadm_drs_consecutive_failures{%s} %d\n", key, l.Failures)
+		if code, err := strconv.ParseUint(l.Result, 10, 32); err == nil {
+			fmt.Fprintf(w, "sambaadm_drs_last_result{%s} %d\n", key, code)
+		}
+		if at, err := time.Parse(time.RFC3339, l.LastSuccess); err == nil && !at.IsZero() {
+			fmt.Fprintf(w, "sambaadm_drs_last_success_timestamp_seconds{%s} %d\n", key, at.Unix())
+		}
+	}
+	if n.dynamicTCP != nil {
+		fmt.Fprintf(w, "sambaadm_samba_dynamic_tcp_listeners{%s} %d\n", labels, *n.dynamicTCP)
+	}
+	for _, p := range n.listeners {
+		if p.Network != "tcp" && p.Network != "udp" {
+			continue
+		}
+		fmt.Fprintf(w, "sambaadm_samba_%s_listening{%s,port=\"%d\",service=%q} %d\n", p.Network, labels, p.Port, p.Service, intFlag(p.Open))
+	}
 }

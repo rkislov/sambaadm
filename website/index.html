@@ -59,7 +59,10 @@
       <div class="section-head"><h2>Состояние домена в Grafana</h2><p>На примере двух контроллеров видны сбои репликации, helper и LDAPS. Выберите временной интервал и сравните состояние служб по строкам.</p></div>
       <figure class="hero-shot grafana-shot"><a href="assets/grafana-domain.png"><img src="assets/grafana-domain.png" width="1320" height="1370" loading="lazy" alt="Grafana с отдельными полосами контроллеров и сроками действия сертификатов LDAPS"></a></figure>
       <p>Демонстрационные данные. Нажмите на снимок, чтобы рассмотреть детали.</p>
-      <p class="guide-link"><a href="https://raw.githubusercontent.com/rkislov/sambaadm/main/deploy/monitoring/grafana.json">Шаблон Grafana JSON →</a></p>
+      <p class="guide-link"><a href="https://raw.githubusercontent.com/rkislov/sambaadm/v0.70.0/deploy/monitoring/grafana.json">Шаблон Grafana для v0.70.0 →</a></p>
+      <div class="section-head"><h2>DRS и порты Samba</h2><p>Дополнение в main после v0.70.0. Обновите сервер и helper вместе. Таблица покажет ошибки репликации по партнёрам и разделам, а полосы под ней — состояние сокетов TCP и UDP на каждом контроллере.</p></div>
+      <figure class="hero-shot grafana-shot"><a href="assets/grafana-drs.png"><img src="assets/grafana-drs.png" width="1320" height="953" loading="lazy" alt="Учебный пример с пятью ошибками репликации, кодом 1722 и локальными портами двух контроллеров"></a></figure>
+      <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md#drs-и-порты-контроллеров">Как читать показатели →</a> · <a href="https://raw.githubusercontent.com/rkislov/sambaadm/main/deploy/monitoring/grafana.json">Шаблон Grafana из main →</a></p>
       <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/infrastructure-next.md">Проверить подпись обновления →</a> · <a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md#метрики-по-http">Настроить метрики по HTTP →</a></p>
       <div class="section-head"><h2>Отчёты и сертификаты · v0.69.0</h2><p>Сравните доступность контроллеров за неделю, найдите компьютеры с запрещёнными пакетами и выберите столбцы для выгрузки в PDF или XLSX.</p></div>
       <div class="gallery highlights enterprise">

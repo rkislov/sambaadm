@@ -21,11 +21,13 @@ type HostSample struct {
 	Errors []string `json:"errors"`
 }
 type HostMetrics struct {
-	Host     string       `json:"host"`
-	OS       string       `json:"os"`
-	CPUs     int          `json:"cpus"`
-	DiskPath string       `json:"diskPath"`
-	Samples  []HostSample `json:"samples"`
+	DynamicTCP *int         `json:"dynamic_tcp,omitempty"`
+	Listeners  []DCListener `json:"listeners,omitempty"`
+	Host       string       `json:"host"`
+	OS         string       `json:"os"`
+	CPUs       int          `json:"cpus"`
+	DiskPath   string       `json:"diskPath"`
+	Samples    []HostSample `json:"samples"`
 }
 type HostMonitor struct {
 	Helpers  *agent.Client

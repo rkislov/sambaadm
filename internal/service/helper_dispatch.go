@@ -477,6 +477,7 @@ func (s *Services) HelperDispatch(ctx context.Context, cfg *config.Config, metho
 	case "host.metrics":
 		var m HostMonitor
 		metrics := m.Snapshot(ctx)
+		metrics.Listeners, metrics.DynamicTCP = dcListeners(ctx, "/proc/net")
 		if values, e := cpu.PercentWithContext(ctx, 100*time.Millisecond, false); e == nil && len(values) > 0 && len(metrics.Samples) > 0 {
 			metrics.Samples[0].CPU = &values[0]
 		}

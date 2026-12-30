@@ -139,6 +139,16 @@ func TestControlSchedule(t *testing.T) {
 		t.Fatal(e, diff)
 	}
 }
+func TestControlMetricsUnknown(t *testing.T) {
+	for name, want := range map[string]string{"degraded": "0", "healthy": "1", "no-partners": "2", "unverified": "3", "unknown": "4"} {
+		var b strings.Builder
+		writeDCMetrics(&b, "example.org", nodeMetrics{Node: "dc01", drs: name})
+		if got := b.String(); got != `sambaadm_drs_status{domain="example.org",dc="dc01"} `+want+"\n" {
+			t.Fatal(got)
+		}
+	}
+}
+
 func TestControlMetrics(t *testing.T) {
 	s := testWorkspaceServer(t)
 	dir := t.TempDir()
@@ -149,7 +159,8 @@ func TestControlMetrics(t *testing.T) {
 	s.cfg.Server.MetricsTokenEnv = "TEST_METRICS_TOKEN"
 	token := strings.Repeat("x", 32)
 	t.Setenv(s.cfg.Server.MetricsTokenEnv, token)
-	state := monitorState{domainSnapshot: domainSnapshot{At: time.Now().UTC(), Counts: map[string]int{"locked": 2}, Nodes: []dcSnapshot{{Node: "dc.example.org", Helper: "test", SYSVOL: "abc"}}, Settings: monitorSettings{Email: "secret"}}}
+	dynamicTCP := 3
+	state := monitorState{domainSnapshot: domainSnapshot{At: time.Now().UTC(), Counts: map[string]int{"locked": 2}, Nodes: []dcSnapshot{{Node: "dc.example.org", Helper: "test", SYSVOL: "abc", Replication: "degraded", DynamicTCP: &dynamicTCP, Listeners: []service.DCListener{{Network: "tcp", Port: 445, Service: "SMB", Open: true}, {Network: "udp", Port: 389, Service: "CLDAP"}}, Links: []service.ReplNeighbor{{Direction: "inbound", Partner: "dc02", Partition: "DC=example,DC=org", Result: "1722", Failures: 4, LastSuccess: "2026-01-01T00:00:00Z"}}}}, Settings: monitorSettings{Email: "secret"}}}
 	if e := saveHAJSON(filepath.Join(dir, "domain-monitor.json"), state); e != nil {
 		t.Fatal(e)
 	}
@@ -163,6 +174,16 @@ func TestControlMetrics(t *testing.T) {
 		s.Router().ServeHTTP(rr, req)
 		if rr.Code != test.status || strings.Contains(rr.Body.String(), "secret") {
 			t.Fatal(rr.Code, rr.Body)
+		}
+		if test.suffix == "" && test.status == 200 {
+			for _, line := range []string{`sambaadm_samba_dynamic_tcp_listeners{domain="example.org",dc="dc.example.org"} 3`, `sambaadm_drs_status{domain="example.org",dc="dc.example.org"} 0`, `partner="dc02",partition="DC=example,DC=org"} 1722`, `partition="DC=example,DC=org"} 4`, `sambaadm_drs_last_success_timestamp_seconds`, `sambaadm_samba_tcp_listening{domain="example.org",dc="dc.example.org",port="445",service="SMB"} 1`, `port="389",service="CLDAP"} 0`} {
+				if !strings.Contains(rr.Body.String(), line) {
+					t.Fatal(line, rr.Body.String())
+				}
+			}
+		}
+		if test.suffix != "" && strings.Contains(rr.Body.String(), "dc02") {
+			t.Fatal("Prometheus-only details leaked into JSON")
 		}
 		if test.suffix != "" && !json.Valid(rr.Body.Bytes()) {
 			t.Fatal(rr.Body)

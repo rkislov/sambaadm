@@ -21,6 +21,8 @@ import (
 )
 
 type dcSnapshot struct {
+	DynamicTCP                        *int                 `json:",omitempty"`
+	Listeners                         []service.DCListener `json:",omitempty"`
 	SRV                               []string
 	Links                             []service.ReplNeighbor
 	Site                              string
@@ -169,8 +171,11 @@ func (s *Server) observeDC(ctx context.Context, node string) dcSnapshot {
 				out.SYSVOL = clock.SYSVOL
 			}
 			var metrics service.HostMetrics
-			if c.Call(ctx, node, "host.metrics", service.HostOperation{}, &metrics) == nil && len(metrics.Samples) > 0 {
-				out.Sample = metrics.Samples[len(metrics.Samples)-1]
+			if c.Call(ctx, node, "host.metrics", service.HostOperation{}, &metrics) == nil {
+				out.Listeners, out.DynamicTCP = metrics.Listeners, metrics.DynamicTCP
+				if len(metrics.Samples) > 0 {
+					out.Sample = metrics.Samples[len(metrics.Samples)-1]
+				}
 			}
 			var services service.HostServices
 			if c.Call(ctx, node, "host.services", service.HostOperation{}, &services) == nil && services.Systemd {

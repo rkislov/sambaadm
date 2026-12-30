@@ -108,7 +108,7 @@ func TestMonitoringIntegrations(t *testing.T) {
 		if strings.HasSuffix(name, "json") && !json.Valid([]byte(data)) {
 			t.Fatal(name)
 		}
-		if name == "grafana.json" && strings.Count(data, `instance=\"monitor.example.com:8443\"`) != 20 {
+		if name == "grafana.json" && strings.Count(data, `instance=\"monitor.example.com:8443\"`) != 26 {
 			t.Fatal("dashboard filters")
 		}
 	}
