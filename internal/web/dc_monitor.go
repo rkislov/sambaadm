@@ -247,6 +247,11 @@ func (s *Server) monitorDomain(ctx context.Context, in opsInput, scheduled bool)
 		defer cancel()
 		first := len(state.Events)
 		s.scanDomain(ctx, &state)
+		if db, err := s.db(ctx); err == nil {
+			if s.stationSignals(ctx, db, &state) != nil {
+				state.Warnings = append(state.Warnings, "Не удалось проверить реестр станций")
+			}
+		}
 		if ctx.Err() != nil {
 			return nil, errors.New("Проверка прервана, сохранён предыдущий снимок")
 		}

@@ -137,3 +137,18 @@
   order:-1;
   flex:none;
 }
+
+[data-control] .ctrl-flag {
+  display:inline-block;
+  padding:.23rem .55rem;
+  font-size:.875rem;
+  font-weight:600;
+  color:#334155;
+  border-radius:.45rem;
+  background:#e9eef4;
+}
+[data-control] .ctrl-flag.ok { color:#0a5946; background:#daf5e9 }
+[data-control] .ctrl-flag.warn { color:#884510; background:#fff0cd }
+[data-control] .ctrl-flag.bad { color:#9e243c; background:#ffe0e4 }
+[data-control] .ctrl-flag.info { color:#1e4e9a; background:#e0eafe }
+[data-control] .user-security-tools [hidden] {display:none!important}

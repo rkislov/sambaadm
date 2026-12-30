@@ -57,6 +57,7 @@ func saveFleetSnapshot(ctx context.Context, db *opsdb.Store, r fleetRow, now tim
 		if _, e := db.Get(ctx, "stationPolicy", r.Node, &detail); e != nil && !errors.Is(e, sql.ErrNoRows) {
 			return e
 		}
+		detail.Admins = v.Admins
 		detail.GPResult, detail.Policy = v.GPResult, v.Policy
 		var old fleetSnapshot
 		if _, e := db.Get(ctx, "device", r.Node, &old); e == nil && !old.At.IsZero() {

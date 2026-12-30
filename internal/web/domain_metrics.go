@@ -16,6 +16,8 @@ import (
 )
 
 type nodeMetrics struct {
+	Available                                       int
+	Propagation                                     *float64 `json:",omitempty"`
 	sample                                          service.HostSample
 	units                                           []service.ServiceUnit
 	auth                                            *[2]int
@@ -58,6 +60,10 @@ func (s *Server) metricsReport(ctx context.Context) (domainMetricsReport, error)
 		x := time.Since(*snap.Backup).Hours()
 		m.BackupHours = &x
 	}
+	var measured observedDelay
+	if db, e := s.db(ctx); e == nil {
+		_, _ = db.Get(ctx, "measure", "last", &measured)
+	}
 	known := len(snap.Nodes) > 0
 	hashes := map[string]bool{}
 	for _, n := range snap.Nodes {
@@ -66,6 +72,10 @@ func (s *Server) metricsReport(ctx context.Context) (domainMetricsReport, error)
 		}
 		hashes[n.SYSVOL] = true
 		node := nodeMetrics{Node: n.Node, Helper: intFlag(n.Helper != ""), Replication: intFlag(n.Replication == "healthy" || len(snap.Nodes) == 1 && n.Replication == "no-partners"), DNS: intFlag(n.DNS), LDAP: intFlag(n.LDAP), LDAPS: intFlag(n.LDAPS), Kerberos: intFlag(n.Kerberos)}
+		node.Available = intFlag(n.DNS && n.LDAP && n.Kerberos)
+		if v, ok := measured.Seconds[n.Node]; ok && time.Since(measured.At) < 15*time.Minute && !measured.At.After(time.Now()) {
+			node.Propagation = &v
+		}
 		node.dynamicTCP = n.DynamicTCP
 		node.auth, node.sample, node.units = n.AuthWindow, n.Sample, n.Units
 		node.links, node.listeners, node.drs = n.Links, n.Listeners, n.Replication
@@ -156,6 +166,10 @@ func (s *Server) writeDomainMetrics(w http.ResponseWriter, r *http.Request, id s
 	}
 	for _, n := range m.Nodes {
 		writeDCMetrics(w, m.Domain, n)
+		metric("dc_available", n.Node, n.Available)
+		if n.Propagation != nil {
+			metric("dc_propagation_seconds", n.Node, *n.Propagation)
+		}
 		for name, val := range map[string]int{"helper_up": n.Helper, "replication_ok": n.Replication, "dns_up": n.DNS, "ldap_up": n.LDAP, "ldaps_up": n.LDAPS, "kerberos_up": n.Kerberos} {
 			metric(name, n.Node, val)
 		}

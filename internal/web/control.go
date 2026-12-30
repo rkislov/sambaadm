@@ -47,6 +47,7 @@ type controlInput struct {
 }
 
 var controlPages = map[string]string{
+	"pulse": "Репликация и доступность", "review": "Проверка безопасности", "compare": "Сравнение GPO", "calendar": "Сроки сертификатов", "playbooks": "Сценарии автоматизации",
 	"estate": "Реестр станций", "absences": "Календарь замещений", "continuity": "Готовность домена",
 	"exchange": "Обмен инвентаризацией",
 	"reports":  "Отчёты и доступность",
@@ -151,6 +152,24 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 	var out any
 	ctx := r.Context()
 	switch section {
+	case "pulse", "review", "compare", "calendar", "playbooks":
+		if !auth.CanAdmin(sessionFrom(r).Role) {
+			err = errOperation
+			break
+		}
+		secure := r.TLS != nil && !sessionFrom(r).SkipLDAPVerify
+		switch section {
+		case "pulse":
+			out, err = s.pulse(ctx, db, input, secure)
+		case "review":
+			out, err = s.riskReview(ctx, db, input)
+		case "compare":
+			out, err = s.compareLive(ctx, input, actor)
+		case "calendar":
+			out, err = s.calendarPKI(ctx, db, input, actor, secure)
+		case "playbooks":
+			out, err = s.playbooks(ctx, db, input, actor, secure)
+		}
 	case "estate", "absences", "continuity":
 		if !auth.CanAdmin(sessionFrom(r).Role) {
 			err = errOperation
@@ -164,7 +183,7 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 			out, err = s.continuity(ctx, db, input, actor, r.TLS != nil && !sessionFrom(r).SkipLDAPVerify)
 		}
 	case "exchange":
-		if !auth.CanAdmin(sessionFrom(r).Role) || (input.Action == "zabbix" || input.Action == "issueWindows" || input.Action == "revokeWindows") && r.TLS == nil {
+		if !auth.CanAdmin(sessionFrom(r).Role) || (input.Action == "glpi-send" || input.Action == "zabbix" || input.Action == "issueWindows" || input.Action == "revokeWindows") && r.TLS == nil {
 			err = errOperation
 			break
 		}

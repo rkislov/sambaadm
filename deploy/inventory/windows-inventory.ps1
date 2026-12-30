@@ -80,7 +80,20 @@ try {
     $result = $searcher.Search('IsInstalled=0 and IsHidden=0')
     if ($result.ResultCode -eq 2) { $pending = $result.Updates.Count }
 } catch { Write-Verbose 'Windows Update cache unavailable' }
+$admins = $null
+try {
+    $admins = @(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop | Select-Object -First 256 -ExpandProperty Name)
+} catch { Write-Verbose 'Local administrators unavailable' }
+$certificates = $null
+try {
+    $certificates = @(Get-ChildItem Cert:\LocalMachine\My -ErrorAction Stop | Sort-Object NotAfter | Select-Object -First 128 | ForEach-Object {
+        [ordered]@{Subject=$_.Subject; Issuer=$_.Issuer; Until=$_.NotAfter.ToUniversalTime().ToString('o')}
+    })
+} catch { Write-Verbose 'Machine certificates unavailable' }
 $report = [ordered]@{
+    Machine = [bool]$Machine
+    Admins = $admins
+    Certificates = $certificates
     Policies = $policies
     Settings = $settings
     UserPolicies = $userPolicies

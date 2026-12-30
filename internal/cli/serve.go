@@ -146,6 +146,10 @@ var serveCmd = &cobra.Command{
 			return err
 		}
 
+		var handover <-chan struct{}
+		if leader != nil {
+			handover = srv.EnableHandover()
+		}
 		httpSrv := &http.Server{
 			Addr:              cfg.Server.Listen,
 			ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelError),
@@ -245,6 +249,9 @@ var serveCmd = &cobra.Command{
 		defer signal.Stop(sigCh)
 
 		select {
+		case <-handover:
+			slog.Info("planned standby handover, draining active panel")
+			stopMonitor()
 		case sig := <-sigCh:
 			slog.Info("shutdown signal", "signal", sig.String())
 		case err := <-errCh:

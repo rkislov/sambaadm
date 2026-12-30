@@ -70,6 +70,9 @@ type estateRow struct {
 	Offline                                                     bool
 }
 type estateDetail struct {
+	Admins                 []string
+	UserAt                 time.Time
+	Machine                bool
 	Policies, UserPolicies []computerPolicy
 	Settings               []policySetting
 	User, GPResult, Policy string
@@ -82,7 +85,7 @@ func (s *Server) estate(ctx context.Context, db *opsdb.Store, in controlInput) (
 		if in.Kind == "Windows" {
 			var d windowsInventory
 			_, e := db.Get(ctx, "windowsInventory", in.ID, &d)
-			return estateDetail{Policies: d.Policies, UserPolicies: d.UserPolicies, Settings: d.Settings, User: d.User, History: d.History, Packages: d.Packages}, e
+			return estateDetail{Admins: d.Admins, UserAt: d.UserAt, Machine: d.Machine, Policies: d.Policies, UserPolicies: d.UserPolicies, Settings: d.Settings, User: d.User, History: d.History, Packages: d.Packages}, e
 		}
 		var d fleetSnapshot
 		if _, e := db.Get(ctx, "device", in.ID, &d); e != nil {

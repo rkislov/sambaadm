@@ -210,6 +210,35 @@ const path = require('node:path');
     await page.goto(PANEL_URL+'/control/continuity');
     await button('Проверить архив').waitFor();
     await page.getByText('SchemaMaster',{exact:true}).waitFor();
+    for (const [section,heading] of [['playbooks','Новый сценарий'],['pulse','Входящая репликация'],['calendar','Сертификаты'],['review','Динамика оценки']]){
+      await page.goto(PANEL_URL+'/control/'+section);
+      await page.locator('#control-body').filter({hasText:heading}).waitFor();
+      if(section==='playbooks'){
+        await page.locator('#control-body select').nth(1).selectOption('schedule');
+        assert.equal(await page.locator('#control-body select').last().isVisible(),true);
+        await page.locator('#control-body select').nth(1).selectOption('sysvol');
+        assert.equal(await page.locator('#control-body select').last().isVisible(),false);
+      }
+    }
+    if(gallery){
+      const ids=['dc01','dc02','dc03','dc04'].map(n=>n+'.example.com');
+      const now=Date.now();
+      const nodes=ids.map((Node,i)=>({Node,DNS:true,LDAP:i!==3,Kerberos:true,Replication:i===3?'degraded':'healthy',
+        Certificate:new Date(now+[8,26,93,4][i]*86400000),
+        Links:ids.filter(n=>n!==Node).flatMap(partner=>['DC=example,DC=com','CN=Configuration','DC=DomainDnsZones'].map((partition,j)=>({
+          direction:'inbound',partner,partition,result:i===3&&partner===ids[1]&&!j?'1722':'0',failures:i===3&&partner===ids[1]&&!j?3:0,lastSuccess:new Date(now-300000)
+        })))}));
+      const roles=['PDC','RIDMaster','SchemaMaster','InfrastructureMaster','DomainDnsZonesMaster','ForestDnsZonesMaster','DomainNamingMaster'].map((Role,i)=>({Role,Owner:ids[i%3]}));
+      fs.writeFileSync(path.join(PANEL_DIR,'domain-monitor.json'),JSON.stringify({At:new Date(),Nodes:nodes,Roles:roles}));
+      for(const [section,title] of [['pulse','Входящая репликация'],['calendar','Выпуск и продление'],['playbooks','Журнал выполнения'],['review','Динамика оценки']]){
+        await page.goto(PANEL_URL+'/control/'+section);
+        await page.getByText(title,{exact:true}).first().waitFor();
+        if(section==='playbooks')await page.locator('#control-body select').nth(1).selectOption('sysvol');
+        await page.mouse.move(1,1);
+        await page.locator('main').screenshot({path:path.join(gallery,section+'.png'),animations:'disabled'});
+      }
+      snapshot(30);
+    }
     await page.route('**/api/v1/control/history?*',route=>route.fulfill({json:{
       Days:30,Driver:'SQLite',Rows:Array.from({length:13},(_,i)=>({
         At:new Date().toISOString(), Data:{Node:'dc01',Partner:'dc02',Partition:'domain-'+i,AgeSeconds:30}

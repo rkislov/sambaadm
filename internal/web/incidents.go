@@ -152,6 +152,9 @@ func (s *Server) keepScan(ctx context.Context, m *monitorState, first int) error
 			}
 		}
 	}
+	if e = enqueueRules(ctx, db, m.Events[first:]); e != nil {
+		return e
+	}
 	for _, event := range m.Events[first:] {
 		if e = logRecord(ctx, db, "event", event); e != nil {
 			return e

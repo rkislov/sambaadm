@@ -376,6 +376,15 @@ func TestIntegrationTemporaryGrant(t *testing.T) {
 	if _, _, _, _, e := pki.AuthorityForYears(s.cfg.Server.CertificateDir, 2, false); e != nil {
 		t.Fatal(e)
 	}
+	for _, format := range []string{"", "xlsx", "pdf"} {
+		v, e := s.riskReview(ctx, db, controlInput{Action: "review", Days: 90, Format: format})
+		if e != nil {
+			t.Fatal("risk review", e)
+		}
+		if format != "" && len(v.([]byte)) < 100 {
+			t.Fatal("empty report", format)
+		}
+	}
 	policyName := "Trust-" + login
 	if _, e := s.svcs.GPO.Create(ctx, policyName, "test", ""); e != nil {
 		t.Fatal(e)

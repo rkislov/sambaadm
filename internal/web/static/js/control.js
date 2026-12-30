@@ -641,7 +641,7 @@
     await draw();
   }
   const kinds = {
-    domain: 'Проверка DC',
+    drill:'Проверить внешнюю копию в изолированном каталоге',domain: 'Проверка DC',
     score: 'Оценка безопасности',
     certificates: 'Проверка сертификатов',
     'renew-external': 'Продление LDAPS через внешний УЦ или ЦУС-ГОСТ с перезапуском Samba',
@@ -756,6 +756,150 @@
       ),
     );
   }
+  function flag(text,state){
+    const tag=el('span',text);tag.className='ctrl-flag '+state;return tag;
+  }
+  async function pulse(){
+    const period=field('Период',[['1','Сутки'],['7','Неделя'],['30','30 дней']]);
+    const gpo=field('GUID наблюдаемой GPO'), output=el('div');
+    async function draw(){
+      const d=await api({Action:'history',Days:Number(period.value)});
+      const nodes=d.Nodes||[],availability=d.Availability||[],fail=d.Failures||[];
+      const names=nodes.map(n=>n.Node);
+      const short=n=>n.split('.')[0];
+      const links=nodes.flatMap(n=>(n.Links||[]).filter(l=>l.direction==='inbound').map(l=>({...l,dc:n.Node})));
+      const bad=l=>l.failures>0||!!l.result&&l.result!=='0';
+      const matrix=nodes.map(n=>[n.Node,...names.map(source=>{
+        if(source===n.Node)return '—';
+        const peer=links.filter(l=>l.dc===n.Node&&l.partner.toLowerCase()===source.toLowerCase());
+        const errors=peer.filter(bad).length;
+        return !peer.length?flag('Нет связи DRS','muted'):errors?flag('Ошибок · '+errors,'bad'):peer.some(l=>!l.lastSuccess)?flag('Нет истории','warn'):flag('В норме · '+peer.length,'ok');
+      })]);
+      const delays=d.Delay.Seconds||{};
+      const current=names.map(name=>{
+        const a=availability.find(r=>r.Node===name),n=nodes.find(r=>r.Node===name);
+        const health=b=>b?flag('Доступен','ok'):flag('Сбой','bad');
+        return [name,health(n.DNS),health(n.LDAP),health(n.Kerberos),a?a.Percent.toFixed(2)+' %':'—',a?a.Good+' / '+a.Samples:'—',name in delays?delays[name].toFixed(2)+' с':'—'];
+      });
+      tools.replaceChildren(period.box,button('Обновить',draw,true),link('Здоровье DC','/control/map'),link('Роли FSMO','/control/continuity'),link('Отчёты','/control/reports'));
+      body.replaceChildren(cards({'Контроллеры':nodes.length,'Входящие связи':links.length,'Связи с ошибками':links.filter(bad).length,'FSMO в норме':(d.Roles||[]).filter(v=>v.State==='В норме').length+' / 7'}),
+        card('Входящая репликация',el('p','Строки получают изменения от контроллеров в столбцах. Число обозначает количество разделов. Снимок от '+date(d.At)),
+          table(['Получатель ↓  /  Источник →',...names.map(short)],matrix)),
+        card('Доступность служб',el('p','Доля проверок с ответом DNS, LDAP и Kerberos. Последний замер GPO · '+date(d.Delay.At)),
+          table(['Контроллер','DNS','LDAP','Kerberos','Доступность','Проверки','Задержка GPO'],current)),
+        card('Наблюдение за GPO',el('p','Запустите замер, затем в другом окне измените тестовую политику. Панель 45 секунд читает версии на DC. Отсчёт идёт от первого обнаружения новой версии.'),
+          group(gpo.box,button('Начать замер',async()=>{msg('Ожидание изменения версии GPO…');const r=await api({Action:'watch',ID:gpo.value.trim()});await draw();msg('Версия '+r.Version+' · без подтверждения '+(r.Missing||[]).length)}),
+          button('Проверить файлы SYSVOL',async()=>{
+            const r=await api({Action:'consistency',ID:gpo.value.trim()});
+            output.replaceChildren(table(['Узел','LDAP','SYSVOL','Различия','Файлы'],r.controllers.map(n=>[n.dns,n.ldap,n.sysvol,n.differenceCount,details('Хеши и различия',{files:n.files,differences:n.differences,errors:n.errors})])));
+          })),output),
+        card('Ошибки DRS · последние 200',table(['Когда','Контроллер','Партнёр','Раздел','Ошибок подряд','Код'],fail.map(v=>[date(v.At),v.Node,v.Partner,v.Partition,v.Failures,v.Result]))),
+        details('Разделы каталога',table(['Получатель','Источник','Раздел','Успешная синхронизация','Код'],links.map(l=>[l.dc,l.partner,l.partition,date(l.lastSuccess),l.result]))));
+    }
+    period.onchange=()=>run(draw);await draw();
+  }
+  async function review(){
+    const d=await api(),days=field('Неактивность, дней','number','90'),id=field('GUID для проверки ACL GPO (необязательно)'),out=el('div');
+    const input=()=>({Action:'review',Days:Number(days.value),ID:id.value.trim()});
+    const names={privilege:'Права группы',spray:'Аномалия входов',legacy:'Устаревший протокол',offhours:'Вне рабочего времени',failures:'Ошибки входа',lock:'Блокировка'};
+    const exportReview=kind=>button(kind.toUpperCase(),async()=>{
+      const encoded=await api({...input(),Format:kind});
+      download(Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)),kind);
+    });
+    const data=d.Scores||[],signals=d.Signals||[];
+    tools.replaceChildren(days.box,id.box,button('Проверить каталог',async()=>{
+      const rows=await api(input())||[],find=field('Фильтр по объекту или признаку','search'),results=el('div');
+      find.oninput=()=>{
+        const subset=rows.filter(v=>[v.Category,v.Target,v.Detail].join(' ').toLowerCase().includes(find.value.toLowerCase()));
+        results.replaceChildren(el('p','Найдено '+subset.length+' · показаны первые 250'),table(['Признак','Объект','Подробности','Рекомендация'],subset.slice(0,250).map(v=>[v.Category,v.Target,v.Detail,v.Advice])));
+      };
+      find.oninput();
+      out.replaceChildren(card('Рекомендации',el('p','Даты входа компьютеров приблизительные. Проверка ACL выделяет разрешающие ACE и не вычисляет эффективные права. Экспорт повторяет проверку по всему домену.'),group(find.box,exportReview('pdf'),exportReview('xlsx')),results));
+    },true),link('Детальная оценка','/control/score'));
+    body.replaceChildren(cards({'Последняя оценка':data.length?data[0].Data.Score+' / 100':'—','Изменения групп':signals.filter(v=>v.Kind==='privilege').length,'Блокировки':signals.filter(v=>v.Kind==='lock'&&!v.Cleared).length,'Аномалии входа':signals.filter(v=>['spray','offhours','legacy'].includes(v.Kind)&&!v.Cleared).length}),out,
+      card('События безопасности',el('p','Выборка из последних 300 событий мониторинга'),table(['Когда','Категория','Состояние','Событие'],signals.map(v=>[date(v.At),names[v.Kind],flag(v.Cleared?'Закрыто':'Событие',v.Cleared?'ok':'warn'),v.Message]))),
+      card('Динамика оценки',table(['Дата','Оценка','Проверено','Возможно'],data.map(v=>[date(v.At),v.Data.Score,v.Data.Checked,v.Data.Possible]))));
+  }
+  async function compare(){
+    const data=await api(null,'','policies'),choices=(data.Policies||[]).map(g=>[g.guid,g.displayName]);
+    const left=field('Исходная политика',choices),right=field('Сравнить с',choices),scope=field('Область',[['Machine','Компьютер'],['User','Пользователь']]);
+    if(choices.length>1)right.selectedIndex=1;
+    const hint=el('p','Сравниваются поддерживаемые параметры ADMX текущих политик. Для отката одного параметра откройте «Версии GPO».');
+    body.replaceChildren(hint);
+    for(const f of [left,right,scope])f.onchange=()=>body.replaceChildren(hint);
+    tools.replaceChildren(left.box,right.box,scope.box,button('Сравнить',async()=>{
+      const rows=await api({Action:'compare',ID:left.value,Label:right.value,Kind:scope.value})||[];
+      const lines=rows.map(v=>[v.Name,v.Key,v.Before,v.After,v.Compatibility]);
+      const head=['Параметр','Ключ',left.selectedOptions[0].text,right.selectedOptions[0].text,'Шаблон'];
+      body.replaceChildren(hint,card('Различия · '+rows.length,exportsFor(rows,[head,...lines]),table(head,rows.map(r=>[r.Name,r.Key,flag(r.Before,'warn'),flag(r.After,'info'),r.Compatibility]))));
+    },true),link('Версии GPO','/control/policies'),link('RSoP станций','/control/estate'));
+  }
+  async function calendar(){
+    const d=await api(),rows=d.Rows||[],picked=new Set(),term=field('Узел, издатель или субъект','search'),out=el('div'),result=el('div');
+    const window=field('Показать',[['','Все сроки'],['1','До суток'],['7','До недели'],['14','До двух недель'],['30','До месяца'],['expired','Истёкшие']]);
+    const crl=field('Полный CRL в PEM','file'), renewal=field('Заявки JSON с новыми CSR','file'), mode=field('Способ продления',[['file','Регистрация ответов УЦ'],['gateway','Запросить у шлюза']]);
+    const count=el('strong','Выбрано 0');
+    async function read(input){
+      const f=input.files[0];if(!f||f.size>2**21)throw Error('Выберите файл до 2 МиБ');return f.text();
+    }
+    function template(){
+      if(!picked.size||picked.size>25)throw Error('Выберите от 1 до 25 сертификатов');
+      download(JSON.stringify([...picked].map(id=>{const [ID,Revision]=id.split('|');return {ID,Revision,CSR:'',Certificate:''}}),null,2),'json');
+    }
+    async function renew(){
+      const File=await read(renewal);
+      if(!confirm('Обработать все заявки из файла? Старые сертификаты сохранятся.'))return;
+      const r=await api({Action:'renew',File,Kind:mode.value,Confirm:true});
+      await calendar();body.prepend(card('Результат продления',table(['Исходный отпечаток','Результат'],Object.entries(r))));
+    }
+    function draw(){
+      const matching=rows.filter(v=>[v.Name,v.Subject,v.Issuer].join(' ').toLowerCase().includes(term.value.toLowerCase())&&(!window.value||v.State!=='Отозван'&&(window.value==='expired'?v.State==='Истёк':new Date(v.Until)-Date.now()<=86400000*Number(window.value))));
+      const groups=new Map();
+      for(const row of matching.slice(0,500)){
+        const key=new Date(row.Until).toLocaleString('ru-RU',{year:'numeric',month:'long'});
+        if(!groups.has(key))groups.set(key,[]);
+        const check=el('input');check.type='checkbox';check.setAttribute('aria-label','Выбрать '+row.Subject);
+        const id=row.ID+'|'+row.Revision;
+        check.checked=picked.has(id);check.onchange=()=>{if(check.checked)picked.add(id);else picked.delete(id);count.textContent='Выбрано '+picked.size};
+        groups.get(key).push([row.ID&&row.State!=='Отозван'?check:'—',row.Name,row.Subject,row.Issuer||'—',date(row.Until),flag(row.State,{'Истёк':'bad','Действует':'ok','Отозван':'muted'}[row.State]||'warn')]);
+      }
+      out.replaceChildren(el('p','Найдено '+matching.length+' · в календаре до 500 записей'),...Array.from(groups,([month,list])=>card(month,table(['','Источник','Субъект','Издатель','Срок','Статус'],list))));
+    }
+    async function batch(kind){
+      if(!picked.size||picked.size>25)throw Error('Выберите от 1 до 25 клиентских сертификатов');
+      const ids=[...picked],label=kind==='revoke'?prompt('Необратимый отзыв у издателя. Введите ОТОЗВАТЬ для '+ids.length+' сертификатов'):'';
+      if(kind==='revoke'&&label!=='ОТОЗВАТЬ')return;
+      const r=await api({Action:'batch',File:kind==='crl'?await read(crl):'',Nodes:ids,Kind:kind,Label:label,Confirm:true});
+      await calendar();body.prepend(card('Результат обработки',table(['Отпечаток','Результат'],ids.map(id=>[id.split('|')[0],r[id.split('|')[0]]||'Не выполнялось']))));
+    }
+    term.oninput=window.onchange=()=>{picked.clear();count.textContent='Выбрано 0';draw()};
+    tools.replaceChildren(term.box,window.box,link('Выпуск и продление','/control/pki'),link('Планировщик','/control/automation'));
+    const number=state=>rows.filter(v=>v.State===state).length;
+    body.replaceChildren(cards({'Сертификаты':rows.length,'Истекли':number('Истёк'),'До суток':number('До 1 дн.'),'От 1 до 7 дней':number('До 7 дн.'),'От 7 до 14 дней':number('До 14 дн.'),'От 14 до 30 дней':number('До 30 дн.')}),
+     ...(d.Warnings||[]).map(w=>el('p',w)),group(count,button('Проверить OCSP',()=>batch('ocsp')),button('Отозвать выбранные',()=>batch('revoke'))),details('Проверка по CRL и пакетное продление',group(crl.box,button('Проверить CRL',()=>batch('crl')),button('Скачать список для продления',template),mode.box,renewal.box,button('Обработать заявки',renew),el('p','Заполните CSR и ответ УЦ в JSON. Для шлюза оставьте Certificate пустым. Закрытые ключи остаются на станциях.'))),result,out);
+    draw();
+  }
+  async function playbooks(){
+    const data=await api(),rules=data.Rules||[],runs=data.Runs||[];
+    const events={replication:'Сбой репликации',lock:'Блокировка пользователя',certificate:'Истекает сертификат',backup:'Устарела копия',service:'Служба остановлена',privilege:'Изменение прав группы',spray:'Аномалия входов',expiring:'Истекает пароль',stale:'Нет связи со станцией',forbidden:'Запрещённое ПО',absence:'Началось замещение'};
+    const actions={notify:'Уведомить администратора',incident:'Открыть инцидент',sysvol:'Сверить SYSVOL',certificates:'Проверить сертификаты',score:'Оценить безопасность',drill:'Проверить внешнюю копию','user-mail':'Написать пользователю',schedule:'Согласовать запуск задания'};
+    const states={pending:'На согласовании',running:'Выполняется',failed:'Ошибка',done:'Готово',cancelled:'Отменено',queued:'В очереди',ready:'Ожидает'};
+    const event=field('Когда',(data.Events||[]).map(k=>[k,events[k]])),action=field('Выполнить',(data.Actions||[]).map(k=>[k,actions[k]])),task=field('Включённое задание',Object.entries(data.Tasks||{}));
+    action.onchange=()=>{task.box.hidden=action.value!=='schedule'};action.onchange();
+    const update=async(input)=>{await api({...input,Confirm:true});await playbooks()};
+    const apply=(text,r,what)=>button(text,async()=>{
+      if(['approve','delete'].includes(what)&&!confirm(text+' · '+(r.Data.Result||events[r.Data.Trigger])+'?'))return;
+      await update({Action:what,ID:r.ID,Revision:r.Revision});
+    });
+    tools.replaceChildren(link('К планировщику','/control/automation'),link('Инциденты','/control/incidents'));
+    body.replaceChildren(cards({'Включено':rules.filter(v=>v.Data.Enabled).length,'Приостановлено':rules.filter(v=>!v.Data.Enabled).length,'На согласовании':runs.filter(v=>v.Data.Status==='pending').length,'Ошибки в журнале':runs.filter(v=>v.Data.Status==='failed').length}),
+      card('Новый сценарий',group(event.box,el('strong','→'),action.box,task.box,button('Включить сценарий',async()=>{
+        if(action.value==='schedule'&&!task.value)throw Error('Сначала включите подходящее задание в планировщике');
+        if(confirm(events[event.value]+' → '+actions[action.value]+'?'))await update({Action:'save',Kind:event.value,Status:action.value,ID:task.value});
+      },true)),el('p','Новые события обрабатываются при мониторинге. Для запуска задания требуется подтверждение другого администратора в течение суток.')),
+      card('Правила',table(['Событие','Действие','Автор','Состояние','Управление'],rules.map(r=>[events[r.Data.Trigger],r.Data.Label||actions[r.Data.Action],r.Data.Owner,flag(r.Data.Enabled?'Включено':'Пауза',r.Data.Enabled?'ok':'muted'),group(apply(r.Data.Enabled?'Пауза':'Включить',r,'toggle'),apply('Удалить',r,'delete'))]))),
+      card('Журнал выполнения',table(['Время','Условие','Объект','Действие','Состояние','Результат'],runs.map(r=>[date(r.Data.At),events[r.Data.Trigger],r.Data.Subject,actions[r.Data.Action],flag(states[r.Data.Status]||r.Data.Status,{failed:'bad',pending:'warn',done:'ok'}[r.Data.Status]||'muted'),r.Data.Status==='pending'?group(el('span',r.Data.Result),apply('Подтвердить',r,'approve'),apply('Отменить',r,'cancel')):r.Data.Result]))));
+  }
   async function estate() {
     const term=field('Станция, ОС или серийный номер','search');
     const pkg=field('Программа или версия','search');
@@ -806,7 +950,11 @@
         linux.append(el('pre',v.Policy||'Нет данных gpupdate'),check.box,outcome,el('pre',v.GPResult||'Нет данных gpresult'));
       }
       tools.replaceChildren(button('Вернуться к реестру',show),el('strong',row.Node),el('span',row.OS));
-      body.replaceChildren(row.Platform==='Windows'?card('Результирующие политики',group(scope.box,el('p',v.User||'Пользовательский сеанс не указан')),requested.box,compare):card('Диагностика политик Альт',linux),
+      body.replaceChildren(row.Platform==='Windows'?card('Результирующие политики',group(scope.box,el('p',v.User?v.User+' · '+date(v.UserAt):'Пользовательский сеанс не указан')),requested.box,compare):card('Диагностика политик Альт',linux),
+        card('Локальные администраторы',v.Admins?table(['Участник'],v.Admins.map(u=>[u])):el('p','Нет сведений'),button('Отправить инвентаризацию в GLPI',async()=>{
+ if(!confirm('Передать имя, ОС, производителя, модель и серийный номер '+row.Node+' в настроенный GLPI?'))return;
+ await api({Action:'glpi-send',ID:row.Node,Kind:row.Platform.toLowerCase(),Confirm:true},'','exchange');msg('GLPI принял запрос');
+ })),
         card('Изменения оборудования и ПО',table(['Когда','Оборудование','Добавлено','Удалено','Ещё'],history)),
         card('Установленные программы',programs.box,found));
     }
@@ -880,18 +1028,19 @@
   async function continuity(){
     const d=await api();
     const issuer=field('Издатель',[['local','Локальный УЦ'],...(d.External?[['external','Внешний УЦ']]:[]),...(d.Issuers||[]).map(x=>['cus/'+x,'ЦУС-ГОСТ · '+x])]);
-    const gpo=field('GUID отдельной GPO для Windows'), certificate=el('div');
+    const intermediate=field('Промежуточный УЦ в PEM (необязательно)','file'),gpo=field('GUID отдельной GPO для Windows'), certificate=el('div');
     const section=field('Раздел архива',d.Sections), file=field('Архив JSONL.GZ до 2 МиБ','file'), summary=el('div');
     async function trust(){
       certificate.replaceChildren();
-      const input={Action:'root',ID:gpo.value.trim(),Kind:issuer.value};
+      const pem=intermediate.files[0];if(pem&&pem.size>32768)throw Error('Максимальный размер PEM 32 КиБ');
+      const input={Action:'root',ID:gpo.value.trim(),Kind:issuer.value,Certificate:pem?await pem.text():''};
       const root=await api(input);
-      certificate.append(el('p',root.Subject+' · до '+date(root.Expires)),el('pre','SHA-256 · '+root.SHA256),
-        button('Скачать PEM для Альт',()=>download(root.PEM,'crt')),link('Доставка через helper','/control/systems'));
+      certificate.append(el('p',root.Subject+' · LocalMachine / '+root.Store+' · до '+date(root.Expires)),el('pre','SHA-256 · '+root.SHA256),
+        ...(!pem?[button('Скачать PEM для Альт',()=>download(root.PEM,'crt')),link('Доставка через helper','/control/systems')]:[]));
       if(root.Revision){
         const hash=field('Подтвердите SHA-256 по независимому источнику');
         certificate.append(hash.box,button('Добавить сертификат в GPO',async()=>{
-          if(!confirm('Добавить сценарий PowerShell для установки доверенного корня при запуске компьютера в '+input.ID+'?'))return;
+          if(!confirm('Добавить сценарий PowerShell для установки УЦ в '+root.Store+' при запуске компьютера в '+input.ID+'?'))return;
           await api({...input,Revision:root.Revision,Confirm:true,Label:hash.value.trim().toLowerCase()});
           certificate.replaceChildren(el('p','Политика обновлена. Проверьте применение на пилотном компьютере.'));
         }));
@@ -915,10 +1064,20 @@
     body.replaceChildren(cards({'Активный узел':d.Leader.Host||'—','Синхронизация':d.Sync?'Включена':'Отключена','Резервных узлов':peers.length,'Владельцы FSMO':d.Roles.filter(v=>v.State==='В норме').length+' / 7'}),
       card('Роли FSMO',el('p','Снимок домена · '+date(d.At)),table(['Роль','Контроллер','Состояние'],d.Roles.map(v=>[v.Role,v.Owner||'—',v.State]))),
       card('Резервная панель',peers.length?table(['Узел','Состояние'],peers.map(([n,ok])=>[n,ok?'Базовые настройки совпадают':'Проверьте синхронизацию, версию и настройки'])):el('p','Нет сигналов резервных узлов за 30 секунд.')),
-      card('Проверка внешних копий',table(['Копия','Сохранена','Контрольная сумма'],(d.Backups||[]).map(r=>[r.Name,date(r.At),button('Проверить SHA-256',async()=>{
+      ...(d.Handover&&peers.length===1&&peers[0][1]?[card('Плановое переключение',el('p','Дождитесь окончания всех операций. Активная служба остановится, резервная получит блокировку PostgreSQL. После проверки потребуется запустить прежнюю службу вручную.'),
+ button('Подготовить переключение',async()=>{
+ const input={Action:'handover',ID:peers[0][0]};
+ const p=await api(input);
+ const value=prompt('Переход на '+input.ID+'. Для остановки текущего сервера введите '+p.Host);
+ if(value!==p.Host)return;
+ msg(await api({...input,Label:value,Revision:p.Revision,Confirm:true}));
+ }))]:[]),
+ card('Проверки восстановления объектов',el('p','Копия разворачивается во временном каталоге. Проверяются SHA-256, домен и структура объектов без записи в LDAP.'),
+ table(['Когда','Копия','Объектов'],(d.Drills||[]).map(r=>[date(r.At),r.Data.Backup,r.Data.Objects]))),
+ card('Проверка внешних копий',table(['Копия','Сохранена','Контрольная сумма','Пробное чтение'],(d.Backups||[]).map(r=>[r.Name,date(r.At),button('Проверить SHA-256',async()=>{
         await api({Action:'verify',ID:r.ID});msg('Контрольная сумма совпала · '+r.Name);
-      })]))),
-      card('Доверенные корневые сертификаты',group(issuer.box,gpo.box),el('p','Оставьте GUID пустым, чтобы проверить срок или скачать корень. Для Windows укажите отдельную политику с пустым разделом PowerShell при запуске компьютера.'),
+      }),button('Развернуть в изоляции',async()=>{const v=await api({Action:'drill',ID:r.ID});await continuity();msg('Проверено объектов · '+v.Objects)})]))),
+      card('Доверенные корневые и промежуточные сертификаты',group(issuer.box,gpo.box,intermediate.box),el('p','Оставьте GUID пустым, чтобы проверить срок или скачать корень. Для Windows укажите отдельную политику с пустым разделом PowerShell при запуске компьютера.'),
         button('Проверить сертификат и политику',trust),certificate),
       card('Перенос архива истории',el('p','Для файлов без метки домена заранее подтвердите SHA-256, домен и раздел в legacy-archives.json.'),
         group(section.box,file.box,button('Проверить архив',archive)),summary));
@@ -2214,9 +2373,13 @@
         'p',
         d.Incomplete
           ? 'Некоторые источники недоступны'
-          : 'Показаны до 10 последних заданий полной копии и локальные снимки объектов. Месяц указан в UTC.',
+          : 'Показаны последние 10 заданий, последнее задание каждого DC и локальные снимки объектов. Месяц указан в UTC.',
       ),
-      card('Календарь копий', period.box, list),
+      card('Последняя полная копия каждого DC',table(['Контроллер','Задание','Результат','Пробное восстановление'],(d.Controllers||[]).map(node=>{
+ const j=jobs.find(v=>v.Node.toLowerCase()===node.toLowerCase());
+ return [node,j?date(j.At):'—',j?j.Status:'Нет задания',j?.Verified?flag('Подтверждено','ok'):flag('Нет подтверждения','warn')];
+ }))),
+ card('Календарь копий', period.box, list),
       card(
         'Проверенные внешние копии',
         table(
@@ -2479,7 +2642,7 @@
       person,
       people,
       automation,
-      estate, absences, continuity, exchange,
+      pulse, review, compare, calendar, playbooks, estate, absences, continuity, exchange,
       history: timeline,
       roles,
       fleet,

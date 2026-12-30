@@ -35,7 +35,7 @@ type jobResult struct {
 	Attempts                           int
 }
 
-var jobKinds = []string{"domain", "score", "certificates", "renew-ldaps", "renew-external", "hr", "sysvol", "lockouts", "updates", "inventory", "objects", "backup", "verify", "report", "attachments"}
+var jobKinds = []string{"drill", "domain", "score", "certificates", "renew-ldaps", "renew-external", "hr", "sysvol", "lockouts", "updates", "inventory", "objects", "backup", "verify", "report", "attachments"}
 
 func parseSchedule(j schedule) (cron.Schedule, error) {
 	if j.Kind == "attachments" && (!reportPeriod(j.Days) || !slices.Contains([]string{"sla", "security", "recovery"}, j.Report)) {
@@ -143,6 +143,7 @@ func (s *Server) scheduleAPI(ctx context.Context, db *opsdb.Store, in controlInp
 // interrupted instead of automatically replaying a possibly completed backup.
 func (s *Server) due(ctx context.Context, db *opsdb.Store, now time.Time) {
 	s.runDepartures(ctx, db, now)
+
 	s.rollouts(ctx, db, now)
 	tasks, e := records(ctx, db, "schedule", 500)
 	if e != nil {
@@ -255,6 +256,12 @@ func (s *Server) executeJob(parent context.Context, db *opsdb.Store, j schedule,
 }
 func (s *Server) job(ctx context.Context, db *opsdb.Store, j schedule) (string, error) {
 	switch j.Kind {
+	case "drill":
+		v, e := s.rehearsal(ctx, db, "")
+		if e != nil {
+			return "", e
+		}
+		return fmt.Sprintf("Изолированное чтение %s · %d объектов", v.Backup, v.Objects), nil
 	case "domain":
 		raw, e := s.monitorDomain(ctx, opsInput{Action: "scan"}, false)
 		if e != nil {
@@ -485,6 +492,7 @@ func (s *Server) MonitorAutomation(ctx context.Context) {
 	var archiveAt time.Time
 	var workers sync.WaitGroup
 	defer workers.Wait()
+	var rulesBusy atomic.Bool
 	var busy atomic.Bool
 	for {
 		select {
@@ -500,6 +508,9 @@ func (s *Server) MonitorAutomation(ctx context.Context) {
 					_ = heartbeat(ctx, db, host, now)
 				}
 			}
+			if s.cfg.Server.StandbySync {
+				_ = mirrorSettings(ctx, db, s.cfg.Server.SettingsDir, false)
+			}
 			s.expireAccess(ctx, db, now.UTC())
 			s.runAbsences(ctx, db, now.UTC())
 			s.retryDelivery(ctx, db)
@@ -507,6 +518,9 @@ func (s *Server) MonitorAutomation(ctx context.Context) {
 				if _, e := s.archive(ctx, db); e == nil {
 					archiveAt = now.Add(24 * time.Hour)
 				}
+			}
+			if rulesBusy.CompareAndSwap(false, true) {
+				workers.Go(func() { defer rulesBusy.Store(false); s.runRules(ctx, db, now.UTC()) })
 			}
 			if busy.CompareAndSwap(false, true) {
 				workers.Go(func() { defer busy.Store(false); s.due(ctx, db, now.UTC()) })

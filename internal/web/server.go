@@ -40,6 +40,7 @@ type Options struct {
 
 // Server is the HTTP front-end (SSR UI + REST API).
 type Server struct {
+	handover            chan struct{}
 	center              controlCenter
 	operations          operationsStore
 	printingHistory     printingJournalStore

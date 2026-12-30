@@ -56,6 +56,17 @@ func saveWindows(ctx context.Context, db *opsdb.Store, item windowsInventory, no
 		return errOldWindows
 	}
 	if rev != "" {
+		if item.Machine && previous.User != "" {
+			item.User, item.UserPolicies, item.UserAt = previous.User, previous.UserPolicies, previous.UserAt
+			if item.UserAt.IsZero() {
+				item.UserAt = previous.At
+			}
+			for _, p := range previous.Settings {
+				if p.Scope == "user" && len(item.Settings) < 2048 {
+					item.Settings = append(item.Settings, p)
+				}
+			}
+		}
 		hw := func(d windowsInventory) equipment { return equipment{d.Vendor, d.Model, d.Serial, d.CPU, d.RAM} }
 		item.History = changes(previous.History, item.At, hw(previous), hw(item), previous.Packages, item.Packages)
 	}

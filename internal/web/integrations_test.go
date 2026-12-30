@@ -108,7 +108,7 @@ func TestMonitoringIntegrations(t *testing.T) {
 		if strings.HasSuffix(name, "json") && !json.Valid([]byte(data)) {
 			t.Fatal(name)
 		}
-		if name == "grafana.json" && strings.Count(data, `instance=\"monitor.example.com:8443\"`) != 32 {
+		if name == "grafana.json" && strings.Count(data, `instance=\"monitor.example.com:8443\"`) != 34 {
 			t.Fatal("dashboard filters")
 		}
 	}
@@ -198,6 +198,29 @@ func TestMonitoringBrowser(t *testing.T) {
 			t.Fatal(err)
 		}
 		now := time.Now().UTC()
+		put := func(kind, id string, delta time.Duration, v any) {
+			t.Helper()
+			if _, err := db.Put(t.Context(), kind, id, "*", now.Add(-delta), v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for i, x := range []struct{ trigger, action, subject, status, message string }{
+			{"lock", "notify", "a.ivanov", "done", "Передано в настроенные каналы"},
+			{"replication", "sysvol", "dc04.example.com", "done", "Проверено 4 контроллера"},
+			{"certificate", "schedule", "dc01.example.com", "pending", "Продление LDAPS"},
+			{"forbidden", "incident", "alt03.example.com", "done", "Открыт инцидент"},
+		} {
+			at := time.Duration(1+i) * time.Hour
+			put("rule", fmt.Sprint(i), at, rule{Owner: "admin", Enabled: true, Trigger: x.trigger, Action: x.action})
+			put("execution", fmt.Sprint(i), at, execution{Trigger: x.trigger, Action: x.action, Status: x.status, Subject: x.subject, Result: x.message, At: now.Add(-at)})
+		}
+		put("measure", "last", time.Minute, observedDelay{At: now.Add(-time.Minute), Seconds: map[string]float64{"dc01.example.com": 0, "dc02.example.com": 1.07, "dc03.example.com": 2.04, "dc04.example.com": 16.08}})
+		put("partition", "dc04", time.Hour, partitionSample{Node: "dc04.example.com", Partner: "dc02.example.com", Partition: "DC=example,DC=com", Failures: 3, Result: "1722"})
+		for i, kind := range []string{"lock", "privilege", "spray", "offhours"} {
+			at := time.Duration(i+1) * time.Hour
+			put("event", "review"+kind, at, monitorEvent{At: now.Add(-at), Kind: kind, Message: []string{"Заблокирована учётная запись a.ivanov", "Новый участник группы администраторов · svc.backup", "Неудачные входы с одного адреса · 12 учётных записей", "Вход вне рабочего времени · m.volkov"}[i]})
+			put("clientCert", kind, at, clientCertificate{Name: []string{"win01.example.com", "alt02.example.com", "alt04.example.com", "win03.example.com"}[i], Kind: "computer", Until: now.AddDate(0, 0, []int{1, 12, 56, 70}[i])})
+		}
 		for i := 1; i <= 5; i++ {
 			name := fmt.Sprintf("alt%02d.example.com", i)
 			v := fleetRow{Node: name, Result: service.FleetResult{OS: "Альт " + []string{"p10", "p11"}[i%2], Model: "ThinkCentre M90", Packages: []string{"chrony 4.5", "gpupdate 0.12", "firefox 140"}, Updates: "0 upgraded,", GPResult: "Базовые настройки", Policy: "Result=success"}}

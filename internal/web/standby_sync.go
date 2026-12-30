@@ -41,6 +41,9 @@ func WaitForLeadership(ctx context.Context, c *config.Config) (*opsdb.Leader, er
 	if c.Server.StandbySync {
 		if e = promoteMonitor(init, db, dir); e == nil {
 			e = seedMetricKeys(init, db, c)
+			if e == nil {
+				e = mirrorSettings(init, db, dir, true)
+			}
 		}
 		if e != nil {
 			leader.Close()

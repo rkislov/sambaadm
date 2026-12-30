@@ -204,7 +204,9 @@ func (s *Server) runAbsences(ctx context.Context, db *opsdb.Store, now time.Time
 		} else if s.grantDeputy(ctx, db, item) == nil {
 			item.Status = "active"
 		}
-		_, _ = db.Put(ctx, "absence", r.ID, rev, item.Start, item)
+		if _, err := db.Put(ctx, "absence", r.ID, rev, item.Start, item); err == nil && item.Status == "active" {
+			_ = enqueueRules(ctx, db, []monitorEvent{{At: now, Kind: "absence", Key: item.Login, Message: "Начало замещения · " + item.Login}})
+		}
 	}
 }
 func (s *Server) grantDeputy(ctx context.Context, db *opsdb.Store, item absence) error {

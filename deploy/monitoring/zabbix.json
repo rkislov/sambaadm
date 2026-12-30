@@ -326,6 +326,62 @@
                 "master_item": {
                   "key": "sambaadm.snapshot"
                 }
+              },
+              {
+                "uuid": "63a182d7e3414539a360c65e5b7f0031",
+                "name": "{#DC} · Доступность DC · DNS, LDAP и Kerberos",
+                "type": "DEPENDENT",
+                "key": "sambaadm.dc_available[{#DC}]",
+                "delay": "0",
+                "value_type": "FLOAT",
+                "preprocessing": [
+                  {
+                    "type": "JSONPATH",
+                    "parameters": [
+                      "$.Nodes[?(@.Node == \"{#DC}\")].Available.first()"
+                    ],
+                    "error_handler": "DISCARD_VALUE"
+                  }
+                ],
+                "master_item": {
+                  "key": "sambaadm.snapshot"
+                },
+                "trigger_prototypes": [
+                  {
+                    "uuid": "63a182d7e3414539a360c65e5b7f0131",
+                    "name": "{#DC} · Проверьте DNS, LDAP и Kerberos",
+                    "expression": "max(/Sambaadm by HTTP/sambaadm.dc_available[{#DC}],10m)=0",
+                    "priority": "WARNING"
+                  }
+                ]
+              },
+              {
+                "uuid": "63a182d7e3414539a360c65e5b7f0032",
+                "name": "{#DC} · Задержка появления версии GPO, с",
+                "type": "DEPENDENT",
+                "key": "sambaadm.dc_propagation_seconds[{#DC}]",
+                "delay": "0",
+                "value_type": "FLOAT",
+                "preprocessing": [
+                  {
+                    "type": "JSONPATH",
+                    "parameters": [
+                      "$.Nodes[?(@.Node == \"{#DC}\")].Propagation.first()"
+                    ],
+                    "error_handler": "DISCARD_VALUE"
+                  }
+                ],
+                "master_item": {
+                  "key": "sambaadm.snapshot"
+                },
+                "trigger_prototypes": [
+                  {
+                    "uuid": "63a182d7e3414539a360c65e5b7f0132",
+                    "name": "{#DC} · Задержка GPO больше 10 с",
+                    "expression": "last(/Sambaadm by HTTP/sambaadm.dc_propagation_seconds[{#DC}])>10 and nodata(/Sambaadm by HTTP/sambaadm.dc_propagation_seconds[{#DC}],15m)=0",
+                    "priority": "WARNING"
+                  }
+                ]
               }
             ]
           }

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/x509"
@@ -40,8 +41,21 @@ func (s *Server) rootPolicy(ctx context.Context, in controlInput, a service.Empl
 	if e != nil || ca == nil || !ca.IsCA || ca.CheckSignatureFrom(ca) != nil || time.Now().Before(ca.NotBefore) || !time.Now().Before(ca.NotAfter) {
 		return nil, errors.New("У выбранного издателя нет действующего самоподписанного корня")
 	}
+	store := "Root"
+	if in.Certificate != "" {
+		if len(in.Certificate) > 32768 {
+			return nil, errOperation
+		}
+		child, e := oneCertificate([]byte(in.Certificate))
+		if e != nil || !child.IsCA || !child.BasicConstraintsValid || child.KeyUsage&x509.KeyUsageCertSign == 0 || bytes.Equal(child.Raw, ca.Raw) || !bytes.Equal(child.RawIssuer, ca.RawSubject) || child.CheckSignatureFrom(ca) != nil || ca.MaxPathLenZero || time.Now().Before(child.NotBefore) || !time.Now().Before(child.NotAfter) || len(child.UnhandledCriticalExtensions) > 0 {
+			return nil, errors.New("Укажите действующий промежуточный УЦ, подписанный выбранным корнем")
+		}
+		store = "CA"
+		ca = child
+		raw = []byte(in.Certificate)
+	}
 	hash := fmt.Sprintf("%x", sha256.Sum256(ca.Raw))
-	preview := map[string]any{"Subject": ca.Subject.String(), "SHA256": hash, "Expires": ca.NotAfter, "PEM": string(raw)}
+	preview := map[string]any{"Store": store, "Subject": ca.Subject.String(), "SHA256": hash, "Expires": ca.NotAfter, "PEM": string(raw)}
 	if in.ID == "" && !in.Confirm {
 		return preview, nil
 	}
@@ -66,7 +80,7 @@ func (s *Server) rootPolicy(ctx context.Context, in controlInput, a service.Empl
 			return nil, errOperation
 		}
 	}
-	revision := notificationDigest([]string{in.ID, current.Revision, hash})
+	revision := notificationDigest([]string{in.ID, current.Revision, hash, store})
 	preview["Revision"] = revision
 	if !in.Confirm {
 		return preview, nil
@@ -80,11 +94,11 @@ $digest = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().Comp
 if ($digest -ne '%s') { throw 'CA fingerprint mismatch' }
 $certificate = [Security.Cryptography.X509Certificates.X509Certificate2]::new($bytes)
 if ($certificate.NotAfter -le (Get-Date)) { throw 'Expired CA' }
-$store = [Security.Cryptography.X509Certificates.X509Store]::new('Root','LocalMachine')
+$store = [Security.Cryptography.X509Certificates.X509Store]::new('%s','LocalMachine')
 try {
     $store.Open('ReadWrite')
     if (-not $store.Certificates.Contains($certificate)) { $store.Add($certificate) }
 } finally { $store.Close() }
-`, base64.StdEncoding.EncodeToString(ca.Raw), hash)
+`, base64.StdEncoding.EncodeToString(ca.Raw), hash, store)
 	return s.svcs.GPO.SetScripts(ctx, in.ID, service.ScriptChange{Revision: current.Revision, Scope: "Machine", Event: "startup", Kind: "PowerShell", Entries: []service.ScriptAssignment{{Command: name}}, Files: []service.ScriptFileChange{{Name: name, Data: []byte(script)}}}, a.Name, a.IP)
 }

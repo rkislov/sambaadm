@@ -164,8 +164,31 @@ func (s *Server) recoveryCenter(ctx context.Context, db *opsdb.Store, in control
 	svc := s.fullBackupClient()
 	plans, f := svc.List()
 	var jobs []recoveryItem
+	var controllers []string
+	var missing bool
 	if s.svcs != nil && s.svcs.Sites != nil {
-		for _, p := range plans[:min(10, len(plans))] {
+		var err error
+		controllers, err = s.sambaAuditControllers(ctx)
+		missing = err != nil
+		included := map[string]bool{}
+		for i, p := range plans {
+			key := strings.ToLower(p.Controller)
+			if i >= 10 && included[key] {
+				continue
+			}
+			if i >= 10 {
+				current := false
+				for _, node := range controllers {
+					if node == key {
+						current = true
+						break
+					}
+				}
+				if !current {
+					continue
+				}
+			}
+			included[key] = true
 			if strings.TrimSpace(p.ID) == "" {
 				continue
 			}
@@ -187,7 +210,7 @@ func (s *Server) recoveryCenter(ctx context.Context, db *opsdb.Store, in control
 		return nil, err
 	}
 	receipts, err := records(ctx, db, "archiveReceipt", 100)
-	return map[string]any{"Copies": copies, "Jobs": jobs, "Incomplete": e != nil || f != nil, "Enabled": enabled, "Receipts": receipts, "Protected": protected, "Weeks": cfg.RetentionWeeks, "Months": cfg.RetentionMonths, "Retention": cfg.RetentionDays}, err
+	return map[string]any{"Controllers": controllers, "Copies": copies, "Jobs": jobs, "Incomplete": missing || e != nil || f != nil, "Enabled": enabled, "Receipts": receipts, "Protected": protected, "Weeks": cfg.RetentionWeeks, "Months": cfg.RetentionMonths, "Retention": cfg.RetentionDays}, err
 }
 
 // Walk newest first. Protect the last verified copy in each UTC calendar

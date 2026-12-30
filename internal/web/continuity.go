@@ -46,6 +46,9 @@ func seedMetricKeys(ctx context.Context, db *opsdb.Store, c *config.Config) erro
 }
 
 func (s *Server) verifyReceipt(ctx context.Context, db *opsdb.Store, id string) error {
+	return s.readReceipt(ctx, db, id, io.Discard)
+}
+func (s *Server) readReceipt(ctx context.Context, db *opsdb.Store, id string, out io.Writer) error {
 	var r archiveReceipt
 	if _, e := db.Get(ctx, "archiveReceipt", id, &r); e != nil {
 		return e
@@ -82,7 +85,7 @@ func (s *Server) verifyReceipt(ctx context.Context, db *opsdb.Store, id string) 
 	}
 	defer reader.Close()
 	sum := sha256.New()
-	size, e := io.Copy(sum, io.LimitReader(reader, 1<<30+1))
+	size, e := io.Copy(io.MultiWriter(sum, out), io.LimitReader(reader, 1<<30+1))
 	if e != nil || size > 1<<30 || fmt.Sprintf("%x", sum.Sum(nil)) != r.Hash {
 		return errors.New("Ошибка чтения или контрольной суммы копии")
 	}
@@ -133,6 +136,10 @@ func (s *Server) continuity(ctx context.Context, db *opsdb.Store, in controlInpu
 		return nil, errors.New("Откройте панель по HTTPS с проверкой LDAP")
 	}
 	switch in.Action {
+	case "handover":
+		return s.handoverRequest(ctx, db, in, a)
+	case "drill":
+		return s.rehearsal(ctx, db, in.ID)
 	case "verify":
 		if e := s.verifyReceipt(ctx, db, in.ID); e != nil {
 			return nil, e
@@ -176,5 +183,9 @@ func (s *Server) continuity(ctx context.Context, db *opsdb.Store, in controlInpu
 			backups = append(backups, map[string]string{"ID": row.ID, "Name": r.Backup, "At": r.At.Format(time.RFC3339)})
 		}
 	}
-	return map[string]any{"Leader": leader, "Sync": s.cfg.Server.StandbySync, "Peers": ready, "Roles": diagnoseOwners(snap, now), "At": snap.At, "Backups": backups, "Sections": historyTypes, "Issuers": cusIssuers(), "External": s.cfg.Server.ExternalCA != ""}, nil
+	drills, e := records(ctx, db, "drill", 30)
+	if e != nil {
+		return nil, e
+	}
+	return map[string]any{"Handover": s.handover != nil, "Drills": drills, "Leader": leader, "Sync": s.cfg.Server.StandbySync, "Peers": ready, "Roles": diagnoseOwners(snap, now), "At": snap.At, "Backups": backups, "Sections": historyTypes, "Issuers": cusIssuers(), "External": s.cfg.Server.ExternalCA != ""}, nil
 }

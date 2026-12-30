@@ -20,9 +20,10 @@ import (
 )
 
 type operationsStore struct {
-	monitor sync.Mutex
-	fleet   sync.Mutex
-	plans   map[string]fleetPlan
+	observation sync.Mutex
+	monitor     sync.Mutex
+	fleet       sync.Mutex
+	plans       map[string]fleetPlan
 }
 type opsInput struct {
 	Wave       int

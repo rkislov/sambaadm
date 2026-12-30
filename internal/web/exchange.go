@@ -50,7 +50,15 @@ type computerPolicy struct {
 	Version          uint32
 }
 
+type deviceCertificate struct {
+	Subject, Issuer string
+	Until           time.Time
+}
 type windowsInventory struct {
+	Admins                                       []string
+	Certificates                                 []deviceCertificate
+	Machine                                      bool
+	UserAt                                       time.Time
 	User                                         string
 	UserPolicies                                 []computerPolicy
 	Settings                                     []policySetting
@@ -71,11 +79,26 @@ func parseWindows(raw string, now time.Time) (windowsInventory, error) {
 	item.Node = strings.ToLower(item.Node)
 	item.Source = "file"
 	item.History = nil
+	item.UserAt = time.Time{}
+	if item.Machine && (item.User != "" || len(item.UserPolicies) > 0) {
+		return item, errOperation
+	}
+	if !item.Machine && item.User != "" {
+		item.UserAt = item.At
+	}
+	if len(item.Admins) > 256 || len(item.Certificates) > 128 {
+		return item, errOperation
+	}
+	for _, v := range item.Certificates {
+		if v.Until.IsZero() || len(v.Subject)+len(v.Issuer) > 2048 || strings.ContainsAny(v.Subject+v.Issuer, "\r\n\x00") {
+			return item, errOperation
+		}
+	}
 	if len(item.Settings) > 2048 || len(item.User) > 256 || strings.ContainsAny(item.User, "\x00\r\n") || item.PendingUpdates != nil && (*item.PendingUpdates < 0 || *item.PendingUpdates > 100000) {
 		return item, errOperation
 	}
 	for _, v := range item.Settings {
-		if !slices.Contains([]string{"computer", "user"}, v.Scope) || v.Key == "" || v.GPO == "" || len(v.Key+v.Name+v.GPO) > 1024 || strings.ContainsAny(v.Key+v.Name+v.GPO, "\x00\r\n") || v.Priority < 1 || v.Priority > 65535 {
+		if item.Machine && v.Scope == "user" || !slices.Contains([]string{"computer", "user"}, v.Scope) || v.Key == "" || v.GPO == "" || len(v.Key+v.Name+v.GPO) > 1024 || strings.ContainsAny(v.Key+v.Name+v.GPO, "\x00\r\n") || v.Priority < 1 || v.Priority > 65535 {
 			return item, errOperation
 		}
 	}
@@ -87,7 +110,7 @@ func parseWindows(raw string, now time.Time) (windowsInventory, error) {
 			return item, errOperation
 		}
 	}
-	for _, list := range [][]string{{item.OS, item.Vendor, item.Model, item.Serial, item.CPU}, item.Disks, item.Network, item.Packages} {
+	for _, list := range [][]string{{item.OS, item.Vendor, item.Model, item.Serial, item.CPU}, item.Disks, item.Network, item.Packages, item.Admins} {
 		for _, v := range list {
 			if len(v) > 512 || strings.ContainsAny(v, "\r\n\x00") {
 				return item, errOperation
@@ -190,7 +213,7 @@ func (s *Server) exchange(ctx context.Context, db *opsdb.Store, in controlInput,
 		var item windowsInventory
 		_, e := db.Get(ctx, "windowsInventory", in.ID, &item)
 		return item, e
-	case "glpi":
+	case "glpi", "glpi-send":
 		var d fleetSnapshot
 		if in.Kind == "windows" {
 			var item windowsInventory
@@ -201,7 +224,18 @@ func (s *Server) exchange(ctx context.Context, db *opsdb.Store, in controlInput,
 		} else if _, e := db.Get(ctx, "device", in.ID, &d); e != nil || !slices.Contains(hosts, in.ID) || d.Node != in.ID || !d.OK {
 			return nil, errors.New("Сначала выполните инвентаризацию узла")
 		}
-		return glpiInventory(d), nil
+		payload := glpiInventory(d)
+		if in.Action == "glpi-send" {
+			if !in.Confirm {
+				return nil, errOperation
+			}
+			_, e := connector(ctx, "GLPI", payload)
+			if e == nil {
+				e = logRecord(ctx, db, "exchangeLog", map[string]any{"Node": d.Node, "Actor": actor, "Kind": "GLPI", "OK": true})
+			}
+			return e == nil, e
+		}
+		return payload, nil
 	case "zabbix":
 		if !in.Confirm || !slices.Contains(hosts, in.ID) {
 			return nil, errOperation
