@@ -93,6 +93,36 @@ const path = require('node:path');
       const [download] = await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'Скачать '+ext.toUpperCase()}).click()]);
       assert.equal(download.suggestedFilename(),'sambaadm-security-7.'+ext);
     }
+    const gallery = process.env.SAMBAADM_RELEASE_GALLERY;
+    if (gallery) {
+      await page.setViewportSize({width:1320,height:1460});
+      const capture = async (target, name) => {
+        await page.mouse.move(1,1);
+        await target.screenshot({path:path.join(gallery,name+'.png'),animations:'disabled'});
+      };
+      await page.goto(PANEL_URL + '/control/reports');
+      await page.getByText('dc04.example.com').waitFor();
+      await page.getByText('Столбцы для просмотра и скачивания').click();
+      await capture(page.locator('#control-body .setup-card'),'domain-sla');
+      await page.locator('#control-tools select').first().selectOption('security');
+      await button('Построить').click();
+      await page.getByText('pc07.example.com',{exact:false}).waitFor();
+      await capture(page.locator('#control-body .setup-card'),'report-security');
+      await page.route('**/api/v1/control/pki', route => route.fulfill({json:{Items:[],External:true,CUS:true}}));
+      const states={'dc01.example.com':'issued','dc02.example.com':'pending'};
+      await page.route('**/api/v1/certificates/rollouts', route => {
+        const job={id:'demo',status:'awaiting-ca',actor:'lab-admin',created:new Date().toISOString(),
+          nodes:Object.keys(states).map(node=>({node,state:{csr:''}}))};
+        return route.fulfill({json:route.request().method()==='GET' ? [job] : {status:job.status,states}});
+      });
+      await page.goto(PANEL_URL + '/control/pki');
+      await button('ЦУС-ГОСТ · отправить или проверить заявки').click();
+      await page.getByText('Ожидает оператора').waitFor();
+      await capture(page.locator('#control-body > section').filter({hasText:'Корпоративный УЦ'}),'domain-cus');
+      await page.goto(PANEL_URL + '/control/people');
+      await button('Получить CSV через тестовый шлюз 1С').waitFor();
+      await capture(page.locator('#control-body > section').filter({hasText:'Проверить файл'}),'domain-people');
+    }
     await page.route('**/test-widgets',route=>route.fulfill({contentType:'text/html',body:
        '<html lang="ru"><meta name="preferences" content="test"><main class="dashboard-home"><section id="dashboard-services"></section><section id="domain-dashboard"></section></main><script src="/static/js/preferences.js"></script></html>'}));
     await page.goto(PANEL_URL + '/test-widgets');

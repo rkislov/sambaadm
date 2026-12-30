@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"sambaadm/internal/auth"
+	"sambaadm/internal/service"
 )
 
 func integrationPanel(t *testing.T, dir string) *Server {
@@ -147,6 +149,33 @@ func TestMonitoringBrowser(t *testing.T) {
 	}
 	dir := t.TempDir()
 	s := integrationPanel(t, dir)
+	defer s.CloseOperations()
+	if os.Getenv("SAMBAADM_RELEASE_GALLERY") != "" {
+		db, err := s.db(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now().UTC()
+		for dc := 1; dc <= 4; dc++ {
+			for i := range 168 {
+				sample := historicalSample{Node: fmt.Sprintf("dc%02d.example.com", dc), DNS: dc != 2 || i > 0, LDAP: dc != 4 || i > 1, Kerberos: dc != 4 || i > 0, Helper: dc != 3 || i > 2}
+				if _, err = db.Put(t.Context(), "sample", fmt.Sprint(dc*1000+i), "", now.Add(-time.Duration(i)*time.Hour), sample); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		for i, score := range []int{82, 95} {
+			at := now.AddDate(0, 0, i*5-6)
+			item := service.Assessment{At: at, Score: score, Checked: 100, Possible: 100, Findings: []service.Finding{
+				{Name: "Запрещённое ПО", Advice: "Сверьте результаты инвентаризации за сутки и согласуйте удаление", Objects: []string{"pc07.example.com · example-package"}},
+				{Name: "Обязательная подпись SMB", Advice: "Проверьте server signing и поддержку клиентами"},
+				{Name: "Нет актуального срока LAPS", Advice: "Проверьте схему, доступ к атрибуту срока и применение политики"},
+			}}
+			if _, err = db.Put(t.Context(), "score", fmt.Sprint(i), "", at, item); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	session, _ := s.sessions.Create("lab-admin", "cn=admin", auth.RoleAdmin)
 	server := httptest.NewTLSServer(s.Router())
 	defer server.Close()

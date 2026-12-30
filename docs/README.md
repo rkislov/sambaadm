@@ -1,6 +1,6 @@
 # Документация sambaadm
 
-- [В разработке. Отчёты, ЦУС-ГОСТ, Linux, кадровые операции и резервирование](domain-management.md)
+- [Отчёты, ЦУС-ГОСТ, Linux и кадровые операции в v0.69.0](domain-management.md) · [Описание релиза](releases/v0.69.0.md)
 - [Интеграции с Zabbix, Prometheus и Grafana в v0.68.0](control.md#внешний-мониторинг) · [Описание релиза](releases/v0.68.0.md)
 - [Рабочие станции, роли, GPO, TLS и закрытый контур в v0.67.0](enterprise.md) · [Описание релиза](releases/v0.67.0.md)
 - [Управление инфраструктурой, TOTP и портал сотрудников в v0.66.0](infrastructure.md) · [Описание релиза](releases/v0.66.0.md)
