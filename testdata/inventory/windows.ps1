@@ -53,13 +53,24 @@ if (-not $global:smokeregistered) { throw 'Task missing' }
 & $collector -Send
 if ($global:smokecount -ne 2) { throw 'Expected initial upload and scheduled upload' }
 
-# Isolate machine registration under a disposable Windows runner directory.
-$env:ProgramFiles = $env:LOCALAPPDATA
-$folder = Join-Path $env:ProgramFiles 'sambaadm-inventory'
-$null = New-Item -ItemType Directory -Path $folder
-Copy-Item -LiteralPath $collector -Destination $folder
+# Use the actual protected installation directory on a disposable Windows runner.
+# Never touch a pre-existing installation.
+$folder = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'sambaadm-inventory'
+$null = New-Item -ItemType Directory -Path $folder -ErrorAction Stop
 $machineScript = Join-Path $folder 'windows-inventory.ps1'
-& $machineScript -Register https://panel.example -Machine
-& $machineScript -Send -Machine
-if ($global:smokecount -ne 4) { throw 'Machine registration failed' }
-if ((Get-Content (Join-Path $folder 'machine.key') -Raw).Contains(('a'*64))) { throw 'Unprotected credential' }
+$keyPath = Join-Path $folder 'machine.key'
+try {
+    Copy-Item -LiteralPath $collector -Destination $folder
+    $global:smokeregistered = $false
+    & $machineScript -Register https://panel.example -Machine
+    if (-not $global:smokeregistered) { throw 'Machine task missing' }
+    & $machineScript -Send -Machine
+    if ($global:smokecount -ne 4) { throw 'Machine registration failed' }
+    if ((Get-Content -LiteralPath $keyPath -Raw).Contains(('a'*64))) { throw 'Unprotected credential' }
+    if (-not (Get-Acl -LiteralPath $keyPath).AreAccessRulesProtected) { throw 'Key inherits directory permissions' }
+} finally {
+    foreach ($path in $keyPath,$machineScript) {
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    }
+    if (-not (Get-ChildItem -LiteralPath $folder -Force)) { Remove-Item -LiteralPath $folder }
+}

@@ -1,4 +1,4 @@
-# Local report by default. Scheduled delivery uses a per-user Windows DPAPI secret.
+# Local report by default. Scheduled delivery uses Windows DPAPI in user or machine scope.
 [CmdletBinding(DefaultParameterSetName='File')]
 param(
     [Parameter(ParameterSetName='File')][string]$OutputPath = ".\sambaadm-windows.json",
@@ -12,10 +12,17 @@ if ($PSCmdlet.ParameterSetName -ne 'File') {
 }
 if ($Machine) {
     Add-Type -AssemblyName System.Security
-    $folder = Join-Path $env:ProgramFiles 'sambaadm-inventory'
+    $folder = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'sambaadm-inventory'
     $secretFile = Join-Path $folder 'machine.key'
-    if ($Register -and (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -or
-        (Split-Path $PSCommandPath) -ne $folder)) { throw 'Register as administrator from Program Files\sambaadm-inventory' }
+    if ($Register) {
+        $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+        if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+            throw 'Machine registration requires elevated Windows PowerShell'
+        }
+        if ($PSScriptRoot -ne $folder) { throw 'Install the collector in Program Files\sambaadm-inventory' }
+        $directory = Get-Item -LiteralPath $folder -Force
+        if ($directory.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Expected a local installation directory' }
+    }
 }
 if ($Register) {
     if (-not $Register.IsAbsoluteUri -or $Register.Scheme -ne 'https' -or $Register.UserInfo -or
