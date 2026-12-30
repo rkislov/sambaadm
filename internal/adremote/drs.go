@@ -2,16 +2,21 @@ package adremote
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"time"
+	"unicode/utf16"
+
 	"github.com/oiweiwei/go-msrpc/dcerpc"
 	"github.com/oiweiwei/go-msrpc/msrpc/drsr/drsuapi/v4"
 	"github.com/oiweiwei/go-msrpc/msrpc/dtyp"
+	"github.com/oiweiwei/go-msrpc/msrpc/erref/win32"
 	"github.com/oiweiwei/go-msrpc/ndr"
-	"time"
-	"unicode/utf16"
 )
 
-func (c *Client) drs(ctx context.Context, fn func(context.Context, drsuapi.DrsuapiClient, *drsuapi.Handle) error) error {
+type drsOperation func(context.Context, drsuapi.DrsuapiClient, *drsuapi.Handle) error
+
+func (c *Client) drs(ctx context.Context, fn drsOperation) error {
 	ctx, cc, err := c.Connect(ctx)
 	if err != nil {
 		return err
@@ -79,15 +84,44 @@ func readNeighbors(ctx context.Context, client drsuapi.DrsuapiClient, h *drsuapi
 	}
 	return neighbors.Neighbor, nil
 }
+
 func (c *Client) KCC(ctx context.Context) error {
-	// A synchronous DsExecuteKCC waits for Samba's topology worker, which can
-	// run for up to 40 seconds. Allow for binding and the reply as well.
+	// Allow up to 40 seconds for Samba's topology worker, plus binding and retries.
 	operation := *c
 	operation.rpcTimeout = 60 * time.Second
-	return operation.drs(ctx, func(ctx context.Context, client drsuapi.DrsuapiClient, h *drsuapi.Handle) error {
-		_, err := client.ExecuteKCC(ctx, &drsuapi.ExecuteKCCRequest{Handle: h, InVersion: 1, In: &drsuapi.MessageKCCExecute{Value: &drsuapi.MessageKCCExecute_V1{V1: &drsuapi.MessageKCCExecuteV1{}}}})
-		return err
-	})
+	ctx, cancel := context.WithTimeout(ctx, operation.rpcTimeout)
+	defer cancel()
+	return executeKCC(ctx, operation.drs)
+}
+
+func executeKCC(ctx context.Context, bind func(context.Context, drsOperation) error) error {
+	// During startup Samba can report DS_BUSY as EPT_S_CANT_PERFORM_OP.
+	// go-msrpc closes the transport on a fault, so each retry needs a new bind.
+	delay := 250 * time.Millisecond
+	for attempt := 1; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		busy := false
+		err := bind(ctx, func(ctx context.Context, client drsuapi.DrsuapiClient, h *drsuapi.Handle) error {
+			_, err := client.ExecuteKCC(ctx, &drsuapi.ExecuteKCCRequest{
+				Handle: h, InVersion: 1,
+				In: &drsuapi.MessageKCCExecute{Value: &drsuapi.MessageKCCExecute_V1{V1: &drsuapi.MessageKCCExecuteV1{}}},
+			})
+			// Never retry endpoint discovery, authentication or bind failures.
+			busy = errors.Is(err, win32.EptSCantPerformOp) || errors.Is(err, win32.ErrorDsBusy)
+			return err
+		})
+		if !busy || attempt >= 8 {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
+		}
+		delay = min(delay*2, 2*time.Second)
+	}
 }
 
 func (c *Client) Sync(ctx context.Context, nc string, sourceGUID []byte) error {

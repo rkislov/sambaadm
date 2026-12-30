@@ -26,7 +26,7 @@ ASSETS = BASE + "assets/"
 DOC = REPO + "/blob/main/docs/"
 DOWNLOAD = REPO + "/releases/latest"
 # Public values only. Keep the optional analytics module out of pages until provisioned.
-COUNTER_ID = None
+COUNTER_ID = 116458912
 YANDEX_VERIFICATION = None
 ALT = f"""  <link rel="alternate" hreflang="ru" href="{BASE}">
   <link rel="alternate" hreflang="en" href="{BASE}en/">
