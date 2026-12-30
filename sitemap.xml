@@ -3,8 +3,9 @@
         xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://rkislov.github.io/sambaadm/</loc>
-    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/assessment-preview.png</image:loc></image:image>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/domain-dashboard.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/pulse.png</image:loc></image:image>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/grafana-domain.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/playbooks.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/review.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/calendar.png</image:loc></image:image>
@@ -13,8 +14,8 @@
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/absences.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/grafana-resources.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/windows-rsop.png</image:loc></image:image>
-    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/grafana-domain.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/grafana-drs.png</image:loc></image:image>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/assessment-preview.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/inventory-exchange.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/domain-sla.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/report-security.png</image:loc></image:image>
@@ -43,5 +44,41 @@
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/users.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/topology.png</image:loc></image:image>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/gpo.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://rkislov.github.io/sambaadm/samba-ad-web/</loc>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/accounts.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://rkislov.github.io/sambaadm/rsat-linux/</loc>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/topology.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://rkislov.github.io/sambaadm/grafana/</loc>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/grafana-domain.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://rkislov.github.io/sambaadm/alt-linux/</loc>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/domain-dashboard.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://rkislov.github.io/sambaadm/zabbix/</loc>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/monitoring-templates.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://rkislov.github.io/sambaadm/audit/</loc>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/lockout-diagnostics.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://rkislov.github.io/sambaadm/gpo/</loc>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/policy-result.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://rkislov.github.io/sambaadm/backup/</loc>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/domain-sla.png</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://rkislov.github.io/sambaadm/en/</loc>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/domain-dashboard.png</image:loc></image:image>
   </url>
 </urlset>

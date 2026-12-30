@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Мониторинг Samba AD в Grafana и Prometheus | sambaadm</title>
+  <meta name="description" content="Как подключить метрики sambaadm, импортировать дашборд Grafana и проверить доступность DC, репликацию DRS и порты Samba.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://rkislov.github.io/sambaadm/grafana/">
+
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../styles.css?v=site-1">
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:site_name" content="sambaadm">
+  <meta property="og:url" content="https://rkislov.github.io/sambaadm/grafana/">
+  <meta property="og:title" content="Мониторинг Samba AD в Grafana и Prometheus | sambaadm">
+  <meta property="og:description" content="Как подключить метрики sambaadm, импортировать дашборд Grafana и проверить доступность DC, репликацию DRS и порты Samba.">
+  <meta property="og:image" content="https://rkislov.github.io/sambaadm/assets/grafana-domain.png">
+  <meta property="og:image:width" content="1320">
+  <meta property="og:image:height" content="1370">
+  <meta property="og:image:alt" content="История доступности двух контроллеров, DNS, Kerberos, LDAP и LDAPS в Grafana">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Мониторинг Samba AD в Grafana и Prometheus | sambaadm">
+  <meta name="twitter:description" content="Как подключить метрики sambaadm, импортировать дашборд Grafana и проверить доступность DC, репликацию DRS и порты Samba.">
+  <meta name="twitter:image" content="https://rkislov.github.io/sambaadm/assets/grafana-domain.png">
+  <meta name="twitter:image:alt" content="История доступности двух контроллеров, DNS, Kerberos, LDAP и LDAPS в Grafana">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "headline": "Мониторинг Samba AD в Grafana и Prometheus",
+      "description": "Как подключить метрики sambaadm, импортировать дашборд Grafana и проверить доступность DC, репликацию DRS и порты Samba.",
+      "url": "https://rkislov.github.io/sambaadm/grafana/",
+      "inLanguage": "ru",
+      "image": "https://rkislov.github.io/sambaadm/assets/grafana-domain.png",
+      "author": {
+        "@type": "Organization",
+        "name": "sambaadm",
+        "url": "https://rkislov.github.io/sambaadm/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "sambaadm",
+          "item": "https://rkislov.github.io/sambaadm/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Samba AD в Grafana",
+          "item": "https://rkislov.github.io/sambaadm/grafana/"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell nav">
+      <a href="../" class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>sambaadm</a>
+      <nav aria-label="Разделы сайта"><a href="../#guides">Руководства</a><a href="../#screenshots">Интерфейс</a><a href="../alt-linux/">Установка</a><a href="../en/">EN</a></nav>
+      <a class="button small" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать ↗</a>
+    </div>
+  </header>
+  <main>
+    <article>
+      <div class="intro">
+        <div class="shell lead">
+          <div>
+            <nav class="crumb" aria-label="Навигация по сайту"><a href="../">sambaadm</a> / <a href="../#guides">Руководства</a></nav>
+            <h1>Мониторинг Samba AD в Grafana и Prometheus</h1>
+            <p>Как подключить метрики sambaadm, импортировать дашборд Grafana и проверить доступность DC, репликацию DRS и порты Samba.</p>
+            <a class="button" href="#step-1">К инструкции ↓</a>
+          </div>
+          <figure class="sample">
+            <a href="../assets/grafana-domain.png"><img src="../assets/grafana-domain.png" alt="История доступности двух контроллеров, DNS, Kerberos, LDAP и LDAPS в Grafana" width="1320" height="1370" fetchpriority="high"></a>
+            <figcaption>История доступности двух контроллеров, DNS, Kerberos, LDAP и LDAPS в Grafana <a href="../assets/grafana-domain.png">Увеличить ↗</a></figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="shell reading">
+        <aside>
+          <nav aria-label="Содержание"><strong>В этой инструкции</strong><ol><li><a href="#step-1">Подготовьте источник метрик</a></li><li><a href="#step-2">Подключите Prometheus</a></li><li><a href="#step-3">Импортируйте дашборд в Grafana</a></li><li><a href="#step-4">Прочитайте сигнал о сбое</a></li></ol></nav>
+          <div class="sources"><strong>Материалы</strong><a href="https://raw.githubusercontent.com/rkislov/sambaadm/main/deploy/monitoring/grafana.json">Дашборд Grafana · JSON <span aria-hidden="true">↗</span></a>
+<a href="https://raw.githubusercontent.com/rkislov/sambaadm/main/deploy/monitoring/prometheus.yml">Задание Prometheus · YAML <span aria-hidden="true">↗</span></a>
+<a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md">Правила оповещений <span aria-hidden="true">↗</span></a></div>
+        </aside>
+        <div class="prose">
+          <section id="step-1"><h2>Подготовьте источник метрик</h2><p>В разделе «Настройки → Интеграции» укажите HTTPS-адрес панели, доступный серверу мониторинга. Сгенерируйте токен и сохраните его в закрытом файле, доступном службе Prometheus. Нажмите «Проверить метрики». Если снимок старше 15 минут, сначала проверьте сбор данных в панели.</p></section><section id="step-2"><h2>Подключите Prometheus</h2><p>Скачайте задание сбора для вашего адреса. Перенесите его в существующий список <code>scrape_configs</code>. Сверьте путь <code>/metrics/domain</code> и значение <code>credentials_file</code>. После проверки и применения конфигурации выполните запрос <code>up{job="sambaadm"}</code>. Единица означает успешный опрос самой панели.</p></section><section id="step-3"><h2>Импортируйте дашборд в Grafana</h2><p>Скачайте JSON дашборда в том же разделе. При импорте выберите источник данных Prometheus, который собирает метрики панели. Сверьте метку <code>instance</code> с адресом цели. Если графики пусты, проверьте период, последние выборки и совпадение адреса с шаблоном.</p></section><section id="step-4"><h2>Прочитайте сигнал о сбое</h2><p>Найдите красный интервал на полосе контроллера. В таблице DRS сопоставьте партнёра, раздел каталога, число ошибок подряд и давность успешного обмена. Проверка портов показывает локальные сокеты TCP и UDP. Доступность сервиса со стороны клиента проверяется отдельно.</p></section>
+          <section class="answer"><h2>Почему график DRS и задержка GPO показывают разное время?</h2><p>DRS показывает, сколько времени прошло после успешного обмена. Наблюдение за GPO измеряет разницу во времени обнаружения одной версии политики на разных DC, включая интервал опроса.</p></section>
+        </div>
+      </div>
+    </article>
+    <section class="related"><div class="shell">
+      <h2>Другие руководства</h2><div class="guide-grid"><a class="guide-card" href="../zabbix/">
+          <span class="category">Мониторинг<span aria-hidden="true">↗</span></span>
+          <strong>Шаблон Zabbix для Samba AD</strong><span>Скачайте шаблон Sambaadm by HTTP, настройте макросы адреса и токена, проверьте получение снимка домена и пороги оповещений.</span>
+        </a>
+<a class="guide-card" href="../gpo/">
+          <span class="category">Политики<span aria-hidden="true">↗</span></span>
+          <strong>Групповые политики и SYSVOL</strong><span>Как сравнить параметры GPO по ADMX, проверить привязки к OU и выяснить, почему настройки не применились на станции Windows.</span>
+        </a>
+<a class="guide-card" href="../audit/">
+          <span class="category">Безопасность<span aria-hidden="true">↗</span></span>
+          <strong>Аудит входов и блокировок</strong><span>Как включить JSON-аудит на контроллерах через helper, найти повторные блокировки по адресу клиента и выгрузить события в CSV или JSONL.</span>
+        </a></div>
+      <a class="secondary" href="../#guides">Все руководства →</a>
+    </div></section>
+  </main>
+  <footer class="shell footer"><a class="brand" href="../">sambaadm</a>
+    <a href="https://github.com/rkislov/sambaadm">GitHub ↗</a><a href="https://github.com/rkislov/sambaadm/blob/main/docs/README.md">Документация</a>
+    <a href="../sitemap.xml">Карта сайта XML</a>
+    <a href="https://github.com/rkislov/sambaadm/blob/main/LICENSE">Apache 2.0</a></footer>
+</body>
+</html>

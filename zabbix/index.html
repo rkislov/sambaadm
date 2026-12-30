@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Мониторинг контроллеров Samba AD в Zabbix 7.0 | sambaadm</title>
+  <meta name="description" content="Скачайте шаблон Sambaadm by HTTP, настройте макросы адреса и токена, проверьте получение снимка домена и пороги оповещений.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://rkislov.github.io/sambaadm/zabbix/">
+
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../styles.css?v=site-1">
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:site_name" content="sambaadm">
+  <meta property="og:url" content="https://rkislov.github.io/sambaadm/zabbix/">
+  <meta property="og:title" content="Мониторинг контроллеров Samba AD в Zabbix 7.0 | sambaadm">
+  <meta property="og:description" content="Скачайте шаблон Sambaadm by HTTP, настройте макросы адреса и токена, проверьте получение снимка домена и пороги оповещений.">
+  <meta property="og:image" content="https://rkislov.github.io/sambaadm/assets/monitoring-templates.png">
+  <meta property="og:image:width" content="1232">
+  <meta property="og:image:height" content="359">
+  <meta property="og:image:alt" content="Раздел интеграций с шаблонами Zabbix, Prometheus и Grafana">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Мониторинг контроллеров Samba AD в Zabbix 7.0 | sambaadm">
+  <meta name="twitter:description" content="Скачайте шаблон Sambaadm by HTTP, настройте макросы адреса и токена, проверьте получение снимка домена и пороги оповещений.">
+  <meta name="twitter:image" content="https://rkislov.github.io/sambaadm/assets/monitoring-templates.png">
+  <meta name="twitter:image:alt" content="Раздел интеграций с шаблонами Zabbix, Prometheus и Grafana">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "headline": "Мониторинг контроллеров Samba AD в Zabbix 7.0",
+      "description": "Скачайте шаблон Sambaadm by HTTP, настройте макросы адреса и токена, проверьте получение снимка домена и пороги оповещений.",
+      "url": "https://rkislov.github.io/sambaadm/zabbix/",
+      "inLanguage": "ru",
+      "image": "https://rkislov.github.io/sambaadm/assets/monitoring-templates.png",
+      "author": {
+        "@type": "Organization",
+        "name": "sambaadm",
+        "url": "https://rkislov.github.io/sambaadm/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "sambaadm",
+          "item": "https://rkislov.github.io/sambaadm/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Шаблон Zabbix для Samba AD",
+          "item": "https://rkislov.github.io/sambaadm/zabbix/"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell nav">
+      <a href="../" class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>sambaadm</a>
+      <nav aria-label="Разделы сайта"><a href="../#guides">Руководства</a><a href="../#screenshots">Интерфейс</a><a href="../alt-linux/">Установка</a><a href="../en/">EN</a></nav>
+      <a class="button small" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать ↗</a>
+    </div>
+  </header>
+  <main>
+    <article>
+      <div class="intro">
+        <div class="shell lead">
+          <div>
+            <nav class="crumb" aria-label="Навигация по сайту"><a href="../">sambaadm</a> / <a href="../#guides">Руководства</a></nav>
+            <h1>Мониторинг контроллеров Samba AD в Zabbix 7.0</h1>
+            <p>Скачайте шаблон Sambaadm by HTTP, настройте макросы адреса и токена, проверьте получение снимка домена и пороги оповещений.</p>
+            <a class="button" href="#step-1">К инструкции ↓</a>
+          </div>
+          <figure class="sample">
+            <a href="../assets/monitoring-templates.png"><img src="../assets/monitoring-templates.png" alt="Раздел интеграций с шаблонами Zabbix, Prometheus и Grafana" width="1232" height="359" fetchpriority="high"></a>
+            <figcaption>Раздел интеграций с шаблонами Zabbix, Prometheus и Grafana <a href="../assets/monitoring-templates.png">Увеличить ↗</a></figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="shell reading">
+        <aside>
+          <nav aria-label="Содержание"><strong>В этой инструкции</strong><ol><li><a href="#step-1">Скачайте шаблон</a></li><li><a href="#step-2">Привяжите шаблон к узлу</a></li><li><a href="#step-3">Проверьте получение данных</a></li><li><a href="#step-4">Настройте пороги</a></li></ol></nav>
+          <div class="sources"><strong>Материалы</strong><a href="https://raw.githubusercontent.com/rkislov/sambaadm/main/deploy/monitoring/zabbix.json">Шаблон Zabbix · JSON <span aria-hidden="true">↗</span></a>
+<a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md">Контроль состояния домена <span aria-hidden="true">↗</span></a></div>
+        </aside>
+        <div class="prose">
+          <section id="step-1"><h2>Скачайте шаблон</h2><p>В «Настройки → Интеграции» введите адрес панели со стороны сервера или прокси Zabbix. Выпустите токен и проверьте выдачу JSON. Скачайте шаблон Zabbix для своего адреса. Вариант из репозитория содержит пример с доменом example.org.</p></section><section id="step-2"><h2>Привяжите шаблон к узлу</h2><p>Импортируйте JSON в Zabbix и назначьте шаблон <code>Sambaadm by HTTP</code> узлу, который представляет панель. Укажите базовый URL в <code>{$SAMBAADM.URL}</code> без завершающего слеша и пути метрик. В секретный макрос <code>{$SAMBAADM.TOKEN}</code> внесите сам токен без префикса Bearer.</p></section><section id="step-3"><h2>Проверьте получение данных</h2><p>Элемент <code>Sambaadm snapshot</code> запрашивает <code>/metrics/domain?format=json</code> раз в минуту. Проверьте его состояние и последние значения зависимых элементов. При ошибке HTTPS проверьте имя и доверие к сертификату на узле сбора. При отказе в доступе сверьте токен.</p></section><section id="step-4"><h2>Настройте пороги</h2><p>Макрос <code>{$SAMBAADM.LOCKED}</code> задаёт порог числа заблокированных записей, а <code>{$SAMBAADM.BACKUP.HOURS}</code> — давности копии в часах. Согласуйте их с размером домена и расписанием копирования. Сопоставьте показания с панелью за тот же период.</p></section>
+          <section class="answer"><h2>Обязательно ли устанавливать Prometheus?</h2><p>Zabbix получает JSON напрямую от sambaadm. Prometheus можно подключить отдельно для построения графиков в Grafana. Если оба средства отправляют уведомления, выберите единый источник для каждой тревоги.</p></section>
+        </div>
+      </div>
+    </article>
+    <section class="related"><div class="shell">
+      <h2>Другие руководства</h2><div class="guide-grid"><a class="guide-card" href="../grafana/">
+          <span class="category">Мониторинг<span aria-hidden="true">↗</span></span>
+          <strong>Samba AD в Grafana</strong><span>Как подключить метрики sambaadm, импортировать дашборд Grafana и проверить доступность DC, репликацию DRS и порты Samba.</span>
+        </a>
+<a class="guide-card" href="../audit/">
+          <span class="category">Безопасность<span aria-hidden="true">↗</span></span>
+          <strong>Аудит входов и блокировок</strong><span>Как включить JSON-аудит на контроллерах через helper, найти повторные блокировки по адресу клиента и выгрузить события в CSV или JSONL.</span>
+        </a>
+<a class="guide-card" href="../backup/">
+          <span class="category">Восстановление<span aria-hidden="true">↗</span></span>
+          <strong>Резервные копии домена</strong><span>Чем снимок объектов отличается от полной копии контроллера, как проверить сохранённые данные и подготовить восстановление пользователя или GPO.</span>
+        </a></div>
+      <a class="secondary" href="../#guides">Все руководства →</a>
+    </div></section>
+  </main>
+  <footer class="shell footer"><a class="brand" href="../">sambaadm</a>
+    <a href="https://github.com/rkislov/sambaadm">GitHub ↗</a><a href="https://github.com/rkislov/sambaadm/blob/main/docs/README.md">Документация</a>
+    <a href="../sitemap.xml">Карта сайта XML</a>
+    <a href="https://github.com/rkislov/sambaadm/blob/main/LICENSE">Apache 2.0</a></footer>
+</body>
+</html>
