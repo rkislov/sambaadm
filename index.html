@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="sambaadm — единая панель управления Samba Active Directory на русском языке. Веб-интерфейс, CLI и REST API.">
   <title>sambaadm — управление Samba Active Directory</title>
-  <link rel="stylesheet" href="styles.css?v=0.68.0">
+  <link rel="stylesheet" href="styles.css?v=0.69.0">
 </head>
 <body>
   <header class="top">
@@ -25,7 +25,7 @@
       <div class="hero-copy">
         <span class="eyebrow"><span class="indicator"></span> Открытый проект для Samba AD</span>
         <h1>Управление доменом.<br><em>В одном интерфейсе.</em></h1>
-        <p>Управляйте рабочими станциями Альт, репликацией Samba AD и групповыми политиками в веб-панели на русском языке. Подключайте Zabbix или Grafana с Prometheus для мониторинга домена.</p>
+        <p>Управляйте рабочими станциями Альт, репликацией Samba AD и групповыми политиками в веб-панели на русском языке. Проверяйте доступность контроллеров, отправляйте отчёты PDF и XLSX по расписанию и отслеживайте заявки LDAPS в ЦУС-ГОСТ.</p>
         <div class="hero-actions">
           <a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать последнюю версию <span>↗</span></a>
           <a class="secondary" href="https://github.com/rkislov/sambaadm/blob/main/docs/quick-install.md">Начать установку <span>→</span></a>
@@ -45,12 +45,21 @@
           <article><span class="feature-icon" aria-hidden="true">▤</span><h3>Групповые политики</h3><p>Сравнение версий настроек ALT, возврат отдельных параметров, назначение GPO нескольким OU и синхронизация SYSVOL.</p></article>
           <article><span class="feature-icon" aria-hidden="true">⌘</span><h3>DNS и репликация</h3><p>Зоны и маршрутизация DNS, сайты, роли FSMO, топология и репликация. Проверки контроллеров, сроки сертификатов и графики нагрузки.</p></article>
           <article><span class="feature-icon" aria-hidden="true">◫</span><h3>Серверные службы</h3><p>Файловые ресурсы, Kea DHCP, CUPS и кластеры. Инвентаризация Linux, установка пакетов и управление systemd через D-Bus.</p></article>
-          <article><span class="feature-icon" aria-hidden="true">✓</span><h3>Аудит и безопасность</h3><p>История изменений профилей и групп, диагностика блокировок и экспорт событий Samba AD. Уведомления по почте, в Telegram, через webhook, Zabbix или Syslog.</p></article>
+          <article><span class="feature-icon" aria-hidden="true">✓</span><h3>Аудит и безопасность</h3><p>История изменений профилей и групп, диагностика блокировок и экспорт событий Samba AD. Уведомления по почте, в Telegram, через webhook, Zabbix, Syslog или CEF.</p></article>
           <article><span class="feature-icon" aria-hidden="true">↻</span><h3>Развёртывание</h3><p>Мастера установки helper, подключения серверов по SSH и HTTPS, создания домена и обслуживания DC. Проверка GitHub по расписанию, обновление панели и последовательное обновление до 16 helper с возможностью отката.</p></article>
         </div>
       </div>
     </section>
     <section id="screenshots" class="shell gallery-section">
+      <div class="section-head"><h2>Отчёты и сертификаты · v0.69.0</h2><p>Сравните доступность контроллеров за неделю, найдите компьютеры с запрещёнными пакетами и выберите столбцы для выгрузки в PDF или XLSX.</p></div>
+      <div class="gallery highlights enterprise">
+        <figure><a href="assets/domain-sla.png"><img src="assets/domain-sla.png" alt="Показатели DNS, LDAP, Kerberos и helper за неделю и выбор столбцов для PDF и XLSX" width="1272" height="593" loading="lazy"></a><figcaption>Доступность контроллеров</figcaption></figure>
+        <figure><a href="assets/report-security.png"><img src="assets/report-security.png" alt="Сравнение оценок безопасности и компьютер с запрещённым пакетом" width="1272" height="571" loading="lazy"></a><figcaption>Отчёт по безопасности</figcaption></figure>
+        <figure><a href="assets/domain-cus.png"><img src="assets/domain-cus.png" alt="Состояния двух заявок LDAPS на демонстрационном стенде" width="1272" height="647" loading="lazy"></a><figcaption>Очередь ЦУС-ГОСТ</figcaption></figure>
+        <figure><a href="assets/domain-people.png"><img src="assets/domain-people.png" alt="Кадровый шаблон, домашние папки и варианты загрузки данных" width="1272" height="635" loading="lazy"></a><figcaption>Импорт сотрудников</figcaption></figure>
+      </div>
+      <p>Учебный домен с тестовыми данными. Ответы очереди ЦУС-ГОСТ смоделированы. Для LDAPS используется профиль TLS с ECDSA.</p>
+      <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/domain-management.md">Настроить отчёты, кадровые операции и ЦУС-ГОСТ →</a></p>
       <div class="section-head"><h2>Мониторинг домена · v0.68.0</h2><p>Откройте «Настройки → Интеграции», скачайте шаблоны с адресом панели, создайте токен и проверьте, когда обновлялись метрики.</p></div>
       <div class="gallery highlights enterprise">
         <figure><a href="assets/monitoring-templates.png"><img src="assets/monitoring-templates.png" alt="Скачивание шаблонов Zabbix, Prometheus и Grafana с адресом сервера" width="1232" height="359" loading="lazy"></a><figcaption>Шаблоны с адресом панели</figcaption></figure>
