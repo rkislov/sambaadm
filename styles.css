@@ -174,3 +174,24 @@ article+.related{background:white;border-block:1px solid var(--line)}
   .hero h1{font-size:1.95rem}
   .hero-actions .button{padding-inline:12px;font-size:.88rem}
 }
+.history{padding-bottom:64px}
+.history nav{display:flex;flex-wrap:wrap;gap:12px}
+.history nav a{background:#e2f1ed;border-radius:20px;padding:8px 15px;font-size:.92rem;font-weight:650;color:#135b52}
+.history h3{margin:38px 0 16px;font-size:1.4rem;letter-spacing:-.02em}
+.history section{scroll-margin:20px}
+.history ul{list-style:none;padding:0;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:white}
+.history li+li{border-top:1px solid var(--line)}
+.history li a{display:grid;grid-template-columns:104px 120px minmax(0,1fr) 18px;gap:16px;align-items:center;padding:17px 20px;line-height:1.4}
+.history time{font-size:.87rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.history b,.history li span:last-child{color:var(--accent)}
+.history li a:hover,.history li a:focus-visible,.history li:target{background:var(--pale)}
+.history li a:focus-visible{outline-offset:-3px}
+.history nav a:hover{color:white;background:var(--accent)}
+@media(max-width:680px){
+  .history li a{grid-template-columns:1fr 1fr 16px;gap:8px;padding:14px}
+  .history li span:first-of-type{grid-column:1/-1}
+  .history li span:last-child{grid-row:1;grid-column:3}
+  .history nav{gap:6px}
+  .history nav a{font-size:.82rem;padding:8px 11px}
+  .nav nav{font-size:clamp(.65rem,2.9vw,.81rem)}
+}

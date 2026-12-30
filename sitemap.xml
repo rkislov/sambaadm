@@ -81,4 +81,8 @@
     <loc>https://rkislov.github.io/sambaadm/en/</loc>
     <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/domain-dashboard.png</image:loc></image:image>
   </url>
+  <url>
+    <loc>https://rkislov.github.io/sambaadm/news/</loc>
+    <image:image><image:loc>https://rkislov.github.io/sambaadm/assets/pulse.png</image:loc></image:image>
+  </url>
 </urlset>

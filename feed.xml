@@ -1,0 +1,598 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>sambaadm · Выпуски</title>
+    <description>Публикации sambaadm и плагина Caja на GitHub</description>
+    <link>https://rkislov.github.io/sambaadm/news/</link>
+    <language>ru</language>
+    <atom:link href="https://rkislov.github.io/sambaadm/feed.xml" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>v0.73.0 · Диагностика домена и автоматизация</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.73.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.73.0</guid>
+      <pubDate>Wed, 30 Dec 2026 15:57:33 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.72.0 · Станции, замещения и готовность домена</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.72.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.72.0</guid>
+      <pubDate>Wed, 30 Dec 2026 14:11:39 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.71.0 · Рабочие станции Windows и мониторинг контроллеров</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.71.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.71.0</guid>
+      <pubDate>Wed, 30 Dec 2026 12:53:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.70.0 · Безопасность домена, инвентаризация и подписанные обновления</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.70.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.70.0</guid>
+      <pubDate>Wed, 30 Dec 2026 11:41:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.69.0 · Отчёты, кадровые операции и ЦУС-ГОСТ</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.69.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.69.0</guid>
+      <pubDate>Wed, 30 Dec 2026 09:26:05 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.68.0 · Интеграции с Zabbix, Prometheus и Grafana</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.68.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.68.0</guid>
+      <pubDate>Tue, 29 Dec 2026 14:15:13 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.67.0 · Рабочие станции, копии GPO и временные роли</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.67.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.67.0</guid>
+      <pubDate>Tue, 29 Dec 2026 09:28:24 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.66.0 · Карта домена и временный доступ</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.66.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.66.0</guid>
+      <pubDate>Tue, 29 Dec 2026 08:08:08 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.65.0 · Центр управления доменом</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.65.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.65.0</guid>
+      <pubDate>Mon, 28 Dec 2026 13:08:24 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.64.0 · Безопасность домена, уведомления и мониторинг DC</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.64.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.64.0</guid>
+      <pubDate>Mon, 28 Dec 2026 11:40:41 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.63.0 · Проверка обновлений и загрузка установщиков helper</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.63.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.63.0</guid>
+      <pubDate>Mon, 28 Dec 2026 10:37:31 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.62.0 · Состояние учётных записей и разблокировка</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.62.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.62.0</guid>
+      <pubDate>Wed, 23 Dec 2026 09:04:34 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.61.3 · Централизованный аудит Samba AD</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.61.3</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.61.3</guid>
+      <pubDate>Fri, 18 Dec 2026 10:40:57 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.60.5 · Логирование в разделе «Аудит»</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.60.5</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.60.5</guid>
+      <pubDate>Wed, 16 Dec 2026 08:00:34 GMT</pubDate>
+    </item>
+    <item>
+      <title>caja-v0.1.5 · Плагин Caja для предыдущих версий файлов на SMB</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/caja-v0.1.5</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/caja-v0.1.5</guid>
+      <pubDate>Wed, 16 Dec 2026 07:50:31 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.60.4 · Исправления мастера установки helper</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.60.4</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.60.4</guid>
+      <pubDate>Wed, 16 Dec 2026 07:04:38 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.60.3 · Установка helper по SSH-ключу</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.60.3</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.60.3</guid>
+      <pubDate>Tue, 15 Dec 2026 20:56:03 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.60.1 · Исправление установки helper</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.60.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.60.1</guid>
+      <pubDate>Tue, 15 Dec 2026 13:19:35 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.60.0 · Управление systemd через D-Bus</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.60.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.60.0</guid>
+      <pubDate>Mon, 14 Dec 2026 09:01:17 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.59.1 · Управление LAPS</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.59.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.59.1</guid>
+      <pubDate>Mon, 14 Dec 2026 07:37:39 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.58.0 · Корзина каталога</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.58.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.58.0</guid>
+      <pubDate>Sun, 13 Dec 2026 08:40:28 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.57.2 · Запуск DFS-R из RPM форка Samba</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.57.2</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.57.2</guid>
+      <pubDate>Mon, 07 Dec 2026 18:31:35 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.57.0 · Управление Samba DFS-R</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.57.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.57.0</guid>
+      <pubDate>Mon, 07 Dec 2026 09:08:02 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.56.1 · Состояние учётных записей в каталоге</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.56.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.56.1</guid>
+      <pubDate>Tue, 01 Dec 2026 13:56:57 GMT</pubDate>
+    </item>
+    <item>
+      <title>caja-v0.1.4 · Плагин Caja для предыдущих версий файлов на SMB</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/caja-v0.1.4</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/caja-v0.1.4</guid>
+      <pubDate>Tue, 01 Dec 2026 09:36:50 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.56.0 · Аудит действий операторов и администраторов</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.56.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.56.0</guid>
+      <pubDate>Fri, 27 Nov 2026 08:49:29 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.55.2 · Обновление оформления консоли Samba AD</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.55.2</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.55.2</guid>
+      <pubDate>Fri, 27 Nov 2026 08:35:50 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.54.0 · Управляемая синхронизация GPO с Windows DC</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.54.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.54.0</guid>
+      <pubDate>Wed, 25 Nov 2026 14:18:45 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.53.0 · Первый RWDC существующего домена</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.53.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.53.0</guid>
+      <pubDate>Wed, 25 Nov 2026 11:45:34 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.52.0 · Жизненный цикл контроллеров ALT p10/p11</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.52.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.52.0</guid>
+      <pubDate>Wed, 25 Nov 2026 11:02:04 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.51.0 · Развёртывание домена из веб-интерфейса</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.51.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.51.0</guid>
+      <pubDate>Wed, 25 Nov 2026 09:00:13 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.50.0 · Единая панель управления доменом Samba AD</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.50.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.50.0</guid>
+      <pubDate>Wed, 25 Nov 2026 05:51:38 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.45.31 · Проверка конфликтов доставки DNS</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.45.31</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.45.31</guid>
+      <pubDate>Wed, 25 Nov 2026 05:37:34 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.45.30 · Доставка DNS при частичном сбое</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.45.30</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.45.30</guid>
+      <pubDate>Wed, 25 Nov 2026 04:48:25 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.45.29 · Проверенное переключение DNS-бэкенда на ALT</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.45.29</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.45.29</guid>
+      <pubDate>Tue, 24 Nov 2026 21:54:28 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.45.25 · Выбор BIND и права helper</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.45.25</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.45.25</guid>
+      <pubDate>Tue, 24 Nov 2026 20:23:46 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.45.23 · Подключение плагина Caja из панели</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.45.23</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.45.23</guid>
+      <pubDate>Tue, 24 Nov 2026 09:24:48 GMT</pubDate>
+    </item>
+    <item>
+      <title>caja-v0.1.1 · Плагин Caja для предыдущих версий файлов на SMB</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/caja-v0.1.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/caja-v0.1.1</guid>
+      <pubDate>Tue, 24 Nov 2026 09:21:29 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.45.22 · Страницы журнала установки helper</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.45.22</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.45.22</guid>
+      <pubDate>Tue, 24 Nov 2026 09:00:48 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.45.21 · Группы, делегирование и установка helper</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.45.21</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.45.21</guid>
+      <pubDate>Tue, 24 Nov 2026 08:45:28 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.45.19 · Управление доменом и компактный интерфейс</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.45.19</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.45.19</guid>
+      <pubDate>Tue, 24 Nov 2026 07:54:04 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.45.0 · Восстановление домена из полной копии</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.45.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.45.0</guid>
+      <pubDate>Thu, 19 Nov 2026 07:23:16 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.44.0 · Резервное копирование и инструменты работы с доменом</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.44.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.44.0</guid>
+      <pubDate>Thu, 19 Nov 2026 02:05:45 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.43.4 · Связи в топологии домена</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.43.4</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.43.4</guid>
+      <pubDate>Mon, 16 Nov 2026 10:49:07 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.43.3 · Доверительные отношения доменов</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.43.3</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.43.3</guid>
+      <pubDate>Mon, 16 Nov 2026 10:03:02 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.43.1 · Интерактивная карта сайтов и контроллеров</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.43.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.43.1</guid>
+      <pubDate>Mon, 16 Nov 2026 09:12:07 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.42.8 · Наследование POSIX ACL при доставке GPO</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.42.8</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.42.8</guid>
+      <pubDate>Wed, 11 Nov 2026 14:59:10 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.42.7 · Массовая доставка групповых политик</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.42.7</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.42.7</guid>
+      <pubDate>Wed, 11 Nov 2026 14:35:01 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.42.6 · Проверка прав SMB при доставке GPO</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.42.6</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.42.6</guid>
+      <pubDate>Wed, 11 Nov 2026 12:58:29 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.42.5 · Исправление отображения репликации RODC</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.42.5</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.42.5</guid>
+      <pubDate>Wed, 11 Nov 2026 12:14:38 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.42.4 · Отчёты SYSVOL в HTML и JSON</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.42.4</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.42.4</guid>
+      <pubDate>Wed, 11 Nov 2026 11:55:57 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.42.2 · Сверка GPO на сотне контроллеров</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.42.2</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.42.2</guid>
+      <pubDate>Wed, 11 Nov 2026 11:28:22 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.42.1 · Единая компоновка рабочих разделов</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.42.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.42.1</guid>
+      <pubDate>Wed, 11 Nov 2026 06:43:23 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.42.0 · Сайты и службы Active Directory</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.42.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.42.0</guid>
+      <pubDate>Wed, 11 Nov 2026 06:31:40 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.41.2 · Обработка частичных ошибок импорта ADMX</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.41.2</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.41.2</guid>
+      <pubDate>Tue, 10 Nov 2026 12:06:47 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.41.1 · Поддержка кодировок ADMX и ADML</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.41.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.41.1</guid>
+      <pubDate>Tue, 10 Nov 2026 10:24:59 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.41.0 · Диспетчер DNS и свойства записей</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.41.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.41.0</guid>
+      <pubDate>Tue, 10 Nov 2026 08:31:17 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.40.1 · Локальный каталог шаблонов и ускоренная загрузка редактора</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.40.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.40.1</guid>
+      <pubDate>Tue, 10 Nov 2026 07:04:33 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.40.0 · Редактор политик в стиле RSAT и масштабируемая топология</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.40.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.40.0</guid>
+      <pubDate>Tue, 10 Nov 2026 06:21:55 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.39.5 · Независимое моделирование и управление редактором GPO</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.39.5</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.39.5</guid>
+      <pubDate>Tue, 10 Nov 2026 05:10:36 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.39.4 · Понятные результаты репликации и чтение реальных GPO</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.39.4</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.39.4</guid>
+      <pubDate>Mon, 09 Nov 2026 21:12:10 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.39.2 · Доставка GPO на все контроллеры при частичных ошибках</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.39.2</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.39.2</guid>
+      <pubDate>Mon, 09 Nov 2026 20:02:21 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.39.1 · Тестовый LDAPS без проверки сертификата</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.39.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.39.1</guid>
+      <pubDate>Mon, 09 Nov 2026 19:22:36 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.39.0 · Учётные данные сессии и расширенные параметры входа</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.39.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.39.0</guid>
+      <pubDate>Mon, 09 Nov 2026 19:00:53 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.38.0 · Tailwind-интерфейс, сертификаты и обновление установки</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.38.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.38.0</guid>
+      <pubDate>Mon, 09 Nov 2026 17:28:16 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.37.3 · Исправление прав журналов при установке и запуске</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.37.3</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.37.3</guid>
+      <pubDate>Mon, 09 Nov 2026 16:27:16 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.37.0 · Предзаполнение config.yaml для бинарной установки</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.37.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.37.0</guid>
+      <pubDate>Mon, 09 Nov 2026 15:32:45 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.36.0 · Автонастройка сервера и автономное обследование домена</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.36.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.36.0</guid>
+      <pubDate>Thu, 05 Nov 2026 09:30:58 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.35.0 · Проверка восстановленного контроллера</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.35.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.35.0</guid>
+      <pubDate>Thu, 05 Nov 2026 07:04:44 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.34.0 · Очистка остатков DC с проверкой восстановления</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.34.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.34.0</guid>
+      <pubDate>Wed, 04 Nov 2026 18:02:41 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.33.0 · Обзор домена и проверка остатков LDAP</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.33.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.33.0</guid>
+      <pubDate>Wed, 04 Nov 2026 08:10:33 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.32.0 · Helper и управление RODC</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.32.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.32.0</guid>
+      <pubDate>Tue, 03 Nov 2026 19:08:11 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.31.0 · Управляемое исправление SYSVOL</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.31.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.31.0</guid>
+      <pubDate>Fri, 30 Oct 2026 08:01:39 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.30.0 · Согласованность GPO между DC</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.30.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.30.0</guid>
+      <pubDate>Thu, 29 Oct 2026 17:22:25 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.29.0 · Делегирование GPO, восстановление и отзыв прав</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.29.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.29.0</guid>
+      <pubDate>Thu, 29 Oct 2026 16:26:46 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.28.0 · Объяснение применения GPO</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.28.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.28.0</guid>
+      <pubDate>Thu, 29 Oct 2026 15:10:27 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.27.0 · Сценарии GPO, восстановление и диагностика прав</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.27.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.27.0</guid>
+      <pubDate>Thu, 29 Oct 2026 14:35:16 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.26.0 · Исправления по замечаниям и сценарии GPO</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.26.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.26.0</guid>
+      <pubDate>Thu, 29 Oct 2026 11:17:41 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.25.0 · ALT RPM, systemd и обновление с откатом</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.25.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.25.0</guid>
+      <pubDate>Wed, 28 Oct 2026 06:28:56 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.24.0 · Редактор DNS и диагностика</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.24.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.24.0</guid>
+      <pubDate>Wed, 28 Oct 2026 05:37:28 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.23.0 · Наследование GPO, мастер папок и мониторинг</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.23.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.23.0</guid>
+      <pubDate>Wed, 21 Oct 2026 07:03:29 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.22.0 · Карта репликации, дерево GPO и дашборд</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.22.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.22.0</guid>
+      <pubDate>Wed, 21 Oct 2026 05:59:47 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.21.0 · Полный редактор административных политик ALT</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.21.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.21.0</guid>
+      <pubDate>Wed, 21 Oct 2026 05:38:36 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.20.0 · Прямое управление AD без samba-tool</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.20.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.20.0</guid>
+      <pubDate>Tue, 20 Oct 2026 23:56:55 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.11.1 · Отладка запуска и диагностика LDAP</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.11.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.11.1</guid>
+      <pubDate>Tue, 20 Oct 2026 13:09:37 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.11.0 · Сайты и репликация</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.11.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.11.0</guid>
+      <pubDate>Tue, 20 Oct 2026 09:55:55 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.10.0 · Атрибуты пользователей и управление группами</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.10.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.10.0</guid>
+      <pubDate>Tue, 20 Oct 2026 09:30:30 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.9.0 · Редактор параметров GPO для Альт Linux</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.9.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.9.0</guid>
+      <pubDate>Tue, 20 Oct 2026 05:59:20 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.8.2 · Исправления входа в Samba AD и операций GPO</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.8.2</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.8.2</guid>
+      <pubDate>Mon, 19 Oct 2026 17:44:12 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.8.1 · Изоляция LDAP-аутентификации</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.8.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.8.1</guid>
+      <pubDate>Mon, 19 Oct 2026 12:49:06 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.8.0 · Веб-управление доменом, DNS и GPO</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.8.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.8.0</guid>
+      <pubDate>Mon, 19 Oct 2026 11:50:56 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.7.1 · Исправление сборки и проверки go vet</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.7.1</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.7.1</guid>
+      <pubDate>Tue, 06 Oct 2026 02:57:22 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.7.0 · Тесты, документация и CI</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.7.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.7.0</guid>
+      <pubDate>Tue, 06 Oct 2026 02:52:54 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.6.0 · Локализация, роли и общие ресурсы</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.6.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.6.0</guid>
+      <pubDate>Tue, 06 Oct 2026 02:48:07 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.4.0 · DNS и групповые политики</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.4.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.4.0</guid>
+      <pubDate>Tue, 06 Oct 2026 02:30:33 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.3.0 · Доверия, FSMO, репликация и сайты</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.3.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.3.0</guid>
+      <pubDate>Tue, 06 Oct 2026 02:20:14 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.2.0 · Управление объектами каталога</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.2.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.2.0</guid>
+      <pubDate>Tue, 06 Oct 2026 02:15:18 GMT</pubDate>
+    </item>
+    <item>
+      <title>v0.1.0 · Первая версия проекта</title>
+      <link>https://github.com/rkislov/sambaadm/releases/tag/v0.1.0</link>
+      <guid>https://github.com/rkislov/sambaadm/releases/tag/v0.1.0</guid>
+      <pubDate>Tue, 06 Oct 2026 02:03:50 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
