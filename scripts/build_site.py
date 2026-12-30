@@ -6,6 +6,9 @@ blocks for the home page. Commit the generated HTML and sitemap together.
 GitHub Pages serves the contents of website/ at /sambaadm/ without a build.
 """
 import argparse
+from datetime import datetime, timezone
+from email.utils import format_datetime
+from itertools import groupby
 import json
 import re
 import struct
@@ -33,9 +36,9 @@ def dimensions(name):
 
 
 def header(english=False):
-    links = ([("#overview", "Features"), ("#setup", "Installation"), ("../#screenshots", "Screenshots"),
+    links = ([("#overview", "Features"), ("#setup", "Installation"), ("../news/", "News (RU)"),
               ("../", "Русский")] if english else
-             [("../#guides", "Руководства"), ("../#screenshots", "Интерфейс"),
+             [("../#guides", "Руководства"), ("../#screenshots", "Интерфейс"), ("../news/", "Новости"),
               ("../alt-linux/", "Установка"), ("../en/", "EN")])
     nav = "".join(f'<a href="{href}">{label}</a>' for href, label in links)
     return f"""  <header class="top">
@@ -62,9 +65,10 @@ def document(slug, title, description, photo, alt, data, body):
   <meta name="robots" content="index, follow, max-image-preview:large">
   <link rel="canonical" href="{url}">
 {ALT if english else ''}
+  <link rel="alternate" type="application/rss+xml" title="sambaadm RSS" href="../feed.xml">
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
-  <link rel="stylesheet" href="../styles.css?v=site-1">
-  <meta property="og:type" content="{'website' if english else 'article'}">
+  <link rel="stylesheet" href="../styles.css?v=site-2">
+  <meta property="og:type" content="{'website' if english or slug == 'news' else 'article'}">
   <meta property="og:locale" content="{'en_US' if english else 'ru_RU'}">
   <meta property="og:site_name" content="sambaadm">
   <meta property="og:url" content="{url}">
@@ -227,6 +231,108 @@ def replace_block(html, marker, content):
     return before + start + "\n" + content + "\n" + end + after
 
 
+def load_releases():
+    # Keep one row per public release: tag, GitHub published_at (UTC), short headline.
+    rows = []
+    tags = set()
+    for line in Path(__file__).with_name("site_releases.tsv").read_text().splitlines():
+        tag, date, title = line.split("\t")
+        if tag in tags or not re.fullmatch(r"(?:caja-)?v\d+\.\d+\.\d+", tag) or not title:
+            raise ValueError(f"Bad release entry: {line}")
+        tags.add(tag)
+        when = datetime.strptime(date, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        rows.append((tag, when, title))
+    return sorted(rows, key=lambda row: row[1], reverse=True)
+
+
+def release_link(tag):
+    return REPO + "/releases/tag/" + tag
+
+
+def feed(rows):
+    items = []
+    for tag, date, title in rows:
+        href = release_link(tag)
+        items.append(f"""    <item>
+      <title>{tag} · {escape(title)}</title>
+      <link>{href}</link>
+      <guid>{href}</guid>
+      <pubDate>{format_datetime(date, usegmt=True)}</pubDate>
+    </item>""")
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>sambaadm · Выпуски</title>
+    <description>Публикации sambaadm и плагина Caja на GitHub</description>
+    <link>{BASE}news/</link>
+    <language>ru</language>
+    <atom:link href="{BASE}feed.xml" rel="self" type="application/rss+xml"/>
+{chr(10).join(items)}
+  </channel>
+</rss>
+"""
+
+
+def news_page(rows):
+    title = "Новости и история выпусков sambaadm"
+    description = "Новые возможности sambaadm для Альт Linux, история версий панели и плагина Caja, ссылки на пакеты и примечания к обновлениям."
+    months = "Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь".split()
+    archive, links = [], []
+    for (year, month), group in groupby(rows, key=lambda r: (r[1].year, r[1].month)):
+        heading = f"{months[month-1]} {year}"
+        anchor = f"releases-{year}-{month:02}"
+        links.append(f'<a href="#{anchor}">{heading}</a>')
+        archive.append(f'<section id="{anchor}"><h3>{heading}</h3><ul>')
+        for tag, date, label in group:
+            archive.append(f"""<li id="{tag}"><a href="{release_link(tag)}">
+        <time datetime="{date.date()}">{date:%d.%m.%Y}</time><b>{tag}</b>
+        <span>{escape(label)}</span><span aria-hidden="true">↗</span></a></li>""")
+        archive.append("</ul></section>")
+    latest, _, label = next(row for row in rows if row[0].startswith("v"))
+    body = f"""  <main>
+    <div class="intro">
+      <div class="shell lead">
+        <div>
+          <a class="secondary" href="../">← На главную</a>
+          <h1>Новости и выпуски <em>sambaadm</em></h1>
+          <p>Последняя версия в архиве · {latest}<br>{escape(label)}</p>
+          <div class="hero-actions"><a class="button" href="{release_link(latest)}">Скачать {latest} ↗</a>
+            <a class="secondary" href="../feed.xml">Подписаться на RSS</a></div>
+        </div>
+        <figure class="sample"><a href="../assets/pulse.png"><img src="../assets/pulse.png" alt="Матрица репликации на двух контроллерах" width="1320" height="1855" fetchpriority="high"></a>
+          <figcaption>Состояние репликации в демонстрационном домене <a href="../#screenshots">Галерея →</a></figcaption></figure>
+      </div>
+    </div>
+    <section class="shell related">
+      <h2>Новости проекта</h2>
+      <div class="guide-grid">
+        <a class="guide-card" href="../#guides"><span class="category">Сайт · 30.12.2026</span>
+          <strong>Восемь руководств для администратора</strong>
+          <span>На сайте появились инструкции по установке, аудиту, мониторингу, политикам и восстановлению. Для англоязычных коллег добавили обзор проекта.</span></a>
+        <a class="guide-card" href="{release_link('v0.73.0')}"><span class="category">v0.73.0 · 30.12.2026</span>
+          <strong>Где задерживается групповая политика?</strong>
+          <span>В матрице DRS видны проблемные связи. Наблюдение за версией GPO показывает, когда одно и то же изменение стало видно на разных контроллерах.</span></a>
+        <a class="guide-card" href="../grafana/"><span class="category">Мониторинг · 30.12.2026</span>
+          <strong>Новые панели Grafana</strong>
+          <span>Сравните доступность DNS, LDAP и Kerberos с давностью обмена DRS. В руководстве есть шаблон дашборда и задание для Prometheus.</span></a>
+      </div>
+    </section>
+    <section id="history" class="shell history">
+      <div class="section-head"><h2>История версий</h2>
+        <p>В архиве {len(rows)} публикаций. Даты указаны по UTC. Выберите строку, чтобы открыть описание и файлы выпуска на GitHub.</p></div>
+      <nav aria-label="Выпуски по месяцам">{''.join(links)}</nav>
+      {chr(10).join(archive)}
+    </section>
+  </main>"""
+    data = {"@context": "https://schema.org", "@type": "CollectionPage", "name": title,
+            "description": description, "url": BASE + "news/", "inLanguage": "ru",
+            "mainEntity": {"@type": "ItemList", "numberOfItems": len(rows),
+                           "itemListElement": [{"@type": "ListItem", "position": i,
+                                                "url": release_link(row[0]), "name": row[0]}
+                                               for i, row in enumerate(rows, 1)]}}
+    return document("news", title, description, "pulse.png", "Матрица репликации Samba AD", data, body)
+
+
 def validate_links(pages):
     for route, html in pages.items():
         for href in re.findall(r'(?:href|src)="([^"]+)"', html):
@@ -238,7 +344,7 @@ def validate_links(pages):
             if path in pages:
                 if anchor and f'id="{anchor}"' not in pages[path]:
                     raise ValueError(f"{route} links to missing section {href}")
-            elif not (OUT / path).is_file():
+            elif path != "feed.xml" and not (OUT / path).is_file():
                 raise ValueError(f"{route} links to missing file {href}")
 
 
@@ -248,6 +354,8 @@ def main():
     args = parser.parse_args()
     pages = {key + "/": article(key, guide) for key, guide in GUIDES.items()}
     pages["en/"] = english_page()
+    rows = load_releases()
+    pages["news/"] = news_page(rows)
     home = (OUT / "index.html").read_text()
     home = replace_block(home, "languages", ALT)
     home = replace_block(home, "guides", "\n".join(card(key) for key in GUIDES))
@@ -256,7 +364,7 @@ def main():
     xml = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
            '        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">']
-    files = {}
+    files = {OUT / "feed.xml": feed(rows)}
     for route, html in pages.items():
         page_url = BASE + route
         if html.count("<h1>") != 1 or f'rel="canonical" href="{page_url}"' not in html:

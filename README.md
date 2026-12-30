@@ -4,7 +4,7 @@
 
 Для автоматизации доступны CLI и REST API. Отдельный `sambaadm-helper` выполняет операции на Linux-серверах: доставка SYSVOL, настройка служб, сертификаты, резервное копирование и восстановление. Панель поддерживает Kerberos SSO и вход по логину и паролю.
 
-[Сайт sambaadm](https://rkislov.github.io/sambaadm/) · [Скачать последний релиз](https://github.com/rkislov/sambaadm/releases/latest) · [Вся документация](docs/README.md) · [Плагин Caja: скачать и установить](docs/caja-plugin.md) · [Быстрая установка](docs/quick-install.md) · [Полная инструкция для ALT](docs/alt-install.md) · [Развёртывание нового домена](docs/domain-init.md) · [Руководство администратора](docs/admin.md) · [Руководство оператора](docs/user.md)
+[Сайт sambaadm](https://rkislov.github.io/sambaadm/) · [Новости](https://rkislov.github.io/sambaadm/news/) · [RSS](https://rkislov.github.io/sambaadm/feed.xml) · [Скачать последний релиз](https://github.com/rkislov/sambaadm/releases/latest) · [Вся документация](docs/README.md) · [Плагин Caja: скачать и установить](docs/caja-plugin.md) · [Быстрая установка](docs/quick-install.md) · [Полная инструкция для ALT](docs/alt-install.md) · [Развёртывание нового домена](docs/domain-init.md) · [Руководство администратора](docs/admin.md) · [Руководство оператора](docs/user.md)
 
 [Веб-интерфейс Samba AD](https://rkislov.github.io/sambaadm/samba-ad-web/) · [Аналог RSAT для Linux](https://rkislov.github.io/sambaadm/rsat-linux/) · [Мониторинг в Grafana](https://rkislov.github.io/sambaadm/grafana/) · [Все руководства](https://rkislov.github.io/sambaadm/#guides) · [English overview](https://rkislov.github.io/sambaadm/en/)
 
