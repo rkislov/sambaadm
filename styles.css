@@ -64,3 +64,5 @@ h1 em{font-style:normal;color:var(--accent)}
 .gallery.enterprise img{aspect-ratio:auto;height:auto}
 .gallery.control figure img{height:auto;aspect-ratio:1366/880;object-fit:contain}
 @media(min-width:581px) and (max-width:900px){.gallery.control figure:last-child{grid-column:span 2}}
+
+.grafana-shot{max-width:1000px;margin:1.5rem auto}.grafana-shot img{max-height:none}

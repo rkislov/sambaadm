@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="sambaadm — единая панель управления Samba Active Directory на русском языке. Веб-интерфейс, CLI и REST API.">
   <title>sambaadm — управление Samba Active Directory</title>
-  <link rel="stylesheet" href="styles.css?v=0.70.0">
+  <link rel="stylesheet" href="styles.css?v=0.70.0-2">
 </head>
 <body>
   <header class="top">
@@ -56,7 +56,10 @@
         <figure><a href="assets/assessment-preview.png"><img src="assets/assessment-preview.png" alt="Оценка домена при устранении рисков LAPS" width="1320" height="1338" loading="lazy"></a><figcaption>Предпросмотр оценки безопасности</figcaption></figure>
         <figure><a href="assets/inventory-exchange.png"><img src="assets/inventory-exchange.png" alt="Настроенные узлы и отчёт о компьютере Windows" width="1320" height="1351" loading="lazy"></a><figcaption>Обмен инвентаризацией</figcaption></figure>
       </div>
+      <div class="section-head"><h2>Состояние домена в Grafana</h2><p>На примере двух контроллеров видны сбои репликации, helper и LDAPS. Выберите временной интервал и сравните состояние служб по строкам.</p></div>
+      <figure class="hero-shot grafana-shot"><a href="assets/grafana-domain.png"><img src="assets/grafana-domain.png" width="1320" height="1370" loading="lazy" alt="Grafana с отдельными полосами контроллеров и сроками действия сертификатов LDAPS"></a></figure>
       <p>Демонстрационные данные. Нажмите на снимок, чтобы рассмотреть детали.</p>
+      <p class="guide-link"><a href="https://raw.githubusercontent.com/rkislov/sambaadm/main/deploy/monitoring/grafana.json">Шаблон Grafana JSON →</a></p>
       <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/infrastructure-next.md">Проверить подпись обновления →</a> · <a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md#метрики-по-http">Настроить метрики по HTTP →</a></p>
       <div class="section-head"><h2>Отчёты и сертификаты · v0.69.0</h2><p>Сравните доступность контроллеров за неделю, найдите компьютеры с запрещёнными пакетами и выберите столбцы для выгрузки в PDF или XLSX.</p></div>
       <div class="gallery highlights enterprise">
