@@ -3,8 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="sambaadm — единая панель управления Samba Active Directory на русском языке. Веб-интерфейс, CLI и REST API.">
-  <title>sambaadm — управление Samba Active Directory</title>
+  <title>sambaadm — веб-панель управления Samba Active Directory</title>
+  <meta name="description" content="Управляйте пользователями Samba AD, групповыми политиками и DNS. Проверяйте репликацию и аудит входов. Бесплатная веб-панель на русском языке для Альт p10 и p11.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://rkislov.github.io/sambaadm/">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:site_name" content="sambaadm">
+  <meta property="og:url" content="https://rkislov.github.io/sambaadm/">
+  <meta property="og:title" content="sambaadm — веб-панель управления Samba Active Directory">
+  <meta property="og:description" content="Управляйте пользователями Samba AD, групповыми политиками и DNS. Проверяйте репликацию и аудит входов. Бесплатная веб-панель на русском языке для Альт p10 и p11.">
+  <meta property="og:image" content="https://rkislov.github.io/sambaadm/assets/sambaadm-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="sambaadm — управление доменом Samba AD на Альт Linux">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="sambaadm — веб-панель управления Samba Active Directory">
+  <meta name="twitter:description" content="Управляйте пользователями Samba AD, групповыми политиками и DNS. Проверяйте репликацию и аудит входов. Бесплатная веб-панель на русском языке для Альт p10 и p11.">
+  <meta name="twitter:image" content="https://rkislov.github.io/sambaadm/assets/sambaadm-preview.png">
+  <meta name="twitter:image:alt" content="sambaadm — управление доменом Samba AD на Альт Linux">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "sambaadm",
+    "url": "https://rkislov.github.io/sambaadm/",
+    "description": "Управляйте пользователями Samba AD, групповыми политиками и DNS. Проверяйте репликацию и аудит входов. Бесплатная веб-панель на русском языке для Альт p10 и p11.",
+    "inLanguage": "ru",
+    "applicationCategory": "UtilitiesApplication",
+    "applicationSubCategory": "Администрирование Samba Active Directory",
+    "operatingSystem": "ALT Linux p10, ALT Linux p11",
+    "image": "https://rkislov.github.io/sambaadm/assets/sambaadm-preview.png",
+    "screenshot": "https://rkislov.github.io/sambaadm/assets/pulse.png",
+    "license": "https://www.apache.org/licenses/LICENSE-2.0",
+    "downloadUrl": "https://github.com/rkislov/sambaadm/releases/latest",
+    "sameAs": "https://github.com/rkislov/sambaadm",
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "RUB"}
+  }
+  </script>
   <link rel="stylesheet" href="styles.css?v=0.70.0-2">
 </head>
 <body>
@@ -23,9 +60,9 @@
   <main>
     <section class="hero shell">
       <div class="hero-copy">
-        <span class="eyebrow"><span class="indicator"></span> Открытый проект для Samba AD</span>
-        <h1>Управление доменом.<br><em>В одном интерфейсе.</em></h1>
-        <p>Управляйте рабочими станциями Альт, репликацией Samba AD и групповыми политиками в веб-панели на русском языке. Проверяйте доступность контроллеров, отправляйте отчёты PDF и XLSX по расписанию и отслеживайте заявки LDAPS в ЦУС-ГОСТ.</p>
+        <span class="eyebrow"><span class="indicator"></span> sambaadm · открытый исходный код</span>
+        <h1>Управление <br><em>Samba AD</em></h1>
+        <p>sambaadm — бесплатная веб-панель для администрирования Samba Active Directory на русском языке. Создавайте учётные записи, настраивайте групповые политики и DNS, следите за репликацией контроллеров домена.</p>
         <div class="hero-actions">
           <a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать последнюю версию <span>↗</span></a>
           <a class="secondary" href="https://github.com/rkislov/sambaadm/blob/main/docs/quick-install.md">Начать установку <span>→</span></a>
@@ -136,16 +173,16 @@
       <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/domain-operations.md">Настроить мониторинг и управление Linux →</a></p>
       <div class="section-head"><h2>Другие возможности панели</h2></div>
       <div class="gallery">
-        <figure><a href="assets/update-center.png"><img src="assets/update-center.png" alt="Выбор двух узлов для обновления helper и история операций" loading="lazy"></a><figcaption>Центр обновлений helper</figcaption></figure>
-        <figure><a href="assets/lockout-diagnostics.png"><img src="assets/lockout-diagnostics.png" alt="Повторная блокировка и попытки входа на двух контроллерах" loading="lazy"></a><figcaption>Диагностика блокировок</figcaption></figure>
+        <figure><a href="assets/update-center.png"><img src="assets/update-center.png" alt="Выбор двух узлов для обновления helper и история операций" width="1366" height="1432" loading="lazy"></a><figcaption>Центр обновлений helper</figcaption></figure>
+        <figure><a href="assets/lockout-diagnostics.png"><img src="assets/lockout-diagnostics.png" alt="Повторная блокировка и попытки входа на двух контроллерах" width="1366" height="1282" loading="lazy"></a><figcaption>Диагностика блокировок</figcaption></figure>
         <figure><a href="assets/users.png"><img src="assets/users.png" alt="Управление пользователями Samba AD" width="1440" height="560" loading="lazy"></a><figcaption>Управление пользователями</figcaption></figure>
         <figure><a href="assets/topology.png"><img src="assets/topology.png" alt="Интерактивная карта контроллеров и репликации" width="1440" height="1000" loading="lazy"></a><figcaption>Топология домена</figcaption></figure>
-        <figure><a href="assets/gpo.png"><img src="assets/gpo.png" alt="Управление деревом групповых политик" loading="lazy"></a><figcaption>Групповые политики</figcaption></figure>
+        <figure><a href="assets/gpo.png"><img src="assets/gpo.png" alt="Управление деревом групповых политик" width="1400" height="470" loading="lazy"></a><figcaption>Групповые политики</figcaption></figure>
       </div>
     </section>
     <section class="install" id="installation">
       <div class="shell install-inner">
-        <div><h2>Разверните sambaadm</h2><p>Готовые RPM для ALT Linux p10 и p11, архитектуры x86_64 и aarch64. Руководства включают установку на действующий домен и настройку нового леса.</p><a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Перейти к релизам ↗</a></div>
+        <div><h2>Установка sambaadm на Альт Linux</h2><p>Готовые RPM для ALT Linux p10 и p11, архитектуры x86_64 и aarch64. Руководства включают установку на действующий домен и настройку нового леса.</p><a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Перейти к релизам ↗</a></div>
         <div class="docs">
           <a href="https://github.com/rkislov/sambaadm/blob/main/docs/quick-install.md"><strong>Быстрая установка</strong><span>→</span></a>
           <a href="https://github.com/rkislov/sambaadm/blob/main/docs/alt-install.md"><strong>Установка и обновление на ALT</strong><span>→</span></a>
@@ -155,6 +192,6 @@
       </div>
     </section>
   </main>
-  <footer class="shell footer"><a class="brand" href="./">sambaadm</a><span>Панель управления Samba Active Directory</span><a href="https://github.com/rkislov/sambaadm/issues">Сообщить об ошибке ↗</a><a href="https://github.com/rkislov/sambaadm/blob/main/LICENSE">Лицензия</a></footer>
+  <footer class="shell footer"><a class="brand" href="./">sambaadm</a><span>Панель управления Samba Active Directory</span><a href="sitemap.xml">Карта сайта XML</a><a href="https://github.com/rkislov/sambaadm/issues">Сообщить об ошибке ↗</a><a href="https://github.com/rkislov/sambaadm/blob/main/LICENSE">Лицензия</a></footer>
 </body>
 </html>
