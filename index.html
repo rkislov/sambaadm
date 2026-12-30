@@ -51,18 +51,21 @@
       </div>
     </section>
     <section id="screenshots" class="shell gallery-section">
+      <div class="section-head"><h2>Рабочие станции и контроллеры · v0.71.0</h2><p>Настройте ежедневную отправку отчётов Windows. Откройте карточку станции, чтобы проверить программы и узнать, какие групповые политики применены или исключены фильтром.</p></div>
+      <figure class="hero-shot grafana-shot"><a href="assets/windows-rsop.png"><img src="assets/windows-rsop.png" width="1272" height="1021" loading="lazy" alt="Демонстрационная станция Windows с двумя применёнными политиками и одной исключённой"></a></figure>
+      <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/windows-inventory.md">Подключить станцию Windows →</a></p>
+      <div class="section-head"><h2>Состояние домена в Grafana</h2><p>На примере двух контроллеров видны сбои репликации, helper и LDAPS. Выберите временной интервал и сравните состояние служб по строкам.</p></div>
+      <figure class="hero-shot grafana-shot"><a href="assets/grafana-domain.png"><img src="assets/grafana-domain.png" width="1320" height="1370" loading="lazy" alt="Grafana с отдельными полосами контроллеров и сроками действия сертификатов LDAPS"></a></figure>
+      <p>Демонстрационные данные. Нажмите на снимок, чтобы рассмотреть детали.</p>
+      <div class="section-head"><h2>DRS и порты Samba</h2><p>Под сводкой появились четыре новые панели. Обновите сервер и helper вместе. Таблица покажет ошибки репликации по партнёрам и разделам, а полосы под ней — состояние сокетов TCP и UDP на каждом контроллере.</p></div>
+      <figure class="hero-shot grafana-shot"><a href="assets/grafana-drs.png"><img src="assets/grafana-drs.png" width="1320" height="953" loading="lazy" alt="Учебный пример с пятью ошибками репликации, кодом 1722 и локальными портами двух контроллеров"></a></figure>
+      <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md#drs-и-порты-контроллеров">Как читать показатели →</a> · <a href="https://raw.githubusercontent.com/rkislov/sambaadm/v0.71.0/deploy/monitoring/grafana.json">Шаблон Grafana для v0.71.0 →</a></p>
       <div class="section-head"><h2>Безопасность и инвентаризация · v0.70.0</h2><p>Выберите риски и посмотрите, как изменится оценка домена. В разделе обмена сопоставьте компьютеры с виртуальными машинами Proxmox или откройте отчёт Windows.</p></div>
       <div class="gallery highlights enterprise">
         <figure><a href="assets/assessment-preview.png"><img src="assets/assessment-preview.png" alt="Оценка домена при устранении рисков LAPS" width="1320" height="1338" loading="lazy"></a><figcaption>Предпросмотр оценки безопасности</figcaption></figure>
         <figure><a href="assets/inventory-exchange.png"><img src="assets/inventory-exchange.png" alt="Настроенные узлы и отчёт о компьютере Windows" width="1320" height="1351" loading="lazy"></a><figcaption>Обмен инвентаризацией</figcaption></figure>
       </div>
-      <div class="section-head"><h2>Состояние домена в Grafana</h2><p>На примере двух контроллеров видны сбои репликации, helper и LDAPS. Выберите временной интервал и сравните состояние служб по строкам.</p></div>
-      <figure class="hero-shot grafana-shot"><a href="assets/grafana-domain.png"><img src="assets/grafana-domain.png" width="1320" height="1370" loading="lazy" alt="Grafana с отдельными полосами контроллеров и сроками действия сертификатов LDAPS"></a></figure>
-      <p>Демонстрационные данные. Нажмите на снимок, чтобы рассмотреть детали.</p>
       <p class="guide-link"><a href="https://raw.githubusercontent.com/rkislov/sambaadm/v0.70.0/deploy/monitoring/grafana.json">Шаблон Grafana для v0.70.0 →</a></p>
-      <div class="section-head"><h2>DRS и порты Samba</h2><p>Дополнение в main после v0.70.0. Обновите сервер и helper вместе. Таблица покажет ошибки репликации по партнёрам и разделам, а полосы под ней — состояние сокетов TCP и UDP на каждом контроллере.</p></div>
-      <figure class="hero-shot grafana-shot"><a href="assets/grafana-drs.png"><img src="assets/grafana-drs.png" width="1320" height="953" loading="lazy" alt="Учебный пример с пятью ошибками репликации, кодом 1722 и локальными портами двух контроллеров"></a></figure>
-      <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md#drs-и-порты-контроллеров">Как читать показатели →</a> · <a href="https://raw.githubusercontent.com/rkislov/sambaadm/main/deploy/monitoring/grafana.json">Шаблон Grafana из main →</a></p>
       <p class="guide-link"><a href="https://github.com/rkislov/sambaadm/blob/main/docs/infrastructure-next.md">Проверить подпись обновления →</a> · <a href="https://github.com/rkislov/sambaadm/blob/main/docs/control.md#метрики-по-http">Настроить метрики по HTTP →</a></p>
       <div class="section-head"><h2>Отчёты и сертификаты · v0.69.0</h2><p>Сравните доступность контроллеров за неделю, найдите компьютеры с запрещёнными пакетами и выберите столбцы для выгрузки в PDF или XLSX.</p></div>
       <div class="gallery highlights enterprise">
