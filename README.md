@@ -53,7 +53,7 @@
 
 [![Календарь отпусков и командировок](website/assets/absences.png)](website/assets/absences.png)
 
-[![Ресурсы контроллеров, службы, входы и давность репликации в Grafana](website/assets/grafana-resources.png)](website/assets/grafana-resources.png)
+[![Ресурсы, доступность DC, репликация и задержка GPO в Grafana](website/assets/grafana-resources.png)](website/assets/grafana-resources.png)
 
 </details>
 

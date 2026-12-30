@@ -32,7 +32,7 @@ try {
         foreach ($file in $expected.Keys) { Move-Item -LiteralPath (Join-Path $stage $file) -Destination (Join-Path $root $file) -Force }
     }
     if (-not $service) {
-        $argsService = @{Name=$name;DisplayName='sambaadm Inventory';StartName='NT AUTHORITY\LocalService';PathName=('"'+$binary+'"');StartMode='Automatic';ServiceType=[uint32]16;ErrorControl=[uint32]1}
+        $argsService = @{Name=$name;DisplayName='sambaadm Inventory';StartName='NT AUTHORITY\LocalService';PathName=('"'+$binary+'"');StartMode='Automatic';ServiceType=[byte]16;ErrorControl=[byte]1}
         $created = Invoke-CimMethod -ClassName Win32_Service -MethodName Create -Arguments $argsService
         if ($created.ReturnValue -ne 0) { throw "Service creation failed ($($created.ReturnValue))" }
     }
