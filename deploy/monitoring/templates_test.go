@@ -68,6 +68,9 @@ func TestGrafanaLayout(t *testing.T) {
 	ids := map[int]bool{}
 	for _, p := range d.Panels {
 		pos := p.GridPos
+		if (p.ID <= 20 && pos.Y+pos.H > 34) || (p.ID > 20 && pos.Y < 34) {
+			t.Fatalf("panel %d crosses the overview boundary", p.ID)
+		}
 		wantQueries := 1
 		if p.ID == 23 {
 			wantQueries = 3
