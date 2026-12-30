@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -144,6 +143,25 @@ func (s *Store) Get(ctx context.Context, kind, id string, dst any) (string, erro
 	}
 	return rev, json.Unmarshal([]byte(raw), dst)
 }
+
+// IDs lists names without reading inventory payloads, which can be up to 1 MiB per device.
+func (s *Store) IDs(ctx context.Context, kind string) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id FROM sambaadm_ops WHERE realm=$1 AND kind=$2 ORDER BY stamp DESC,id DESC", s.realm, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := []string{}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
 func (s *Store) List(ctx context.Context, kind string, from, until time.Time, limit int) ([]Record, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT id,stamp,rev,payload FROM sambaadm_ops WHERE realm=$1 AND kind=$2 AND stamp>=$3 AND stamp<$4 ORDER BY stamp DESC,id DESC LIMIT $5", s.realm, kind, from.UnixMilli(), until.UnixMilli(), limit)
 	if err != nil {
@@ -201,7 +219,7 @@ func (s *Store) Archive(ctx context.Context, kind string, before time.Time) (int
 	if e = errors.Join(e, z.Close(), file.Sync(), file.Close()); e != nil {
 		return 0, e
 	}
-	path := filepath.Join(dir, fmt.Sprintf("%s-%s-%s.jsonl.gz", kind, before.UTC().Format("20060102"), uuid.NewString()))
+	path := filepath.Join(dir, s.archiveName(kind, uuid.NewString(), records))
 	if e = os.Rename(file.Name(), path); e != nil {
 		return 0, e
 	}

@@ -11,6 +11,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"regexp"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -27,6 +30,27 @@ type cusStatus struct {
 	Certificate []byte `json:"certificate"`
 }
 
+var issuerName = regexp.MustCompile("^[A-Z][A-Z0-9_]{0,23}$")
+
+func cusIssuers() []string {
+	var names []string
+	for _, v := range strings.Split(os.Getenv("SAMBAADM_CUS_GOST_ISSUERS"), ",") {
+		name := strings.TrimSpace(v)
+		if issuerName.MatchString(name) && !slices.Contains(names, name) && len(names) < 16 {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+func issuerPrefix(name string) string {
+	if name == "" {
+		return "SAMBAADM_CUS_GOST"
+	}
+	if !slices.Contains(cusIssuers(), name) {
+		return ""
+	}
+	return "SAMBAADM_CUS_GOST_" + name
+}
 func cusRequests(ctx context.Context, job *certificateRollout, ca *x509.Certificate, states map[string]string) (map[string]string, error) {
 	if job.Status != "awaiting-ca" || len(job.Nodes) == 0 || time.Since(job.Created) > time.Hour {
 		return nil, errOperation
@@ -35,11 +59,15 @@ func cusRequests(ctx context.Context, job *certificateRollout, ca *x509.Certific
 	if e != nil || !trusted.Equal(ca) {
 		return nil, errOperation
 	}
+	prefix := issuerPrefix(job.Issuer)
+	if prefix == "" {
+		return nil, errOperation
+	}
 	var accounts map[string]cusAccount
-	if json.Unmarshal([]byte(os.Getenv("SAMBAADM_CUS_GOST_NODES")), &accounts) != nil {
+	if json.Unmarshal([]byte(os.Getenv(prefix+"_NODES")), &accounts) != nil {
 		return nil, errors.New("Укажите профили и машинные токены SAMBAADM_CUS_GOST_NODES")
 	}
-	raw, e := readRegular(os.Getenv("SAMBAADM_CUS_GOST_CRL"), 16<<20)
+	raw, e := readRegular(os.Getenv(prefix+"_CRL"), 16<<20)
 	if e != nil {
 		return nil, errors.New("Укажите локальный файл полного CRL издателя в SAMBAADM_CUS_GOST_CRL")
 	}
@@ -82,7 +110,7 @@ func cusRequests(ctx context.Context, job *certificateRollout, ca *x509.Certific
 	issued := map[string]string{}
 	for _, n := range job.Nodes {
 		req := requests[n.Node]
-		data, e := integrationRequest(ctx, "SAMBAADM_CUS_GOST", accounts[n.Node].Token, req)
+		data, e := integrationRequest(ctx, prefix, accounts[n.Node].Token, req)
 		if e != nil {
 			return nil, fmt.Errorf("%s · проверьте очередь ЦУС-ГОСТ и подключение HTTPS", n.Node)
 		}

@@ -19,7 +19,18 @@ func oneCertificate(raw []byte) (*x509.Certificate, error) {
 	return x509.ParseCertificate(b.Bytes)
 }
 func (s *Server) externalAuthority() (*x509.Certificate, []byte, error) {
-	raw, e := os.ReadFile(s.cfg.Server.ExternalCA)
+	return s.issuerAuthority("")
+}
+func (s *Server) issuerAuthority(name string) (*x509.Certificate, []byte, error) {
+	path := s.cfg.Server.ExternalCA
+	if name != "" {
+		prefix := issuerPrefix(name)
+		if prefix == "" {
+			return nil, nil, errOperation
+		}
+		path = os.Getenv(prefix + "_CA")
+	}
+	raw, e := os.ReadFile(path)
 	if e != nil {
 		return nil, nil, errOperation
 	}
@@ -104,6 +115,14 @@ func (s *Server) certificateRegister(ctx context.Context, in controlInput) (any,
 			warnings = append(warnings, name+" · сертификат не прочитан")
 		}
 	}
+	for _, name := range cusIssuers() {
+		ca, _, err := s.issuerAuthority(name)
+		if err != nil {
+			warnings = append(warnings, name+" · проверьте УЦ")
+			continue
+		}
+		items = append(items, certificateItem{Name: "ЦУС-ГОСТ · " + name, Subject: ca.Subject.String(), Issuer: ca.Issuer.String(), Until: ca.NotAfter, Hash: fmt.Sprintf("%x", sha256.Sum256(ca.Raw))})
+	}
 	monitors := s.cfg.Server.TLSMonitors
 	data := make([]certificateItem, len(monitors))
 	probeNodes(len(monitors), func(i int) {
@@ -134,5 +153,5 @@ func (s *Server) certificateRegister(ctx context.Context, in controlInput) (any,
 	} else {
 		warnings = append(warnings, "Мониторинг недоступен")
 	}
-	return map[string]any{"Items": items, "Warnings": warnings, "External": s.cfg.Server.ExternalCA != "", "CUS": os.Getenv("SAMBAADM_CUS_GOST_API") != ""}, nil
+	return map[string]any{"OCSP": os.Getenv("SAMBAADM_OCSP_URL") != "", "Issuers": cusIssuers(), "Items": items, "Warnings": warnings, "External": s.cfg.Server.ExternalCA != "", "CUS": os.Getenv("SAMBAADM_CUS_GOST_API") != ""}, nil
 }

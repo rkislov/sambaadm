@@ -82,6 +82,9 @@ func (c *Config) ValidateWeb() error {
 		return fmt.Errorf("archive.retention_days must be 0..3650")
 	}
 	a := c.Server.Archive
+	if a.RetentionWeeks < 0 || a.RetentionWeeks > 520 || a.RetentionMonths < 0 || a.RetentionMonths > 120 || ((a.RetentionWeeks > 0 || a.RetentionMonths > 0) && a.RetentionDays < 1) {
+		return fmt.Errorf("archive weekly (0..520) and monthly (0..120) retention require retention_days")
+	}
 	if a.Directory != "" && (!filepath.IsAbs(a.Directory) || a.Endpoint != "" || a.Bucket != "" || a.AccessEnv != "" || a.SecretEnv != "") {
 		return fmt.Errorf("archive.directory must be absolute and cannot be combined with S3")
 	}

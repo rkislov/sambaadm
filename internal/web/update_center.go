@@ -35,17 +35,34 @@ func (s *Server) setScheduled(enabled bool) error {
 	}
 	s.release.mu.Lock()
 	defer s.release.mu.Unlock()
-	if !enabled {
-		if err := os.Remove(s.schedulePath()); err != nil && !os.IsNotExist(err) {
+	if s.cfg.Server.StandbySync {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		db, err := s.db(ctx)
+		if err != nil {
 			return err
 		}
+		if _, err = db.Put(ctx, "standby", "checkUpdates", "*", time.Now(), enabled); err != nil {
+			return err
+		}
+	}
+	if !enabled {
 		s.release.available = ""
+	}
+	return setUpdateFlag(s.cfg.Server.SettingsDir, enabled)
+}
+func setUpdateFlag(dir string, enabled bool) error {
+	path := filepath.Join(dir, "check-updates.enabled")
+	if !enabled {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
 		return nil
 	}
-	if err := os.MkdirAll(s.cfg.Server.SettingsDir, 0700); err != nil {
+	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(s.schedulePath(), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if os.IsExist(err) {
 		return nil
 	}
@@ -168,6 +185,16 @@ func (s *Server) helperOverview(ctx context.Context, p *updatePage) {
 		row.Arch = map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[h.Arch]
 		row.State, row.Selectable = helperVersionState(h.Version, p.Current)
 		row.Selectable = row.Selectable && p.Enrollment
+		if h.Arch != "" && row.Arch == "" {
+			row.State = "Нет RPM для архитектуры " + h.Arch
+			row.Selectable = false
+		}
+		if row.Selectable && row.Arch != "" {
+			if _, e := s.helperPackage(row.Arch); e != nil {
+				row.State += " · сначала загрузите RPM " + row.Arch
+				row.Selectable = false
+			}
+		}
 	})
 }
 

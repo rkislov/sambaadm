@@ -80,7 +80,7 @@ func fleetClock(ctx context.Context) FleetClock {
 
 func FleetOptions() map[string][]string {
 	return map[string][]string{
-		"station": {"lock", "gpupdate", "reboot", "poweroff", "remove-zabbix-agent", "upgrade", "usb-hide", "usb-restore", "wheel-add", "wheel-remove"},
+		"station": {"lock", "gpupdate", "reboot", "poweroff", "remove-zabbix-agent", "remove-smartmontools", "remove-cups-client", "upgrade", "usb-hide", "usb-restore", "wheel-add", "wheel-remove"},
 		"package": {"chrony", "gpupdate", "audit", "rsyslog", "zabbix-agent", "ca-certificates", "gpresult", "smartmontools", "cups-client"},
 		"service": {"chronyd.service", "cups.service", "rsyslog.service", "zabbix-agent.service", "gpupdate.timer"},
 		"action":  {"start", "restart", "stop", "enable", "disable"},
@@ -359,7 +359,7 @@ func runFleet(ctx context.Context, cfg *config.Config, method string, in FleetIn
 			return FleetResult{}, err
 		}
 		out.Summary = "Выполнено"
-		if in.Action == "station" && !strings.HasPrefix(in.Target, "usb-") && !strings.HasPrefix(in.Target, "wheel-") {
+		if in.Action == "station" && !strings.HasPrefix(in.Target, "usb-") && !strings.HasPrefix(in.Target, "wheel-") && !strings.HasPrefix(in.Target, "remove-") {
 			out.Summary = "Запрос передан systemd. Проверьте состояние узла и результат запуска"
 			if in.Target == "upgrade" {
 				out.Summary = "Запуск запрошен. Проверьте журнал sambaadm-upgrade.service и повторите инвентаризацию"

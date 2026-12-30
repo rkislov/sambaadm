@@ -23,7 +23,7 @@ func TestFactorEnrollmentValidation(t *testing.T) {
 }
 func TestWebArchiveAndTimeValidation(t *testing.T) {
 	c := &Config{}
-	for _, a := range []ArchiveTarget{{Directory: "relative"}, {RetentionDays: -1}, {Directory: "/backup", Endpoint: "s3.example.org"}, {Endpoint: "https://s3.example.org", Bucket: "ad", AccessEnv: "ACCESS", SecretEnv: "SECRET"}, {Bucket: "ad"}} {
+	for _, a := range []ArchiveTarget{{Directory: "relative"}, {RetentionDays: -1}, {RetentionWeeks: 1}, {RetentionDays: 1, RetentionMonths: 121}, {Directory: "/backup", Endpoint: "s3.example.org"}, {Endpoint: "https://s3.example.org", Bucket: "ad", AccessEnv: "ACCESS", SecretEnv: "SECRET"}, {Bucket: "ad"}} {
 		c.Server.Archive = a
 		if c.ValidateWeb() == nil {
 			t.Fatalf("invalid target accepted %+v", a)

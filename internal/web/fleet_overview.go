@@ -387,3 +387,41 @@ func (s *Server) softwareFinding(ctx context.Context, db *opsdb.Store) service.F
 	slices.Sort(f.Objects)
 	return f
 }
+
+func fleetMetrics(ctx context.Context, db *opsdb.Store, nodes []string, now time.Time) (map[string]int, error) {
+	pending := map[string]bool{}
+	for _, name := range nodes {
+		pending[strings.ToLower(name)] = true
+	}
+	counts := map[string]int{"configured": len(pending), "unavailable": 0, "stale": 0, "updates": 0, "reboot": 0, "low_disk": 0, "policy_failure": 0}
+	err := db.WalkIDs(ctx, "device", time.Time{}, now.Add(time.Second), func(id string, at time.Time, data []byte) error {
+		key := strings.ToLower(id)
+		if !pending[key] {
+			return nil
+		}
+		var d fleetSnapshot
+		if json.Unmarshal(data, &d) != nil || !strings.EqualFold(id, d.Node) {
+			return errOperation
+		}
+		delete(pending, key)
+		switch {
+		case d.At.IsZero() || d.At.After(now):
+			counts["unknown"]++
+		case now.Sub(d.At) > 24*time.Hour:
+			counts["stale"]++
+		case !d.OK:
+			counts["unavailable"]++
+		default:
+			counts["updates"] += intFlag(d.Updates > 0)
+			counts["reboot"] += intFlag(d.Reboot)
+			counts["low_disk"] += intFlag(d.LowSpace)
+			counts["policy_failure"] += intFlag(d.PolicyFailure)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	counts["unknown"] += len(pending)
+	return counts, nil
+}

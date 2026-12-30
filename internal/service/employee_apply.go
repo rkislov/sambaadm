@@ -54,6 +54,9 @@ func (s *EmployeeService) applyApproved(ctx context.Context, id, revision, passw
 	if e != nil {
 		return nil, e
 	}
+	if _, e = s.ResolveStaffID(ctx, r.Plan.Input.EmployeeID, r.Plan.Input.Login, r.Plan.Scenario == "join" && snap == nil); e != nil {
+		return nil, e
+	}
 	if e = s.protect(snap, actor); e != nil {
 		return nil, e
 	}
@@ -156,6 +159,9 @@ func (s *EmployeeService) executeEmployeeStep(ctx context.Context, r *employeeRe
 		req.Attribute("cn", []string{in.DisplayName})
 		req.Attribute("displayName", []string{in.DisplayName})
 		req.Attribute("sAMAccountName", []string{in.Login})
+		if in.EmployeeID != "" {
+			req.Attribute("employeeID", []string{in.EmployeeID})
+		}
 		req.Attribute("userAccountControl", []string{"514"})
 		req.Attribute("adminDescription", []string{"sambaadm.employee:" + r.Plan.ID})
 		// Derive UPN from the domain naming context, never from an untrusted request.

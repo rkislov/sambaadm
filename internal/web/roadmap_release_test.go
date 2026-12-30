@@ -263,6 +263,9 @@ func TestRoadmapPromotion(t *testing.T) {
 		t.Fatal(e)
 	}
 	s.cfg.Server.StandbySync = true
+	if e = s.setScheduled(true); e != nil {
+		t.Fatal(e)
+	}
 	if _, e = s.monitorDomain(ctx, opsInput{Action: "save", Settings: monitorSettings{Days: 12}}, false); e != nil {
 		t.Fatal(e)
 	}
@@ -272,6 +275,9 @@ func TestRoadmapPromotion(t *testing.T) {
 	}
 	s.cfg.Server.StandbySync = false
 	s.cfg.Server.SettingsDir = other
+	if !s.scheduled() {
+		t.Fatal("missing update flag after promotion")
+	}
 	v, e := s.monitorDomain(ctx, opsInput{}, false)
 	if e != nil || v.(domainSnapshot).Settings.Days != 12 {
 		t.Fatal(v, e)
@@ -322,6 +328,9 @@ func TestRoadmapPostgres(t *testing.T) {
 	if _, e = s.monitorDomain(ctx, opsInput{Action: "save", Settings: monitorSettings{Days: 85}}, false); e != nil {
 		t.Fatal(e)
 	}
+	if e = s.setScheduled(true); e != nil {
+		t.Fatal(e)
+	}
 	c, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	if l, err := WaitForLeadership(c, other.cfg); l != nil || err != context.DeadlineExceeded {
@@ -335,6 +344,9 @@ func TestRoadmapPostgres(t *testing.T) {
 	leader, e = WaitForLeadership(ctx, other.cfg)
 	if e != nil {
 		t.Fatal(e)
+	}
+	if !other.scheduled() {
+		t.Fatal("standby did not restore update schedule")
 	}
 	other.cfg.Server.StandbySync = false
 	raw, e := other.monitorDomain(ctx, opsInput{}, false)

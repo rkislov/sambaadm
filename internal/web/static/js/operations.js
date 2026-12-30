@@ -133,7 +133,7 @@
     form.elements.Days.value=cfg.Days;
     form.elements.Email.value=cfg.Email;
     $('channels').replaceChildren();
-    for(const [id,name] of Object.entries({email:'Email',telegram:'Telegram',webhook:'Webhook',zabbix:'Zabbix',syslog:'Syslog',cef:'SIEM · CEF через Syslog'}))check($('channels'),id,name,cfg.Channels?.includes(id));
+    for(const [id,name] of Object.entries({email:'Email',telegram:'Telegram',webhook:'Webhook',zabbix:'Zabbix',syslog:'Syslog',cef:'SIEM · CEF через Syslog', 'cef-tls':'SIEM · CEF через Syslog TLS','json-tls':'SIEM · JSON через Syslog TLS'}))check($('channels'),id,name,cfg.Channels?.includes(id));
     const rows=(data.Events || []).slice().reverse().map(e=>[date(e.At),e.Message,Object.entries(e.Delivery || {}).map(row=>row.join(' · ')).join(', ') || 'Локально']);
     $('events').replaceChildren(table(['Дата','Событие','Сводка'],rows));
     form.onsubmit=e=>{

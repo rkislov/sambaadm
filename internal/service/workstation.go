@@ -55,7 +55,7 @@ func stationInventory(ctx context.Context, r *FleetResult) {
 
 func stationPlan(ctx context.Context, cfg *config.Config, in FleetInput) (string, func() error, error) {
 	bad := errors.New("операция доступна только на разрешённой рабочей станции")
-	if !cfg.Helper.Workstation || (in.Value != "" && in.Target != "wheel-add" && in.Target != "wheel-remove") {
+	if !cfg.Helper.Workstation || (in.Value != "" && in.Target != "wheel-add" && in.Target != "wheel-remove" && in.Target != "usb-hide") {
 		return "", nil, bad
 	}
 	if _, err := os.Stat("/var/lib/samba/private/sam.ldb"); !os.IsNotExist(err) {
@@ -84,7 +84,7 @@ func stationPlan(ctx context.Context, cfg *config.Config, in FleetInput) (string
 		if !cfg.Helper.USBStoragePolicy {
 			return "", nil, bad
 		}
-		return usbPolicy(usbRulePath, in.Target == "usb-hide")
+		return usbPolicyWithExceptions(usbRulePath, in.Target == "usb-hide", in.Value)
 	case "lock", "reboot", "poweroff":
 		method, params, err := stationLoginCall(in.Target)
 		if err != nil {
@@ -113,12 +113,13 @@ func stationPlan(ctx context.Context, cfg *config.Config, in FleetInput) (string
 		}
 		args = []string{"/usr/bin/apt-get", "-y", "--no-remove", "upgrade"}
 		note = "\n" + preview
-	case "remove-zabbix-agent":
-		if err := stationRemoval(ctx); err != nil {
+	case "remove-zabbix-agent", "remove-smartmontools", "remove-cups-client":
+		pkg := strings.TrimPrefix(in.Target, "remove-")
+		if err := stationRemoval(ctx, pkg); err != nil {
 			return "", nil, err
 		}
-		args = []string{"/usr/bin/rpm", "-e", "zabbix-agent"}
-		note = " · " + fleetCommand(ctx, "/usr/bin/rpm", "-q", "zabbix-agent")
+		args = []string{"/usr/bin/rpm", "-e", pkg}
+		note = " · " + fleetCommand(ctx, "/usr/bin/rpm", "-q", pkg)
 	default:
 		return "", nil, bad
 	}
@@ -133,10 +134,10 @@ func stationPlan(ctx context.Context, cfg *config.Config, in FleetInput) (string
 	return strings.Join(args, " ") + note, func() error { return fleetRun(ctx, args...) }, nil
 }
 
-func stationRemoval(ctx context.Context) error {
+func stationRemoval(ctx context.Context, pkg string) error {
 	check, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
-	return exec.CommandContext(check, "/usr/bin/rpm", "-e", "--test", "zabbix-agent").Run()
+	return exec.CommandContext(check, "/usr/bin/rpm", "-e", "--test", pkg).Run()
 }
 
 // login1 distinguishes a non-interactive power request from a screen lock.

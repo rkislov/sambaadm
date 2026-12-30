@@ -18,6 +18,7 @@
       <p role="status"></p>
     </form>
     {{end}}
+    {{if .Fingerprint}}<p>Ключ выпуска Ed25519 · SHA-256 <code style="overflow-wrap:anywhere">{{.Fingerprint}}</code></p>{{else}}<p class="error">Проверьте открытый ключ /etc/sambaadm/release.pub</p>{{end}}
     <h2>Установлена версия {{.Current}}</h2>
     {{if .Status}}<p role="status">{{.Status}}</p>{{end}}
     <form method="post" action="/settings/updates">
@@ -51,6 +52,9 @@
     {{if .Nodes}}
     <form action="/settings/helpers" method="get" data-update-nodes>
       <input type="hidden" name="mode" value="update">
+      <button type="button" data-wave="1">Выбрать пилотный узел</button>
+      <button type="button" data-wave="16">Выбрать до 16 доступных узлов</button>
+      <button type="button" data-wave="0">Снять выбор</button>
       <div class="console-table-panel">
         <table>
           <thead><tr><th>Узел</th><th>Роль</th><th>Версия</th><th>Архитектура</th><th>Состояние</th></tr></thead>

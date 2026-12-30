@@ -34,6 +34,7 @@ type certificateRolloutNode struct {
 	Expires     time.Time                       `json:"expires,omitempty"`
 }
 type certificateRollout struct {
+	Issuer    string                   `json:"issuer,omitempty"`
 	Inventory []string                 `json:"inventory,omitempty"`
 	ID        string                   `json:"id"`
 	Years     int                      `json:"years"`
@@ -144,6 +145,7 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	var in struct {
+		Issuer   string            `json:"issuer"`
 		Issued   map[string]string `json:"issued"`
 		External bool              `json:"external"`
 		Action   string            `json:"action"`
@@ -175,7 +177,11 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 	switch in.Action {
 	case "import", "gateway", "cus-gost":
 		job, e := s.loadCertificateRollout(in.ID)
-		ca, _, ce := s.externalAuthority()
+		if e != nil || job == nil || job.Issuer != "" && in.Action != "cus-gost" {
+			writeJSON(w, 409, map[string]string{"error": "Проверьте план и выбранную очередь ЦУС"})
+			return
+		}
+		ca, _, ce := s.issuerAuthority(job.Issuer)
 		if in.Action == "gateway" || in.Action == "cus-gost" {
 			if r.TLS == nil || !in.Confirm || e != nil || ce != nil || job.Actor != sessionFrom(r).Username {
 				writeJSON(w, 403, map[string]string{"error": "Недоступный план или нет подтверждения"})
@@ -258,7 +264,8 @@ func (s *Server) handleCertificateRollouts(w http.ResponseWriter, r *http.Reques
 		var key *ecdsa.PrivateKey
 		var caPEM []byte
 		if in.External {
-			ca, caPEM, e = s.externalAuthority()
+			job.Issuer = in.Issuer
+			ca, caPEM, e = s.issuerAuthority(job.Issuer)
 			job.Status = "awaiting-ca"
 		} else {
 			ca, key, caPEM, _, e = s.certificateAuthorityForYears(years, in.RenewCA)

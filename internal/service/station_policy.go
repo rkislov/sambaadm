@@ -18,6 +18,37 @@ const usbRulePath = "/etc/udev/rules.d/99-sambaadm-usb.rules"
 const usbRule = "# sambaadm: ignore newly attached USB storage in UDisks\nSUBSYSTEM==\"block\", ENV{ID_BUS}==\"usb\", ENV{UDISKS_IGNORE}=\"1\"\n"
 
 func usbPolicy(path string, deny bool) (string, func() error, error) {
+	return usbPolicyWithExceptions(path, deny, "")
+}
+
+var usbIDs = regexp.MustCompile("^[0-9a-f]{4}:[0-9a-f]{4}$")
+
+const usbPrefix = "# sambaadm usb exceptions "
+
+func usbRules(ids string) string {
+	if ids == "" {
+		return usbRule
+	}
+	pairs := strings.Split(strings.ToLower(ids), ",")
+	if len(pairs) > 32 {
+		return ""
+	}
+	slices.Sort(pairs)
+	pairs = slices.Compact(pairs)
+	rule := usbPrefix + strings.Join(pairs, ",") + "\n"
+	for _, id := range pairs {
+		if !usbIDs.MatchString(id) {
+			return ""
+		}
+		rule += "SUBSYSTEM==\"block\", ENV{ID_BUS}==\"usb\", ATTRS{idVendor}==\"" + id[:4] + "\", ATTRS{idProduct}==\"" + id[5:] + "\", GOTO=\"sambaadm_usb_end\"\n"
+	}
+	return rule + usbRule + "LABEL=\"sambaadm_usb_end\"\n"
+}
+func usbPolicyWithExceptions(path string, deny bool, ids string) (string, func() error, error) {
+	rule := usbRules(ids)
+	if rule == "" || (!deny && ids != "") {
+		return "", nil, errors.New("Укажите до 32 пар VID:PID через запятую без пробелов")
+	}
 	bad := errors.New("Управление USB недоступно. Проверьте каталог правил udev и отсутствие стороннего правила с тем же именем")
 	dir := filepath.Dir(path)
 	if fi, e := os.Lstat(dir); e != nil || !fi.IsDir() || fi.Mode().Perm()&0022 != 0 {
@@ -25,10 +56,15 @@ func usbPolicy(path string, deny bool) (string, func() error, error) {
 	}
 	fi, e := os.Lstat(path)
 	if e == nil {
-		if !fi.Mode().IsRegular() || fi.Size() != int64(len(usbRule)) {
+		if !fi.Mode().IsRegular() || fi.Size() > 8192 {
 			return "", nil, bad
 		}
-		if data, err := os.ReadFile(path); err != nil || string(data) != usbRule {
+		data, err := os.ReadFile(path)
+		if tail, ok := strings.CutPrefix(string(data), usbPrefix); ok {
+			header, _, _ := strings.Cut(tail, "\n")
+			rule = usbRules(header)
+		}
+		if err != nil || rule == "" || string(data) != rule {
 			return "", nil, bad
 		}
 	} else if !os.IsNotExist(e) {
@@ -44,19 +80,23 @@ func usbPolicy(path string, deny bool) (string, func() error, error) {
 				return bad
 			}
 			data, e := os.ReadFile(path)
-			if e != nil || string(data) != usbRule {
+			if e != nil || string(data) != rule {
 				return bad
 			}
 			return os.Remove(path)
 		}, nil
 	}
-	return "Скрыть новые USB-накопители в UDisks. Не запрещает ручное монтирование", func() error {
+	summary := "Скрыть новые USB-накопители в UDisks. Не запрещает ручное монтирование"
+	if ids != "" {
+		summary += ". Исключения VID:PID " + ids
+	}
+	return summary, func() error {
 		f, e := os.CreateTemp(dir, ".sambaadm-usb-*")
 		if e != nil {
 			return e
 		}
 		defer os.Remove(f.Name())
-		_, e = f.WriteString(usbRule)
+		_, e = f.WriteString(rule)
 		if e = errors.Join(e, f.Chmod(0644), f.Sync(), f.Close()); e != nil {
 			return e
 		}

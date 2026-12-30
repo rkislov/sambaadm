@@ -698,6 +698,7 @@ def rehearse_cleanup(directory, archive, job, checksum):
 
 def rehearse_full_backup(directory, archive, job, checksum):
     """Prove a standalone snapshot boots in isolation without touching its source."""
+    started = now()
     with tempfile.TemporaryDirectory(prefix='sambaadm-full-') as temporary:
         os.chmod(temporary, 0o711)
         recovered = restore_isolated(archive, pathlib.Path(temporary)/'recovery', checksum)
@@ -716,7 +717,7 @@ def rehearse_full_backup(directory, archive, job, checksum):
     if digest_file(archive) != checksum:
         raise ValueError('Archive changed during live verification')
     receipt = dict(id=job['id'], sha256=checksum, planRevision=job['planRevision'],
-                   status='verified', finished=now(), kind='live-dc-kerberos-ldap-sysvol-full-v1', live=live)
+                   status='verified', started=started, finished=now(), kind='live-dc-kerberos-ldap-sysvol-full-v1', live=live)
     save(directory/'restore.json', receipt)
     return receipt
 

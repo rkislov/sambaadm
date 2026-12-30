@@ -109,3 +109,9 @@ html.night body :is(.bad, .error, [role='alert']) {
 .arrange-widgets button {
   padding: 0.25rem 0.55rem;
 }
+
+.arrange-widgets select {width:auto;min-width:0}
+@media(min-width:1000px){
+  .dashboard-home > .widget-medium {max-width:85%;margin-inline:auto}
+  .dashboard-home > .widget-small {max-width:70%;margin-inline:auto}
+}

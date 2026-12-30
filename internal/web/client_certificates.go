@@ -9,6 +9,12 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"golang.org/x/crypto/ocsp"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"sambaadm/internal/config"
 	"strings"
 	"time"
 
@@ -75,7 +81,7 @@ func (s *Server) clientPKI(ctx context.Context, db *opsdb.Store, in controlInput
 	if e != nil {
 		return nil, e
 	}
-	if in.Action == "revoke" {
+	if in.Action == "revoke" || in.Action == "ocsp" {
 		var cert clientCertificate
 		rev, e := db.Get(ctx, "clientCert", in.ID, &cert)
 		if e != nil || rev != in.Revision || cert.Fingerprint != in.ID || !cert.Revoked.IsZero() {
@@ -84,6 +90,9 @@ func (s *Server) clientPKI(ctx context.Context, db *opsdb.Store, in controlInput
 		c, e := oneCertificate([]byte(cert.PEM))
 		if e != nil || c.CheckSignatureFrom(ca) != nil {
 			return nil, errOperation
+		}
+		if in.Action == "ocsp" {
+			return checkClientOCSP(ctx, c, ca)
 		}
 		raw, e := connector(ctx, "PKI", map[string]string{"operation": "revoke", "id": in.ID, "serial": cert.Serial})
 		if e != nil {
@@ -141,4 +150,65 @@ func (s *Server) clientPKI(ctx context.Context, db *opsdb.Store, in controlInput
 	cert.Actor, cert.Kind = actor, in.Kind
 	_, e = db.Put(ctx, "clientCert", cert.Fingerprint, "", time.Now(), cert)
 	return cert, e
+}
+
+// Summarize certificate deadlines without copying user identifiers or PEMs
+// to the monitor snapshot, alert channels or exported events.
+func clientCertificateAlerts(ctx context.Context, db *opsdb.Store, m *monitorState) error {
+	thresholds := []int{0, 1, 7, 14, 30}
+	counts := map[int]int{}
+	e := db.WalkIDs(ctx, "clientCert", time.Time{}, m.At.Add(time.Second), func(_ string, _ time.Time, raw []byte) error {
+		var c clientCertificate
+		if json.Unmarshal(raw, &c) != nil || c.Until.IsZero() {
+			return errOperation
+		}
+		if c.Revoked.IsZero() {
+			for _, days := range thresholds {
+				if !c.Until.After(m.At.AddDate(0, 0, days)) {
+					counts[days]++
+					break
+				}
+			}
+		}
+		return nil
+	})
+	if e != nil {
+		return e
+	}
+	for _, days := range thresholds {
+		m.signal("certificate", fmt.Sprintf("client-%d", days), counts[days] > 0, fmt.Sprintf("Клиентские сертификаты · порог %d дн. · %d шт.", days, counts[days]))
+	}
+	return nil
+}
+
+// Only the operator's responder is contacted. Ignore certificate-supplied URLs.
+func checkClientOCSP(ctx context.Context, c, ca *x509.Certificate) (string, error) {
+	target, e := url.Parse(os.Getenv("SAMBAADM_OCSP_URL"))
+	if e != nil || target.Scheme != "https" || target.Hostname() == "" || target.User != nil || target.Fragment != "" {
+		return "", errors.New("Укажите HTTPS-адрес ответчика SAMBAADM_OCSP_URL")
+	}
+	data, e := ocsp.CreateRequest(c, ca, nil)
+	if e != nil {
+		return "", errOperation
+	}
+	req, e := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), bytes.NewReader(data))
+	if e != nil {
+		return "", errOperation
+	}
+	req.Header.Set("Content-Type", "application/ocsp-request")
+	req.Header.Set("Accept", "application/ocsp-response")
+	client := http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	res, e := client.Do(req)
+	if e != nil {
+		return "", errors.New("Нет ответа OCSP. Проверьте подключение и доверие TLS")
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return "", errors.New("Ошибка HTTP от сервиса OCSP")
+	}
+	reply, e := io.ReadAll(io.LimitReader(res.Body, (1<<20)+1))
+	if e != nil || len(reply) == 0 || len(reply) > 1<<20 {
+		return "", errOperation
+	}
+	return revocation(config.TLSMonitor{}, c, ca, reply, time.Now()), nil
 }

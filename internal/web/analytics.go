@@ -135,6 +135,7 @@ func (s *Server) analyzeLogins(m *monitorState, logs []service.RODCAuthReport, c
 			signals["spray"][ip] = fmt.Sprintf("%s · отказы для %d разных учётных записей за 15 минут", ip, len(users))
 		}
 	}
+	m.AuditComplete = complete
 	for kind, active := range signals {
 		for key, msg := range active {
 			m.signal(kind, key, true, msg)

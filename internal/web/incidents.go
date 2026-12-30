@@ -99,6 +99,21 @@ func trackIncident(ctx context.Context, db *opsdb.Store, event monitorEvent) err
 	return opsdb.Conflict
 }
 
+type partitionSample struct {
+	Node, Partition, Partner, Direction, Result string
+	Failures                                    int
+	AgeSeconds                                  *int64
+}
+
+func partitionAt(node string, l service.ReplNeighbor, at time.Time) partitionSample {
+	p := partitionSample{Node: node, Partition: l.Partition, Partner: l.Partner, Direction: l.Direction, Result: l.Result, Failures: l.Failures}
+	if last, err := time.Parse(time.RFC3339, l.LastSuccess); err == nil && !last.After(at) {
+		age := int64(at.Sub(last).Seconds())
+		p.AgeSeconds = &age
+	}
+	return p
+}
+
 type historicalSample struct {
 	Node                               string
 	CPU, Memory, Disk                  *float64
@@ -113,6 +128,13 @@ func (s *Server) keepScan(ctx context.Context, m *monitorState, first int) error
 		return e
 	}
 	for _, n := range m.Nodes {
+		for _, l := range n.Links {
+			p := partitionAt(n.Node, l, m.At)
+			id := notificationDigest([]any{n.Node, m.At, l.Partition, l.Partner, l.Direction})
+			if _, e = db.Put(ctx, "partition", id, "*", m.At, p); e != nil {
+				return e
+			}
+		}
 		sample := historicalSample{n.Node, n.Sample.CPU, n.Sample.Memory, n.Sample.Disk, n.Drift, n.Replication, n.Helper != "", n.DNS, n.LDAP, n.LDAPS, n.Kerberos}
 		if _, e = db.Put(ctx, "sample", notificationDigest([]any{n.Node, m.At}), "*", m.At, sample); e != nil {
 			return e

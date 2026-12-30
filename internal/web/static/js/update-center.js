@@ -34,6 +34,10 @@
     submit.disabled = selected === 0 || selected > 16;
     count.textContent = selected > 16 ? 'Выберите не более 16 узлов' : 'Выбрано узлов: ' + selected;
   }
+  form.querySelectorAll('[data-wave]').forEach(button => button.addEventListener('click', () => {
+    form.querySelectorAll('input[name=node]:enabled').forEach((input,i) => { input.checked = i < Number(button.dataset.wave); });
+    updateSelection();
+  }));
   form.addEventListener('change', updateSelection);
   window.addEventListener('pageshow', updateSelection);
   updateSelection();

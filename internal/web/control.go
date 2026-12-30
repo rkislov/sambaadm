@@ -28,6 +28,8 @@ type controlCenter struct {
 	batches map[string]*personBatch
 }
 type controlInput struct {
+	RevokeCertificates                                                                  bool
+	Reconcile                                                                           bool
 	Homes                                                                               bool
 	Filter                                                                              fleetFilter
 	At                                                                                  time.Time
@@ -44,6 +46,7 @@ type controlInput struct {
 }
 
 var controlPages = map[string]string{
+	"exchange": "Обмен инвентаризацией",
 	"reports":  "Отчёты и доступность",
 	"roles":    "Роли центра управления",
 	"fleet":    "Состояние компьютеров",
@@ -54,7 +57,7 @@ var controlPages = map[string]string{
 	"policies": "Версии GPO",
 	"map":      "Карта домена", "incidents": "Инциденты", "score": "Оценка безопасности", "person": "Карточка сотрудника", "people": "Кадровые операции", "automation": "Планировщик", "history": "История и графики", "systems": "Парк Linux", "support": "Самодиагностика", "domains": "Домены",
 }
-var historyTypes = []string{"sample", "event", "job", "delivery", "configuration", "change", "score", "batch", "roleHistory", "note", "accessHistory", "metricUse"}
+var historyTypes = []string{"sample", "partition", "event", "job", "delivery", "configuration", "change", "score", "batch", "roleHistory", "note", "accessHistory", "exchangeLog", "metricUse"}
 
 func (s *Server) db(ctx context.Context) (*opsdb.Store, error) {
 	s.center.mu.Lock()
@@ -146,6 +149,12 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 	var out any
 	ctx := r.Context()
 	switch section {
+	case "exchange":
+		if !auth.CanAdmin(sessionFrom(r).Role) || input.Action == "zabbix" && r.TLS == nil {
+			err = errOperation
+			break
+		}
+		out, err = s.exchange(ctx, db, input, actor.Name)
 	case "reports":
 		if input.Action == "" {
 			input.Kind = "sla"
@@ -223,7 +232,7 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 			out, err = s.person(ctx, r.URL.Query().Get("login"))
 		}
 	case "people":
-		if (input.Homes || input.Action == "defer" || input.Action == "inbox" || input.Action == "hr-api") && (r.TLS == nil || sessionFrom(r).SkipLDAPVerify || !strings.HasPrefix(s.cfg.LDAP.URI, "ldaps://")) {
+		if input.RevokeCertificates && !auth.CanAdmin(sessionFrom(r).Role) || (input.RevokeCertificates || input.Homes || input.Action == "defer" || input.Action == "inbox" || input.Action == "hr-api") && (r.TLS == nil || sessionFrom(r).SkipLDAPVerify || !strings.HasPrefix(s.cfg.LDAP.URI, "ldaps://")) {
 			err = errOperation
 		} else {
 			out, err = s.people(ctx, db, input, actor)
@@ -302,6 +311,18 @@ func (s *Server) history(ctx context.Context, db *opsdb.Store, r *http.Request, 
 	}
 	if !until.After(from) {
 		return nil, errOperation
+	}
+	if q.Get("archive") == "1" {
+		if sessionFrom(r) == nil || !auth.CanAdmin(sessionFrom(r).Role) || len(q.Get("term")) > 256 {
+			return nil, errOperation
+		}
+		search, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		rows, partial, e := db.SearchArchive(search, kind, from, until, strings.TrimSpace(q.Get("term")))
+		if e != nil {
+			return nil, errors.New("Не удалось прочитать архив. Сузьте период и проверьте целостность файлов")
+		}
+		return map[string]any{"Rows": rows, "Truncated": partial, "Archive": true}, nil
 	}
 	rows, e := db.List(ctx, kind, from, until, 10001)
 	if e != nil {

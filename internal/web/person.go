@@ -81,21 +81,29 @@ func (s *Server) assess(ctx context.Context, db *opsdb.Store, run bool) (any, er
 	changes := service.Finding{Name: "Непроверенные изменения администраторов", Weight: 10, Advice: "Сверьте назначения прав с заявками и закройте рассмотренные инциденты"}
 	snapshot, err := s.monitorDomain(ctx, opsInput{}, false)
 	changes.Unknown = err != nil || snapshot.(domainSnapshot).At.IsZero() || time.Since(snapshot.(domainSnapshot).At) > 24*time.Hour
+	authRisk := service.Finding{Name: "События устаревших протоколов и массовые отказы входа", Weight: 8, Advice: "Откройте инциденты, проверьте источник, протокол и затронутые учётные записи"}
+	authRisk.Unknown = changes.Unknown || !snapshot.(domainSnapshot).AuditComplete || time.Since(snapshot.(domainSnapshot).At) > 20*time.Minute
 	rows, err := records(ctx, db, "incident", 2001)
 	if err != nil || len(rows) > 2000 {
+		authRisk.Unknown = true
 		changes.Unknown = true
 	}
 	for _, row := range rows {
 		var item incident
 		if json.Unmarshal(row.Data, &item) != nil {
+			authRisk.Unknown = true
 			changes.Unknown = true
 			continue
+		}
+		if (item.Kind == "legacy" || item.Kind == "spray") && item.Status != "closed" {
+			authRisk.Objects = append(authRisk.Objects, item.Message)
 		}
 		if item.Kind == "admins" && item.Status != "closed" {
 			changes.Objects = append(changes.Objects, item.Message)
 		}
 	}
 	a.Add(changes)
+	a.Add(authRisk)
 	if len(s.cfg.Server.ForbiddenPackages) > 0 {
 		a.Add(s.softwareFinding(ctx, db))
 	}

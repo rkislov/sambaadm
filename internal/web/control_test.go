@@ -83,7 +83,7 @@ func TestControlImport(t *testing.T) {
 	csv := func(v string) ([]personRow, error) {
 		return parsePeople(base64.StdEncoding.EncodeToString([]byte(v)), "csv", personRow{Department: "IT"})
 	}
-	for _, v := range []string{"login,password\na,b", "login\na\nA", "login,mail\na,=formula", "login,login\na,b", "mail\na"} {
+	for _, v := range []string{"employeeID\n0123\n0123", "employeeID\n12345678901234567", "login,password\na,b", "login\na\nA", "login,mail\na,=formula", "login,login\na,b", "mail\na"} {
 		if _, e := csv(v); e == nil {
 			t.Fatal(v)
 		}
@@ -199,7 +199,11 @@ func TestIntegrationControlPeople(t *testing.T) {
 	login := "itbatch" + time.Now().Format("150405")
 	defer s.svcs.Users.Delete(ctx, login, "test", "")
 	run := func(kind, dep string) {
-		input := controlInput{Action: "preview", Kind: kind, File: base64.StdEncoding.EncodeToString([]byte("login;department\n" + login + ";" + dep)), Format: "csv"}
+		csvLogin := login
+		if kind != "join" {
+			csvLogin = ""
+		}
+		input := controlInput{Action: "preview", Kind: kind, File: base64.StdEncoding.EncodeToString([]byte("login;employeeID;department\n" + csvLogin + ";" + login + ";" + dep)), Format: "csv"}
 		raw, e := s.people(ctx, db, input, actor)
 		if e != nil {
 			t.Fatal(e)

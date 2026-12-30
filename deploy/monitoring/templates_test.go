@@ -27,7 +27,7 @@ func TestMatchingTemplates(t *testing.T) {
 		if err != nil || json.Unmarshal([]byte(raw), &dashboard) != nil ||
 			dashboard.UID == "" || len(dashboard.UID) > 40 || seen[dashboard.UID] ||
 			len(dashboard.Links) != 1 || dashboard.Links[0].URL != strings.TrimSuffix(origin, "/")+"/operations/health" ||
-			len(dashboard.Panels) != 12 {
+			len(dashboard.Panels) != 20 {
 			t.Fatal(origin, err)
 		}
 		seen[dashboard.UID] = true

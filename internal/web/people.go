@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,19 +22,24 @@ import (
 	"sambaadm/internal/service"
 )
 
-type personRow struct{ Login, DisplayName, Department, Title, Mail, OU, CopyFrom string }
+type personRow struct {
+	managed                                                               []string
+	EmployeeID, Login, DisplayName, Department, Title, Mail, OU, CopyFrom string
+}
 type personResult struct {
+	Certificates       []departureCert
 	Login, Error, Home string
 	Plan               *service.EmployeePlan
 }
 type personBatch struct {
-	HomeNode string
-	ID       string
-	Expires  time.Time
-	Rows     []personResult
-	Bulk     *service.BulkUserPlan
-	actor    string
-	days     int
+	RevokeCertificates bool
+	HomeNode           string
+	ID                 string
+	Expires            time.Time
+	Rows               []personResult
+	Bulk               *service.BulkUserPlan
+	actor              string
+	days               int
 }
 
 func parsePeople(data, format string, defaults personRow) ([]personRow, error) {
@@ -85,17 +91,18 @@ func parsePeople(data, format string, defaults personRow) ([]personRow, error) {
 	seen := map[string]bool{}
 	for i, k := range header {
 		k = strings.ToLower(strings.TrimSpace(k))
-		if !slices.Contains([]string{"login", "displayname", "department", "title", "mail", "ou", "copyfrom"}, k) || seen[k] {
+		if !slices.Contains([]string{"employeeid", "login", "displayname", "department", "title", "mail", "ou", "copyfrom"}, k) || seen[k] {
 			return nil, errors.New("Неизвестный или повторный столбец. Уберите пароли и лишние поля")
 		}
 		seen[k] = true
 		header[i] = k
 	}
-	if !seen["login"] {
-		return nil, errors.New("Нет столбца login")
+	if !seen["login"] && !seen["employeeid"] {
+		return nil, errors.New("Нужен login или employeeID")
 	}
 	var result []personRow
 	users := map[string]bool{}
+	staff := map[string]bool{}
 	for {
 		cols, err := next()
 		if err == io.EOF {
@@ -106,6 +113,7 @@ func parsePeople(data, format string, defaults personRow) ([]personRow, error) {
 		}
 		r := defaults
 		r.Login = ""
+		r.EmployeeID = ""
 		for i, v := range cols {
 			v = strings.TrimSpace(v)
 			if v == "" {
@@ -115,6 +123,8 @@ func parsePeople(data, format string, defaults personRow) ([]personRow, error) {
 				return nil, errOperation
 			}
 			switch header[i] {
+			case "employeeid":
+				r.EmployeeID = v
 			case "login":
 				r.Login = v
 			case "displayname":
@@ -132,7 +142,12 @@ func parsePeople(data, format string, defaults personRow) ([]personRow, error) {
 			}
 		}
 		key := strings.ToLower(r.Login)
-		if key == "" || users[key] {
+		id := strings.ToLower(r.EmployeeID)
+		if id != "" && (staff[id] || len([]rune(id)) > 16) {
+			return nil, fmt.Errorf("Строка %d: повтор или неверная длина employeeID", len(result)+2)
+		}
+		staff[id] = true
+		if key == "" && id == "" || key != "" && users[key] {
 			return nil, fmt.Errorf("Строка %d: отсутствует или повторяется логин", len(result)+2)
 		}
 		users[key] = true
@@ -156,9 +171,9 @@ func previewPerson(ctx context.Context, svc *service.EmployeeService, actor serv
 		if len(groups) == 0 {
 			return nil, errors.New("У источника нет прямых групп из списка ресурсов")
 		}
-		return svc.Preview(ctx, service.EmployeeInput{Scenario: "transfer", Login: r.Login, AddGroups: groups}, actor)
+		return svc.Preview(ctx, service.EmployeeInput{Scenario: "transfer", EmployeeID: r.EmployeeID, Login: r.Login, AddGroups: groups}, actor)
 	}
-	input := service.EmployeeInput{Scenario: kind, Login: r.Login, DisplayName: r.DisplayName, ForceChange: kind == "join"}
+	input := service.EmployeeInput{Scenario: kind, EmployeeID: r.EmployeeID, Login: r.Login, DisplayName: r.DisplayName, ForceChange: kind == "join"}
 	if r.OU != "" {
 		p, e := svc.Parent(ctx, r.OU)
 		if e != nil {
@@ -211,6 +226,20 @@ func previewPerson(ctx context.Context, svc *service.EmployeeService, actor serv
 			input.AddGroups = append(input.AddGroups, refs[i])
 		}
 	}
+	if len(r.managed) > 0 {
+		if kind != "transfer" || len(resources) == 0 || r.CopyFrom != "" {
+			return nil, errors.New("Для пересмотра прав укажите должность с настроенными группами без copyFrom")
+		}
+		current, e := svc.Context(ctx, r.Login, "", actor)
+		if e != nil {
+			return nil, e
+		}
+		for _, g := range resourceGroups(current.Groups, r.managed) {
+			if !slices.ContainsFunc(input.AddGroups, func(a service.EmployeeRef) bool { return a.ID == g.ID }) {
+				input.RemoveGroups = append(input.RemoveGroups, g)
+			}
+		}
+	}
 	return svc.Preview(ctx, input, actor)
 }
 func readInbox(path string) (string, string, string, error) {
@@ -225,7 +254,7 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 	case "":
 		return records(ctx, db, "template", 200)
 	case "template":
-		if strings.TrimSpace(in.Label) == "" || len(in.Label) > 150 || in.Template.Login != "" || in.Template.Mail != "" || in.Template.DisplayName != "" {
+		if strings.TrimSpace(in.Label) == "" || len(in.Label) > 150 || in.Template.EmployeeID != "" || in.Template.Login != "" || in.Template.Mail != "" || in.Template.DisplayName != "" {
 			return nil, errOperation
 		}
 		return db.Put(ctx, "template", uuid.NewString(), "", time.Now(), map[string]any{"Label": in.Label, "Defaults": in.Template})
@@ -269,7 +298,7 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 		}
 	}
 	batch := s.center.batches[in.ID]
-	if (in.Action == "apply" || in.Action == "defer") && batch != nil && batch.actor == owner && in.Confirm && in.Homes == (batch.HomeNode != "") {
+	if (in.Action == "apply" || in.Action == "defer") && batch != nil && batch.actor == owner && in.Confirm && in.RevokeCertificates == batch.RevokeCertificates && in.Homes == (batch.HomeNode != "") {
 		delete(s.center.batches, in.ID)
 	} else {
 		batch = nil
@@ -277,7 +306,7 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 	s.center.mu.Unlock()
 	if in.Action == "defer" {
 		now := time.Now().UTC()
-		if batch == nil || batch.Bulk != nil || len(batch.Rows) == 0 || !in.At.After(now) || in.At.Sub(now) > 30*24*time.Hour || !s.activeAdmin(ctx, actor.ID) {
+		if batch == nil || batch.RevokeCertificates || batch.Bulk != nil || len(batch.Rows) == 0 || !in.At.After(now) || in.At.Sub(now) > 30*24*time.Hour || !s.activeAdmin(ctx, actor.ID) {
 			return nil, errOperation
 		}
 		d := departure{Actor: actor, Approved: now, Due: in.At}
@@ -322,6 +351,16 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 					batch.Rows[i].Error = e.Error()
 				}
 				batch.Rows[i].Plan = plan
+				if e == nil && batch.RevokeCertificates && plan != nil && plan.Scenario == "offboard" && plan.State == "completed" {
+					for j, c := range item.Certificates {
+						_, err := s.clientPKI(ctx, db, controlInput{Action: "revoke", ID: c.ID, Revision: c.revision, Confirm: true}, actor.Name)
+						if err != nil {
+							batch.Rows[i].Error = "AD изменён, отзыв части сертификатов не подтверждён. Проверьте раздел сертификатов"
+							continue
+						}
+						batch.Rows[i].Certificates[j].Revoked = true
+					}
+				}
 				if e == nil && batch.HomeNode != "" && plan != nil && plan.State == "completed" {
 					status, err := s.applyHome(ctx, batch.HomeNode, item.Login, plan.Scenario, plan.ID)
 					batch.Rows[i].Home = status
@@ -336,6 +375,10 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 		return batch, nil
 	}
 	batch = &personBatch{actor: owner, ID: uuid.NewString(), Expires: time.Now().Add(10 * time.Minute)}
+	if in.RevokeCertificates && in.Kind != "offboard" {
+		return nil, errOperation
+	}
+	batch.RevokeCertificates = in.RevokeCertificates
 	if in.Action == "inactive" {
 		users, e := s.svcs.Users.InactiveLogins(ctx, s.loginController(), in.Days)
 		if e != nil {
@@ -361,7 +404,25 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 		if e != nil {
 			return nil, e
 		}
+		seen := map[string]bool{}
 		for _, row := range rows {
+			row.Login, e = svc.ResolveStaffID(ctx, row.EmployeeID, row.Login, in.Kind == "join")
+			if e != nil {
+				return nil, e
+			}
+			key := strings.ToLower(row.Login)
+			if seen[key] {
+				return nil, errors.New("Несколько строк ссылаются на одну учётную запись")
+			}
+			seen[key] = true
+			if in.Reconcile {
+				if in.Kind != "transfer" || len(s.cfg.Server.JobResources) == 0 {
+					return nil, errOperation
+				}
+				for _, list := range s.cfg.Server.JobResources {
+					row.managed = append(row.managed, list...)
+				}
+			}
 			var groups []string
 			if in.Kind == "handoff" {
 				for _, list := range s.cfg.Server.JobResources {
@@ -377,6 +438,14 @@ func (s *Server) people(ctx context.Context, db *opsdb.Store, in controlInput, a
 				batch.ID = ""
 			}
 			batch.Rows = append(batch.Rows, result)
+		}
+	}
+	if batch.ID != "" && batch.RevokeCertificates {
+		if _, _, e := s.externalAuthority(); e != nil {
+			return nil, errors.New("Укажите УЦ для отзыва клиентских сертификатов")
+		}
+		if e := planRevocations(ctx, db, batch); e != nil {
+			return nil, e
 		}
 	}
 	if batch.ID != "" {
@@ -409,4 +478,47 @@ func resourceGroups(groups []service.EmployeeRef, allowed []string) []service.Em
 		}
 	}
 	return out
+}
+
+type departureCert struct {
+	ID, Serial string
+	Revoked    bool
+	revision   string
+}
+
+// Freeze the exact IDs and record revisions for confirmation. Never include a
+// new certificate issued after the preview, or send PEM data to the HR page.
+func planRevocations(ctx context.Context, db *opsdb.Store, b *personBatch) error {
+	now := time.Now()
+	users := map[string]int{}
+	for i, r := range b.Rows {
+		users[strings.ToLower(r.Login)] = i
+	}
+	var ids []string
+	e := db.WalkIDs(ctx, "clientCert", time.Time{}, now.Add(time.Second), func(id string, _ time.Time, raw []byte) error {
+		var c clientCertificate
+		if json.Unmarshal(raw, &c) != nil || c.Fingerprint != id {
+			return errOperation
+		}
+		if _, ok := users[strings.ToLower(c.Name)]; ok && c.Kind == "user" && c.Revoked.IsZero() && now.Before(c.Until) {
+			ids = append(ids, id)
+			if len(ids) > 100 {
+				return errors.New("Сократите план до 100 сертификатов")
+			}
+		}
+		return nil
+	})
+	if e != nil {
+		return e
+	}
+	for _, id := range ids {
+		var c clientCertificate
+		rev, e := db.Get(ctx, "clientCert", id, &c)
+		i, ok := users[strings.ToLower(c.Name)]
+		if e != nil || !ok || c.Kind != "user" || c.Fingerprint != id || !c.Revoked.IsZero() {
+			return opsdb.Conflict
+		}
+		b.Rows[i].Certificates = append(b.Rows[i].Certificates, departureCert{ID: id, Serial: c.Serial, revision: rev})
+	}
+	return nil
 }

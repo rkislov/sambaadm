@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 )
 
 type dcSnapshot struct {
+	SRV                               []string
 	Links                             []service.ReplNeighbor
 	Site                              string
 	Partners                          []string
@@ -44,15 +46,16 @@ type monitorEvent struct {
 	Delivery      map[string]string
 }
 type domainSnapshot struct {
-	Counts   map[string]int
-	Settings monitorSettings
-	At       time.Time
-	Nodes    []dcSnapshot
-	Roles    []service.FSMORole
-	Backup   *time.Time
-	Warnings []string
-	Trends   map[string][]service.HostSample
-	Events   []monitorEvent
+	AuditComplete bool
+	Counts        map[string]int
+	Settings      monitorSettings
+	At            time.Time
+	Nodes         []dcSnapshot
+	Roles         []service.FSMORole
+	Backup        *time.Time
+	Warnings      []string
+	Trends        map[string][]service.HostSample
+	Events        []monitorEvent
 }
 type monitorState struct {
 	domainSnapshot
@@ -118,6 +121,30 @@ func (s *Server) observeDC(ctx context.Context, node string) dcSnapshot {
 	}
 	var wg sync.WaitGroup
 	wg.Go(func() { dcPorts(ctx, node, s.cfg.LDAP.LDAPCAFile(), &out) })
+	wg.Go(func() {
+		domain := dnsFromBaseDN(s.cfg.LDAP.BaseDN)
+		if !smtpHostname.MatchString(domain) {
+			return
+		}
+		q := new(dns.Msg).SetQuestion(dns.Fqdn("_ldap._tcp.dc._msdcs."+domain), dns.TypeSRV)
+		client := dns.Client{Timeout: 3 * time.Second}
+		address := net.JoinHostPort(node, "53")
+		msg, _, err := client.ExchangeContext(ctx, q, address)
+		if err == nil && msg.Truncated {
+			client.Net = "tcp"
+			msg, _, err = client.ExchangeContext(ctx, q, address)
+		}
+		if err != nil || msg.Truncated || msg.Rcode != dns.RcodeSuccess {
+			return
+		}
+		for _, rr := range msg.Answer {
+			if r, ok := rr.(*dns.SRV); ok && strings.EqualFold(r.Hdr.Name, q.Question[0].Name) {
+				out.SRV = append(out.SRV, fmt.Sprintf("%s:%d/%d/%d", strings.ToLower(r.Target), r.Port, r.Priority, r.Weight))
+			}
+		}
+		slices.Sort(out.SRV)
+		out.SRV = slices.Compact(out.SRV)
+	})
 	if s.svcs.Repl != nil {
 		wg.Go(func() {
 			if r, err := s.svcs.Repl.StatusFor(ctx, node); err == nil {
@@ -256,6 +283,7 @@ func (s *Server) MonitorOperations(ctx context.Context) {
 func (s *Server) scanDomain(ctx context.Context, m *monitorState) {
 	m.At = time.Now().UTC()
 	m.Counts = nil
+	m.AuditComplete = false
 	m.Warnings = nil
 	m.Nodes = nil
 	m.Roles = nil
@@ -265,6 +293,9 @@ func (s *Server) scanDomain(ctx context.Context, m *monitorState) {
 	}
 	if m.Incidents == nil {
 		m.Incidents = map[string]string{}
+	}
+	if db, e := s.db(ctx); e != nil || clientCertificateAlerts(ctx, db, m) != nil {
+		m.Warnings = append(m.Warnings, "Не удалось проверить сроки клиентских сертификатов")
 	}
 	nodes, err := s.sambaAuditControllers(ctx)
 	m.signal("catalog", "controllers", err != nil || len(nodes) == 0, "Недоступен список контроллеров из LDAP")
@@ -365,11 +396,30 @@ func (m *monitorState) accounts(report *service.UserSecurityDashboard) {
 	m.Admins = admins
 }
 
+func allSRV(nodes []dcSnapshot) bool {
+	for _, n := range nodes {
+		if len(n.SRV) == 0 {
+			return false
+		}
+	}
+	return true
+}
 func (m *monitorState) inspectNodes() {
 	if m.Running == nil {
 		m.Running = map[string]bool{}
 	}
 	hashes := map[string]bool{}
+	sets := map[string]bool{}
+	for _, n := range m.Nodes {
+		if len(n.SRV) > 0 {
+			sets[strings.Join(n.SRV, ",")] = true
+		} else {
+			m.Warnings = append(m.Warnings, n.Node+" · нет ответа с записями LDAP SRV")
+		}
+	}
+	if len(sets) > 1 || len(sets) == 1 && allSRV(m.Nodes) {
+		m.signal("dns-srv", "domain", len(sets) > 1, "Различаются ответы контроллеров для LDAP SRV")
+	}
 	for _, n := range m.Nodes {
 		name := n.Node
 		if n.SYSVOL != "" {

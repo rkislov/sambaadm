@@ -15,6 +15,7 @@ import (
 )
 
 type updatePage struct {
+	Fingerprint                string
 	Offline                    bool
 	Scheduled                  bool
 	NodeError                  string
@@ -84,7 +85,7 @@ func (s *Server) onlineUpdates(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/settings/updates", 303)
 		return
 	}
-	data := updatePage{Offline: updates.Offline(), Current: updates.Current(), Enrollment: s.cfg.Server.EnrollmentDir != ""}
+	data := updatePage{Fingerprint: updates.Fingerprint(), Offline: updates.Offline(), Current: updates.Current(), Enrollment: s.cfg.Server.EnrollmentDir != ""}
 	if status, err := os.ReadFile(updates.Status); err == nil {
 		data.Status = string(status)
 	}
@@ -99,7 +100,15 @@ func (s *Server) onlineUpdates(w http.ResponseWriter, r *http.Request) {
 	} else {
 		data.Latest = latest
 		data.Newer = latest.Newer(data.Current)
-		_, rpmErr := latest.Find(latest.ServerRPM())
+		var rpmErr error
+		if data.Newer {
+			checkCtx, stop := context.WithTimeout(r.Context(), 15*time.Second)
+			defer stop()
+			rpmErr = latest.Preflight(checkCtx)
+			if rpmErr != nil {
+				data.Error = "Проверка RPM и подписи не пройдена. " + rpmErr.Error()
+			}
+		}
 		socket, sockErr := os.Stat(updates.Socket)
 		data.Install = data.Newer && rpmErr == nil && sockErr == nil && socket.Mode()&os.ModeSocket != 0
 	}

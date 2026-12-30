@@ -34,6 +34,7 @@ type EmployeeRef struct {
 	Primary bool   `json:"primary,omitempty"`
 }
 type EmployeeInput struct {
+	EmployeeID   string        `json:"employeeId,omitempty"`
 	Scenario     string        `json:"scenario"`
 	Login        string        `json:"login"`
 	UserID       string        `json:"userId,omitempty"`
@@ -494,6 +495,38 @@ func (s *EmployeeService) recordSnapshot(ctx context.Context, r *employeeRecord)
 	}
 	return snap, nil
 }
+
+// ResolveStaffID requires a unique visible directory match for existing staff.
+// A new hire may use an explicit login or a stable numeric staff ID.
+func (s *EmployeeService) ResolveStaffID(ctx context.Context, id, login string, join bool) (string, error) {
+	if id == "" {
+		return login, nil
+	}
+	if len([]rune(id)) > 16 || strings.IndexFunc(id, unicode.IsControl) >= 0 || strings.TrimSpace(id) != id {
+		return "", ErrEmployeeInput
+	}
+	entries, e := s.ldap.Search(ctx, ldapproto.SearchOptions{Filter: "(&(objectCategory=person)(objectClass=user)(employeeID=" + ldap.EscapeFilter(id) + "))", Attributes: []string{"sAMAccountName"}, MaxEntries: 2})
+	if e != nil {
+		return "", e
+	}
+	if join && len(entries) == 0 {
+		if login == "" {
+			if strings.Trim(id, "0123456789") != "" {
+				return "", errors.New("Укажите login для нечислового employeeID")
+			}
+			login = "e" + id
+		}
+		return login, nil
+	}
+	if !join && len(entries) == 1 {
+		name := entries[0].GetEqualFoldAttributeValue("sAMAccountName")
+		if name != "" && (login == "" || strings.EqualFold(name, login)) {
+			return name, nil
+		}
+	}
+	return "", errors.New("Проверьте уникальность employeeID и соответствие логина в каталоге")
+}
+
 func (s *EmployeeService) Preview(ctx context.Context, in EmployeeInput, actor EmployeeActor) (out *EmployeePlan, err error) {
 	unlock, e := s.lock()
 	if e != nil {
@@ -501,6 +534,9 @@ func (s *EmployeeService) Preview(ctx context.Context, in EmployeeInput, actor E
 	}
 	defer unlock()
 	if e = s.normalize(ctx, &in, true); e != nil {
+		return nil, e
+	}
+	if _, e = s.ResolveStaffID(ctx, in.EmployeeID, in.Login, in.Scenario == "join"); e != nil {
 		return nil, e
 	}
 	r := &employeeRecord{Version: 1, BaseDN: s.ldap.BaseDN(), Plan: EmployeePlan{ID: strings.ReplaceAll(uuid.NewString(), "-", ""), Scenario: in.Scenario, Input: in, State: "ready", Created: time.Now().UTC(), Actor: actor.Name, Notices: []string{"Изменения выполняются по шагам, а не одной транзакцией. После ошибки успешные шаги сохраняются; продолжение требует нового просмотра плана."}}}

@@ -88,14 +88,14 @@ func TestFullBackupStartAndStatusWorkWithoutLDAP(t *testing.T) {
 		t.Fatal(err)
 	}
 	live := &BackupLiveVerification{DCStarted: true, UserLogin: true, InvalidPasswordRejected: true, SYSVOLRead: true, KerberosTGT: true, KerberosLDAP: true, KerberosSYSVOL: true, Authentication: "temporary-user-ntlm-and-kerberos", SYSVOLPath: "example.com/Policies/default/GPT.INI"}
-	receipt := BackupRestoreReceipt{ID: r.ID, SHA256: job.SHA256, PlanRevision: r.PlanRevision, Kind: fullBackupRestoreKind, Status: "verified", Finished: time.Now(), Live: live}
+	receipt := BackupRestoreReceipt{ID: r.ID, SHA256: job.SHA256, PlanRevision: r.PlanRevision, Kind: fullBackupRestoreKind, Status: "verified", Started: job.Finished.Add(-time.Minute), Finished: job.Finished, Live: live}
 	if err = createBackupJSON(jobs, r.ID+"/restore.json", receipt); err != nil {
 		t.Fatal(err)
 	}
 	// A retry must read the same durable job, not launch another worker. LDAP
 	// is deliberately nil, modelling the selected DC being stopped.
 	out, err := svc.Start(context.Background(), r.ID, r.PlanRevision, "test", "")
-	if err != nil || !out.RestoreVerified {
+	if err != nil || !out.RestoreVerified || out.RehearsalSeconds == nil || *out.RehearsalSeconds != 60 {
 		t.Fatalf("start replay: %+v %v", out, err)
 	}
 	out, err = svc.Status(context.Background(), r.ID)

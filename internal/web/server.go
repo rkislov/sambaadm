@@ -165,6 +165,7 @@ func (s *Server) buildRouter() chi.Router {
 	}
 
 	r.Get("/healthz", s.handleHealthz)
+	r.Get("/inventory/ansible", s.ansibleFeed)
 	if s.cfg.Server.Metrics {
 		r.Handle("/metrics", promhttp.Handler())
 		r.Get("/metrics/domain", s.domainMetrics)

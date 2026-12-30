@@ -127,19 +127,47 @@ func (s *UserService) AllMemberships(ctx context.Context, login string) ([]UserG
 	for _, g := range groups {
 		seen[strings.ToLower(g.DN)] = true
 		if g.Primary {
-			filter += chain(g.DN)
+			filter += chain(g.DN) + "(distinguishedName=" + ldap.EscapeFilter(g.DN) + ")"
 		}
 	}
-	entries, err := s.ldap.Search(ctx, ldapproto.SearchOptions{Filter: "(&(objectClass=group)" + filter + "))", Attributes: []string{"sAMAccountName"}})
+	entries, err := s.ldap.Search(ctx, ldapproto.SearchOptions{Filter: "(&(objectClass=group)" + filter + "))", Attributes: []string{"sAMAccountName", "memberOf"}})
 	if err != nil {
 		return nil, err
 	}
+	parents := map[string][]string{}
 	for _, e := range entries {
+		parents[strings.ToLower(e.DN)] = e.GetEqualFoldAttributeValues("memberOf")
 		if !seen[strings.ToLower(e.DN)] {
 			groups = append(groups, UserGroup{DN: e.DN, Name: e.GetEqualFoldAttributeValue("sAMAccountName"), Nested: true})
 		}
 	}
+	membershipPaths(groups, parents)
 	return groups, nil
+}
+
+// Breadth first from direct and primary groups. Never infer an unreadable link.
+func membershipPaths(groups []UserGroup, parents map[string][]string) {
+	index := map[string]int{}
+	var queue []int
+	for i, g := range groups {
+		index[strings.ToLower(g.DN)] = i
+		if !g.Nested {
+			groups[i].Path = g.Name
+			queue = append(queue, i)
+		}
+	}
+	for len(queue) > 0 {
+		g := groups[queue[0]]
+		queue = queue[1:]
+		for _, dn := range parents[strings.ToLower(g.DN)] {
+			i, ok := index[strings.ToLower(dn)]
+			if !ok || groups[i].Path != "" || groups[i].Name == "" || len(g.Path) > 4096 {
+				continue
+			}
+			groups[i].Path = g.Path + " → " + groups[i].Name
+			queue = append(queue, i)
+		}
+	}
 }
 
 // Recheck eligibility at confirmation time, before the existing bulk workflow

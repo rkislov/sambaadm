@@ -88,12 +88,14 @@ type DomainPeer struct {
 	TokenEnv string `mapstructure:"token_env"`
 }
 type ArchiveTarget struct {
-	RetentionDays int    `mapstructure:"retention_days"`
-	Directory     string `mapstructure:"directory"`
-	Endpoint      string `mapstructure:"endpoint"`
-	Bucket        string `mapstructure:"bucket"`
-	AccessEnv     string `mapstructure:"access_env"`
-	SecretEnv     string `mapstructure:"secret_env"`
+	RetentionWeeks  int    `mapstructure:"retention_weeks"`
+	RetentionMonths int    `mapstructure:"retention_months"`
+	RetentionDays   int    `mapstructure:"retention_days"`
+	Directory       string `mapstructure:"directory"`
+	Endpoint        string `mapstructure:"endpoint"`
+	Bucket          string `mapstructure:"bucket"`
+	AccessEnv       string `mapstructure:"access_env"`
+	SecretEnv       string `mapstructure:"secret_env"`
 }
 type TLSMonitor struct {
 	Name     string `mapstructure:"name"`

@@ -75,6 +75,22 @@ func promoteMonitor(ctx context.Context, db *opsdb.Store, dir string) error {
 	if m.Settings.Days < 1 || m.Settings.Days > 365 {
 		return errOperation
 	}
+	var enabled bool
+	_, err = db.Get(ctx, "standby", "checkUpdates", &enabled)
+	if errors.Is(err, sql.ErrNoRows) {
+		st, e := os.Lstat(filepath.Join(dir, "check-updates.enabled"))
+		if e != nil && !os.IsNotExist(e) || e == nil && !st.Mode().IsRegular() {
+			return errOperation
+		}
+		enabled = e == nil
+		_, err = db.Put(ctx, "standby", "checkUpdates", "", time.Now(), enabled)
+	}
+	if err != nil {
+		return err
+	}
+	if err = setUpdateFlag(dir, enabled); err != nil {
+		return err
+	}
 	return saveHAJSON(path, m)
 }
 

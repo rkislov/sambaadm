@@ -123,6 +123,65 @@ const path = require('node:path');
       await button('Получить CSV через тестовый шлюз 1С').waitFor();
       await capture(page.locator('#control-body > section').filter({hasText:'Проверить файл'}),'domain-people');
     }
+    const nodes=['dc01.example.com','dc02.example.com','rodc.example.com'].map((dns,i)=>({dns,ntds:'CN='+dns,rodc:i===2}));
+    const roles=[{role:'RIDMaster',owner:nodes[0].ntds}];
+    await page.route('**/api/v1/control/map',r=>r.fulfill({json:{At:new Date().toISOString(),Roles:roles,Nodes:nodes.map(n=>({
+      Node:n.dns,LDAP:true,LDAPS:true,DNS:true,Kerberos:true,Replication:'healthy'
+    }))}}));
+    await page.route('**/api/v1/domain/fsmo',r=>r.fulfill({json:roles}));
+    await page.route('**/api/v1/sites/controllers',r=>r.fulfill({json:nodes}));
+    let transferred;
+    await page.route('**/api/v1/domain/fsmo/transfer',r=>{
+      transferred=r.request().postDataJSON();return r.fulfill({json:{status:'transferred'}});
+    });
+    await page.goto(PANEL_URL+'/control/map');
+    await page.getByText('Передача роли FSMO',{exact:true}).click();
+    await button('Проверить владельца и кандидатов').click();
+    const candidate=page.getByLabel('Новый владелец',{exact:false}).first();
+    await candidate.selectOption(nodes[1].dns);
+    assert.equal(await candidate.locator('option').count(),2);
+    await page.getByLabel('Введите DNS-имя нового владельца для подтверждения').fill(nodes[1].dns);
+    await button('Передать роль').click();
+    await page.getByText('Передача подтверждена',{exact:false}).waitFor();
+    assert.deepEqual(transferred,{role:'RIDMaster',targetDC:nodes[1].dns});
+    await page.route('**/api/v1/control/score' , route=>route.fulfill({json:[{Data:{
+      At:new Date().toISOString(),Score:80,Checked:100,Possible:100,Computers:176,Covered:174,
+      Findings:[{Name:'Нет актуального срока LAPS',Weight:12,Objects:['pc01.example.com','pc02.example.com'],Advice:'Проверьте применение политики'},
+        {Name:'Устаревшие протоколы',Weight:8,Objects:['dc02.example.com · NTLMv1'],Advice:'Сверьте события входа'}]
+    }}]}));
+    await page.goto(PANEL_URL + '/control/score');
+    await page.getByRole('checkbox',{name:/Нет актуального срока LAPS/}).check();
+    await page.getByText('Оценка после устранения выбранных рисков · 92 / 100').waitFor();
+    if(gallery)await page.locator('main').screenshot({path:path.join(gallery,'assessment-preview.png')});
+    await page.goto(PANEL_URL + '/control/exchange');
+    await button('Скачать Ansible JSON').waitFor();
+    await page.getByLabel('Отчёт windows-inventory.ps1').setInputFiles({
+      name:'pc.json', mimeType:'application/json',buffer:Buffer.from(JSON.stringify({Node:'win01.example.com',OS:'Windows 11',Model:'Lab PC',CPU:'x86_64',At:new Date().toISOString()}))
+    });
+    await button('Загрузить отчёт').click();
+    await button('Открыть отчёт').click();
+    await page.getByText('Оборудование и программы').waitFor();
+    if(gallery)await page.locator('main').screenshot({path:path.join(gallery,'inventory-exchange.png')});
+    const matches=await page.request.get(PANEL_URL + '/api/v1/infra-search?term=win01');
+    assert.ok((await matches.json()).Items.some(item=>item.Kind==='Windows' && item.Title==='win01.example.com'));
+    await page.route('**/api/v1/control/history?*',route=>route.fulfill({json:{
+      Days:30,Driver:'SQLite',Rows:Array.from({length:13},(_,i)=>({
+        At:new Date().toISOString(), Data:{Node:'dc01',Partner:'dc02',Partition:'domain-'+i,AgeSeconds:30}
+      }))
+    }}));
+    await page.goto(PANEL_URL + '/control/history');
+    await page.locator('#control-tools select').first().selectOption('partition');
+    await button('Показать').click();
+    await button('Следующие графики').waitFor();
+    assert.equal(await page.locator('#control-body canvas').count(),12);
+    await button('Следующие графики').click();
+    assert.equal(await page.locator('#control-body canvas').count(),1);
+    await button('Предыдущие графики').click();
+    assert.equal(await page.locator('#control-body canvas').count(),12);
+    await page.unroute('**/api/v1/control/history?*');
+    await page.getByLabel('Поиск в архивах с меткой домена').check();
+    await button('Показать').click();
+    await page.getByText(/Архив домена · для нового поиска/).waitFor();
     await page.route('**/test-widgets',route=>route.fulfill({contentType:'text/html',body:
        '<html lang="ru"><meta name="preferences" content="test"><main class="dashboard-home"><section id="dashboard-services"></section><section id="domain-dashboard"></section></main><script src="/static/js/preferences.js"></script></html>'}));
     await page.goto(PANEL_URL + '/test-widgets');
@@ -134,6 +193,9 @@ const path = require('node:path');
     await page.locator('.my-settings summary').click();
     await page.locator('[data-widget=dashboard-services]').dragTo(page.locator('[data-widget=domain-dashboard]'));
     assert.equal(await first(),'dashboard-services');
+    await page.locator('[data-widget=dashboard-services] select').selectOption('70');
+    await page.reload();
+    assert.ok(await page.locator('#dashboard-services.widget-small').count());
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

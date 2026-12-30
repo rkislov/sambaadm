@@ -17,8 +17,8 @@ echo "Testing $branch"
  /tests/monitoring.test -test.v
  /tests/agent.test -test.run TestWorkstation -test.v
  /tests/config.test -test.run "Test(EnterpriseWebConfig|FactorEnrollmentValidation|WebArchiveAndTimeValidation)" -test.v
- /tests/service.test -test.run "Test(Workstation|Fleet|Assessment|UserSecurityDashboard)" -test.v
- /tests/opsdb.test -test.run "^TestStoreIsolationAndArchive$/^store$" -test.v
+ /tests/service.test -test.run "Test(FullBackup|Workstation|Fleet|Assessment|UserSecurityDashboard)" -test.v
+ /tests/opsdb.test -test.run "^TestStoreIsolationAndArchive(Damage)?$/^store$" -test.v
  /tests/web.test -test.run "Test(Roadmap|MonitoringIntegrations|ControlMetrics|Enterprise|CertificateRollout|ControlAccess|ControlRecords|ControlSchedule|ControlImport|LockoutReport|Offhours|FactorReplay|ArchiveReadback|ExternalCSR|RuleProjection|ApprovalBoundaries)" -test.v
- /tests/updates.test -test.run "Test(SignedManifest|OfflinePackages)" -test.v'
+ /tests/updates.test -test.run "Test(SignedManifest|ReleaseDownload|OfflinePackages)" -test.v'
 done

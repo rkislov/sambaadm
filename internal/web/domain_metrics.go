@@ -18,6 +18,7 @@ type nodeMetrics struct {
 	CertificateDays, DriftSeconds                   *float64
 }
 type domainMetricsReport struct {
+	Fleet          map[string]int `json:"Fleet,omitempty"`
 	Domain         string
 	At             time.Time
 	Nodes          []nodeMetrics
@@ -69,6 +70,11 @@ func (s *Server) metricsReport(ctx context.Context) (domainMetricsReport, error)
 		x := intFlag(len(hashes) == 1)
 		m.SYSVOL = &x
 	}
+	if len(s.cfg.Server.Workstations) > 0 {
+		if db, err := s.db(ctx); err == nil {
+			m.Fleet, _ = fleetMetrics(ctx, db, s.cfg.Server.Workstations, time.Now())
+		}
+	}
 	return m, nil
 }
 
@@ -114,6 +120,11 @@ func (s *Server) domainMetrics(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "sambaadm_%s{%s} %v\n", key, labels, value)
 	}
 	metric("snapshot_timestamp_seconds", "", m.At.Unix())
+	for _, key := range []string{"configured", "unavailable", "stale", "unknown", "updates", "reboot", "low_disk", "policy_failure"} {
+		if val, ok := m.Fleet[key]; ok {
+			metric("workstations_"+key, "", val)
+		}
+	}
 	if m.Locked != nil {
 		metric("locked_users", "", *m.Locked)
 	}

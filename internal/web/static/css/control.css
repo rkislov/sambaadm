@@ -121,3 +121,19 @@
   overflow-wrap: anywhere;
   text-align: left;
 }
+
+[data-control] .risk-forecast {
+  display:block;
+  margin:1rem 0 .4rem;
+  font-weight:700;
+  font-size:1.15rem;
+}
+[data-control="score"] .user-security-tools label {
+  display:flex;
+  align-items:center;
+  gap:.5rem;
+}
+[data-control="score"] .user-security-tools input[type="checkbox"] {
+  order:-1;
+  flex:none;
+}

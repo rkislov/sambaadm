@@ -46,6 +46,23 @@
   const home = main.classList.contains('dashboard-home');
   if (home) {
     prefs.hidden = prefs.hidden || {};
+    prefs.widths = prefs.widths || {};
+    const preset=el('select');
+    preset.setAttribute('aria-label',t('Рабочее место','Workspace'));
+    preset.add(new Option(t('Рабочее место','Workspace'),''));
+    preset.add(new Option(t('Поддержка','Help desk'),'help'));
+    preset.add(new Option(t('Безопасность','Security'),'security'));
+    preset.add(new Option(t('Эксплуатация','Operations'),'ops'));
+    preset.add(new Option(t('Все виджеты','All widgets'),'all'));
+    preset.onchange=()=>{
+      if(!preset.value)return;
+      const orders={help:['domain-dashboard','dashboard-security'],security:['dashboard-security','dashboard-domain-details'],ops:['dashboard-services','dashboard-domain-details','domain-dashboard'],all:[]};
+      prefs.order=orders[preset.value];
+      prefs.hidden=Object.fromEntries(choices.map(([id])=>[id,!!prefs.order.length&&!prefs.order.includes(id)]));
+      prefs.widths={};
+      save();location.reload();
+    };
+    panel.append(preset);
     const choices = [
       ['dashboard-services', t('Службы', 'Services')],
       ['domain-dashboard', t('Сводка', 'Summary')],
@@ -101,12 +118,22 @@
         };
         return b;
       };
+      const size=el('select');
+      size.setAttribute('aria-label',title+t(' · Ширина',' · Width'));
+      for(const width of ['100','85','70'])size.add(new Option(width+'%',width));
+      size.value=prefs.widths[id]||'100';
+      const resize=()=>{
+        n.classList.toggle('widget-medium',size.value==='85');
+        n.classList.toggle('widget-small',size.value==='70');
+      };
+      size.onchange=()=>{prefs.widths[id]=size.value;resize();save();};
+      resize();
       list.append(row);
       row.append(
         toggle(title, !prefs.hidden[id], (v) => {
           prefs.hidden[id] = !v;
           n.classList.toggle('widget-hidden', !v);
-        }), move(true), move(false),
+        }), move(true), move(false), size,
       );
     }
     arrange();

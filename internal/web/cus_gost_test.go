@@ -110,6 +110,15 @@ func TestRoadmapCUS(t *testing.T) {
 		t.Fatal("revoked")
 	}
 	publish(false)
+	job.Issuer = "LAB"
+	if _, e := cusRequests(t.Context(), job, ca, states); e == nil {
+		t.Fatal("unconfigured issuer")
+	}
+	t.Setenv("SAMBAADM_CUS_GOST_ISSUERS", "LAB,SECOND")
+	for _, key := range []string{"API", "NODES", "CRL"} {
+		t.Setenv("SAMBAADM_CUS_GOST_LAB_"+key, os.Getenv("SAMBAADM_CUS_GOST_"+key))
+		t.Setenv("SAMBAADM_CUS_GOST_"+key, "")
+	}
 	issued, e := cusRequests(t.Context(), job, ca, states)
 	if e != nil || importIssued(job, ca, issued) != nil || job.Status != "planned" {
 		t.Fatal(e, states)

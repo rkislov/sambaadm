@@ -132,5 +132,45 @@ func (s *Server) infraSearch(w http.ResponseWriter, r *http.Request) {
 			add("SMB", sh.Name, "/shares")
 		}
 	}
-	writeJSON(w, 200, map[string]any{"Items": out, "Partial": partial})
+	if db, e := s.db(ctx); e == nil {
+		for _, kind := range []string{"device", "clientCert", "incident", "windowsInventory", "job"} {
+			if len(out) >= 50 {
+				partial = true
+				break
+			}
+			if kind == "windowsInventory" {
+				ids, e := db.IDs(ctx, kind)
+				for _, id := range ids {
+					add("Windows", id, "/control/exchange")
+					if len(out) >= 50 {
+						break
+					}
+				}
+				partial = partial || e != nil
+				continue
+			}
+			rows, e := records(ctx, db, kind, 501)
+			partial = partial || e != nil || len(rows) > 500
+			for _, row := range rows[:min(len(rows), 500)] {
+				var v struct{ Node, Serial, Name, OS, Model, Message, Label, Status string }
+				if json.Unmarshal(row.Data, &v) != nil {
+					partial = true
+					continue
+				}
+				switch kind {
+				case "device":
+					add("Linux", strings.Join([]string{v.Node, v.Serial, v.OS, v.Model}, " · "), "/control/fleet")
+				case "clientCert":
+					add("Сертификат", v.Name+" · "+v.Serial, "/control/pki")
+				case "incident":
+					add("Инцидент", v.Message, "/control/incidents")
+				case "job":
+					add("Задание", v.Label+" · "+v.Status, "/control/history")
+				}
+			}
+		}
+	} else {
+		partial = true
+	}
+	writeJSON(w, 200, map[string]any{"Items": out, "Partial": partial || len(out) >= 50})
 }

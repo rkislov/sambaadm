@@ -50,8 +50,8 @@ func TestHelperUpdateSelection(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if data, err := s.previousHelper(ctx, "v0.62.0", "x86_64"); err != nil || string(data) != "cached" {
-		t.Fatal("offline package unavailable", err)
+	if _, err := s.previousHelper(ctx, "v0.62.0", "x86_64"); err == nil {
+		t.Fatal("unverified cache entry accepted")
 	}
 }
 

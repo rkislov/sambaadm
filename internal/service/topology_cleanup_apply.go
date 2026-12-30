@@ -32,6 +32,7 @@ func (v *BackupLiveVerification) verified() bool {
 }
 
 type BackupRestoreReceipt struct {
+	Started      time.Time               `json:"started,omitempty"`
 	Live         *BackupLiveVerification `json:"live,omitempty"`
 	Kind         string                  `json:"kind"`
 	ID           string                  `json:"id"`

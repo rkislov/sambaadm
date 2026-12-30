@@ -269,6 +269,16 @@
         (f.Objects || []).join(', '),
         f.Advice,
       ]);
+      const forecast=el('output');
+      forecast.className='risk-forecast';
+      const risks=a.Findings.filter(f=>f.Objects?.length);
+      const review=risks.map(f=>field(f.Name+' · '+f.Objects.length,'checkbox'));
+      const update=()=>{
+        const remaining=risks.reduce((total,f,i)=>total+(review[i].checked?0:f.Weight),0);
+        forecast.textContent='Оценка после устранения выбранных рисков · '+Math.floor((a.Checked-remaining)*100/a.Checked)+' / 100';
+      };
+      review.forEach(x=>x.onchange=update);
+      if(a.Checked)update();
       body.replaceChildren(
         cards({
           Оценка: a.Checked ? a.Score + ' / 100' : '—',
@@ -285,6 +295,7 @@
           exportsFor(a, [headers, ...rows]),
           table(headers, rows),
         ),
+        ...(review.length&&a.Checked?[card('Предварительная оценка',el('p','Отметьте полностью устранённые риски. Расчёт использует тот же набор проверок и ничего не меняет в домене.'),group(...review.map(x=>x.box)),forecast,link('Посмотреть инциденты','/control/incidents'))]:[]),
       );
     };
     tools.replaceChildren(
@@ -325,8 +336,8 @@
           ),
         Группы: () =>
           table(
-            ['Группа', 'Членство', 'DN'],
-            p.Groups?.map((g) => [g.name, g.primary ? 'Основная' : g.nested ? 'Вложенное' : 'Прямое', g.dn]),
+            ['Группа', 'Членство', 'Путь от прямой или основной группы', 'DN'],
+            p.Groups?.map((g) => [g.name, g.primary ? 'Основная' : g.nested ? 'Вложенное' : 'Прямое', g.path || 'Нет данных', g.dn]),
           ),
         'Входы по DC': () =>
           table(
@@ -407,6 +418,8 @@
         ['offboard', 'Увольнение'],
         ['handoff','Передать доступ к ресурсам'],
       ]),
+      revoke=field('После немедленного увольнения отозвать перечисленные клиентские сертификаты через шлюз УЦ','checkbox'),
+      reconcile=field('При переводе снять прямые группы из server.job_resources вне новой должности','checkbox'),
       homes=field('Домашние папки · создать при приёме, переместить в закрытый архив при увольнении','checkbox'),
       file = field('Файл CSV или XLSX', 'file'),
       label = field('Название шаблона'),
@@ -424,7 +437,7 @@
         b.Rows?.map((r) => [
           r.Login,
           r.Error || r.Home || r.Plan?.error || r.Plan?.state,
-          details('Шаги и изменения', r.Plan),
+          group(details('Шаги и изменения',r.Plan), ...(r.Certificates||[]).map(c=>el('p',(c.Revoked?'Отозван':b.ID?'К отзыву':'Отзыв не подтверждён')+' · '+c.Serial+' · '+c.ID))),
         ]) || b.Bulk?.items?.map((r) => [r.login, r.state, r.message]);
       result.replaceChildren(
         card(
@@ -433,7 +446,7 @@
           table(['Логин', 'Статус', 'Подробности'], rows),
         ),
       );
-      if (b.ID && b.Rows?.length && b.Rows.every((r) => r.Plan?.scenario === 'offboard')) {
+      if (b.ID && !b.RevokeCertificates && b.Rows?.length && b.Rows.every((r) => r.Plan?.scenario === 'offboard')) {
         const at = field('Отложить увольнение до (не более 30 суток)', 'datetime-local');
         result.append(
           group(
@@ -455,7 +468,7 @@
             'Подтвердить план',
             async () => {
               if (confirm('Выполнить показанные операции? Изменения выполняются последовательно.'))
-                show(await api({ Action: 'apply', Homes: !!b.HomeNode, ID: b.ID, Confirm: true }));
+                show(await api({ Action: 'apply', RevokeCertificates:!!b.RevokeCertificates, Homes: !!b.HomeNode, ID: b.ID, Confirm: true }));
             },
             true,
           ),
@@ -474,7 +487,7 @@
           binary += String.fromCharCode(...bytes.subarray(i, i + 16384));
         show(
           await api({
-            Action: 'preview',Homes:homes.checked,
+            Action: 'preview',Homes:homes.checked,Reconcile:reconcile.checked,RevokeCertificates:revoke.checked,
             Kind: kind.value,
             Template: defaults(),
             File: btoa(binary),
@@ -511,7 +524,8 @@
         'При приёме учётные записи остаются отключёнными. Перед включением задайте пользователю новый пароль.',
       ),
       el('p','При передаче доступа укажите в login получателя, в copyFrom — источник. Копируются только прямые группы из server.job_resources. Доступ источника сохраняется до отдельного отзыва.'),
-      homes.box,group(preset.box, remove),
+      el('p','Можно указать employeeID вместо логина. При приёме из номера 0012 получится e0012. Для существующего сотрудника требуется одно совпадение в каталоге.'),
+      homes.box,reconcile.box,revoke.box,group(preset.box, remove),
       group(...Object.values(fields).map((x) => x.box)),
       group(label.box, save),
       group(
@@ -520,18 +534,25 @@
         preview,
         button('Загрузить из кадровой системы', async () => {
           result.replaceChildren();
-          show(await api({ Action: 'inbox', Homes:homes.checked, Kind: kind.value, Template: defaults() }));
+          show(await api({ Action: 'inbox', Homes:homes.checked, Reconcile:reconcile.checked,RevokeCertificates:revoke.checked, Kind: kind.value, Template: defaults() }));
         }),
         button('Получить CSV через тестовый шлюз 1С', async () => {
           result.replaceChildren();
-          show(await api({Action:'hr-api',Homes:homes.checked,Kind:kind.value,Template:defaults()}));
+          show(await api({Action:'hr-api',Homes:homes.checked,Reconcile:reconcile.checked,RevokeCertificates:revoke.checked,Kind:kind.value,Template:defaults()}));
         }),
         button('Образец CSV', () =>
-          download('login;displayName;department;title;mail;ou;copyFrom\r\nexample;Пример;ИТ;;;;\r\n', 'csv'),
+          download('login;employeeID;displayName;department;title;mail;ou;copyFrom\r\nexample;;Пример;ИТ;;;;\r\n', 'csv'),
         ),
       ),
     );
-    form.oninput = () => result.replaceChildren();
+    function options(){
+ revoke.box.hidden=kind.value!=='offboard'||readOnly;
+ reconcile.box.hidden=kind.value!=='transfer';
+ if(revoke.box.hidden)revoke.checked=false;
+ if(reconcile.box.hidden)reconcile.checked=false;
+ }
+ options();kind.onchange=options;
+ form.oninput = () => result.replaceChildren();
     const pending = await api({ Action: 'pending' });
     body.replaceChildren(
       ...((pending || []).length
@@ -734,9 +755,57 @@
       ),
     );
   }
+  async function exchange() {
+    const data=await api();
+    const search=field('Поиск по узлам','search'), list=el('div'), detail=el('div');
+    const windows=field('Отчёт windows-inventory.ps1','file'), proxmox=field('JSON cluster/resources из Proxmox','file');
+    const text=async f=>{
+      if(!f.files[0]||f.files[0].size>1000000)throw Error('Выберите JSON до 1 МБ');
+      return f.files[0].text();
+    };
+    const exportGLPI=(id,kind)=>button('Скачать GLPI',async()=>{
+      const record=await api({Action:'glpi',ID:id,Kind:kind});
+      download(JSON.stringify(record,null,2),'json');
+    });
+    let matches={};
+    const draw=()=>{
+      const q=search.value.toLowerCase();
+      const names=data.Hosts.filter(n=>n.includes(q));
+      list.replaceChildren(el('p','Найдено узлов · '+names.length+' · показаны первые 250'),table(
+        ['Узел','Proxmox','Обмен'],names.slice(0,250).map(n=>[
+          n,matches[n]?.map(v=>[v.Node,v.Type,v.VMID,v.Status].join(' · ')).join(', '),
+          group(exportGLPI(n,'linux'),button('Создать в Zabbix',async()=>{
+            if(!confirm('Создать узел '+n+' с настроенными группой и шаблоном в Zabbix?'))return;
+            await api({Action:'zabbix',ID:n,Confirm:true});await exchange();msg('Zabbix подтвердил создание узла '+n);
+          }))
+        ])));
+      const reports=(data.Windows || []).filter(n=>n.includes(q));
+      detail.replaceChildren(table(['Импорт Windows','Действия'],reports.slice(0,250).map(n=>[
+        n,group(exportGLPI(n,'windows'),button('Открыть отчёт',async()=>{
+          const d=await api({Action:'readWindows',ID:n});
+          detail.replaceChildren(card(n,button('К списку',draw),el('p',[date(d.At),d.OS,d.Model,d.CPU].join(' · ')),details('Оборудование и программы',d)));
+        }))
+      ])));
+    };
+    search.oninput=draw;
+    tools.replaceChildren(search.box,button('Скачать Ansible JSON',()=>download(JSON.stringify(data.Ansible,null,2),'json')),link('Компьютеры','/control/fleet'));
+    body.replaceChildren(
+      card('Настроенные узлы',el('p','Ansible использует только список настроенных узлов. Для GLPI нужен успешный опрос. В Zabbix заранее выберите группу и шаблон без обязательного интерфейса в настройках сервера.'),group(proxmox.box,button('Сопоставить ВМ',async()=>{
+         matches=await api({Action:'proxmox',File:await text(proxmox)});draw();
+         msg('Сопоставлено узлов · '+Object.keys(matches).length);
+      })),list),
+      card('Инвентаризация Windows',el('p','Отчёт хранится отдельно от управляемых узлов. Загружайте только проверенные файлы.'),group(windows.box,button('Загрузить отчёт',async()=>{
+        const File=await text(windows);
+        if(!confirm('Сохранить отчёт для '+JSON.parse(File).Node+' с заменой предыдущей версии?'))return;
+        await api({Action:'windows',File,Confirm:true});await exchange();
+      })),detail),
+      card('Последние операции Zabbix',table(['Когда','Кто','Узел','Результат'],(data.History||[]).map(r=>[date(r.At),r.Data.Actor,r.Data.Node,r.Data.OK?'Создан':'Проверьте в Zabbix']))));
+    draw();
+  }
   async function timeline() {
     const kind = field('Раздел', [
       ['sample', 'Нагрузка DC'],
+      ['partition','Репликация по разделам'],
       ['score', 'Оценка'],
       ['event', 'События'],
       ['job', 'Задания'],
@@ -751,44 +820,55 @@
     const from = field('С', 'datetime-local'),
       until = field('По', 'datetime-local'),
       q = field('Поиск', 'search'),
-      metric = field('График', ['CPU', 'Memory', 'Disk', 'Drift', 'Score']),
+      archive = field('Поиск в архивах с меткой домена', 'checkbox'),
+      metric = field('График', ['CPU', 'Memory', 'Disk', 'Drift', 'Score', ['AgeSeconds','С момента репликации, с'], ['Failures','Ошибки репликации']]),
       node = field('Узел', [['', 'Все']]);
     async function load() {
       const p = new URLSearchParams({ kind: kind.value });
       if (from.value) p.set('from', new Date(from.value).toISOString());
       if (until.value) p.set('until', new Date(until.value).toISOString());
+      if (archive.checked) {
+        p.set('archive', '1');
+        p.set('term', q.value.trim());
+      }
+      const loadedKind = kind.value;
       const data = await api(null, '?' + p);
       node.length = 1;
       for (const name of new Set(data.Rows.map((r) => r.Data.Node).filter(Boolean)))
         node.add(new Option(name, name));
-      metric.value = kind.value === 'score' ? 'Score' : 'CPU';
-      function draw() {
+      metric.value = loadedKind === 'score' ? 'Score' : loadedKind === 'partition' ? 'AgeSeconds' : 'CPU';
+      function draw(offset = 0) {
         const rows = data.Rows.filter(
           (r) =>
             (!node.value || r.Data.Node === node.value) &&
-            JSON.stringify(r.Data).toLowerCase().includes(q.value.toLowerCase()),
+            (data.Archive || JSON.stringify(r.Data).toLowerCase().includes(q.value.toLowerCase())),
         );
         body.replaceChildren(
           el(
             'p',
-            data.Driver +
-              ' · хранение ' +
-              data.Days +
-              ' дн. · ' +
+            (data.Archive ? 'Архив домена · для нового поиска нажмите «Показать» · ' : data.Driver + ' · хранение ' + data.Days + ' дн. · ') +
               rows.length +
               ' записей' +
-              (data.Truncated ? ' · показаны только 10 000 последних, сузьте период' : ''),
+              (data.Truncated ? ' · неполная выборка, сузьте период или уточните поиск' : ''),
           ),
         );
         const series = new Map();
         for (const r of rows) {
           const v = r.Data[metric.value],
-            k = r.Data.Node || 'Домен';
+            k = loadedKind==='partition'?[r.Data.Node,r.Data.Partner,r.Data.Direction,r.Data.Partition].join(' · '):r.Data.Node || 'Домен';
           if (typeof v !== 'number') continue;
           if (!series.has(k)) series.set(k, []);
           series.get(k).push([Date.parse(r.At), v]);
         }
-        for (const [name, points] of series) {
+        const limit = 12;
+        if (series.size > limit) {
+          const prev = button('Предыдущие графики', () => draw(offset - limit));
+          const next = button('Следующие графики', () => draw(offset + limit));
+          prev.disabled = offset === 0;
+          next.disabled = offset + limit >= series.size;
+          body.append(group(prev, el('span', 'Графики ' + (offset+1) + '–' + Math.min(offset+limit,series.size) + ' из ' + series.size), next));
+        }
+        for (const [name, points] of Array.from(series).slice(offset, offset+limit)) {
           const chart = el('canvas');
           chart.width = 1080;
           chart.height = 220;
@@ -813,7 +893,7 @@
             card(
               name +
                 ' · ' +
-                metric.value +
+                metric.selectedOptions[0].textContent +
                 ' · ' +
                 Math.min(...ys).toFixed(1) +
                 ' … ' +
@@ -839,13 +919,15 @@
         if (rows.length > 500)
           body.append(el('p', 'В таблице первые 500 строк. В файл попадёт вся выбранная выборка.'));
       }
-      q.oninput = metric.onchange = node.onchange = draw;
+      q.oninput = data.Archive ? () => msg('Нажмите «Показать» для нового поиска в архиве') : () => draw();
+      metric.onchange = node.onchange = () => draw();
       draw();
     }
     tools.replaceChildren(
       kind.box,
       from.box,
       until.box,
+      ...(!readOnly ? [archive.box] : []),
       readButton('Показать', load, true),
       q.box,
       node.box,
@@ -892,6 +974,13 @@
         details('Сертификаты в AD', p.Certificates || p.CertificateWarning || 'Нет данных'),
         details('Запрещённое ПО по инвентаризации',d.Forbidden||[]),
         details('Модель GPO и причины фильтрации', p.Model || 'Модель недоступна'),
+        ...(v?.GPResult && p.Model?.sections ? [details('Сверка модели с gpresult',group(
+          el('p','Сопоставление по GUID в тексте отчёта. Упоминание само по себе не подтверждает применение. Проверьте раздел отчёта и фильтры.'),
+          table(['Политика','Связь','Модель','GUID в gpresult'],p.Model.sections.flatMap(section=>(section.links||[]).map(l=>{
+            const id=(l.guid||'').replace(/[{}]/g,'').toLowerCase();
+            return [l.name,l.enabled?'Включена':'Выключена',l.reason||'—',!id?'Нет GUID':v.GPResult.toLowerCase().includes(id)?'Найден':'Не найден'];
+          })))
+        ))]:[]),
       );
       if (v)
         c.append(
@@ -1177,12 +1266,12 @@
       const k = action.value;
       target.box.hidden = !data.Options[k];
       target.length = 0;
-      const names={'usb-hide':'Скрывать USB-накопители в UDisks','usb-restore':'Снять ограничение UDisks','wheel-add':'Добавить локального пользователя в wheel','wheel-remove':'Удалить локального пользователя из wheel'};
+      const names={'remove-smartmontools':'Удалить smartmontools','remove-zabbix-agent':'Удалить zabbix-agent','remove-cups-client':'Удалить cups-client','usb-hide':'Скрывать USB-накопители в UDisks','usb-restore':'Снять ограничение UDisks','wheel-add':'Добавить локального пользователя в wheel','wheel-remove':'Удалить локального пользователя из wheel'};
       for (const name of data.Options[k] || []) target.add(new Option(names[name]||name, name));
       target.onchange=()=>{
         if(k!=='station')return;
-        value.box.hidden=!target.value.startsWith('wheel-');
-        value.placeholder='Локальный логин, разрешённый на станции';
+        value.box.hidden=!target.value.startsWith('wheel-') && target.value!=='usb-hide';
+        value.placeholder=target.value==='usb-hide'?'Исключения VID:PID, например 1234:abcd,0123:4567':'Локальный логин, разрешённый на станции';
         value.value='';
       };
       op.box.hidden = k !== 'service';
@@ -1448,6 +1537,65 @@
       }),
     );
   }
+  function roleWizard(snapshot) {
+    const role = field('Роль FSMO', snapshot.Roles.map(r => r.role));
+    const box = el('div');
+    const read = async path => {
+      const response = await fetch('/api/v1/' + path, {cache:'no-store'});
+      if (!response.ok) throw Error('Не удалось получить сведения из каталога');
+      return response.json();
+    };
+    role.onchange = () => box.replaceChildren();
+    const start = button('Проверить владельца и кандидатов',async () => {
+      box.replaceChildren();
+      const selected = role.value;
+      const [roles, nodes] = await Promise.all([read('domain/fsmo'),read('sites/controllers')]);
+      if (role.value !== selected) return;
+      const owner = roles.find(r=>r.role===selected)?.owner;
+      const source = nodes.find(n=>n.ntds && n.ntds.toLowerCase()===owner?.toLowerCase());
+      if (!source?.dns) throw Error('Владелец не сопоставлен с контроллером. Проверьте LDAP и репликацию.');
+      const candidates = nodes.filter(n=>!n.rodc && n.dns && n.ntds && n!==source);
+      const target = field('Новый владелец', [['','Выберите RWDC'],...candidates.map(n=>[n.dns,n.dns])]);
+      const checks = el('div');
+      box.append(el('p','Текущий владелец · '+source.dns),target.box,checks);
+      if (!candidates.length) checks.append(el('p','Других доступных для выбора RWDC нет.'));
+      target.onchange = () => {
+        checks.replaceChildren();
+        const dest = target.value;
+        if (!dest) return;
+        const pair = [source.dns,dest].map(dns=>snapshot.Nodes?.find(n=>n.Node.toLowerCase()===dns.toLowerCase()));
+        const fresh = () => Date.now() >= Date.parse(snapshot.At) && Date.now()-Date.parse(snapshot.At)<900000;
+        const healthy = n => n?.LDAP && n.LDAPS && n.DNS && n.Kerberos && n.Replication==='healthy';
+        checks.append(table(['Узел','Репликация','DNS','LDAP','LDAPS','Kerberos'],pair.map((n,i)=>[
+          [source.dns,dest][i],n?.Replication,...['DNS','LDAP','LDAPS','Kerberos'].map(k=>n?.[k]?'OK':'Нет подтверждения')
+        ])));
+        if (!fresh() || !pair.every(healthy)) {
+          checks.append(el('p','Проверьте оба контроллера и обновите снимок. Для мастера нужен успешный опрос за последние 15 минут.'));
+          return;
+        }
+        const typed=field('Введите DNS-имя нового владельца для подтверждения');
+        const transfer=button('Передать роль',async()=>{
+          if(typed.value.trim().toLowerCase()!==dest.toLowerCase())throw Error('Проверьте имя нового владельца');
+          const current = await read('domain/fsmo');
+          if (!fresh()||selected!==role.value||dest!==target.value||current.find(r=>r.role===selected)?.owner!==owner)
+            throw Error('Состояние изменилось. Повторите проверку.');
+          if(!confirm('Передать '+selected+' с '+source.dns+' на '+dest+'?'))return;
+          transfer.disabled=true;
+          const response=await fetch('/api/v1/domain/fsmo/transfer',{
+            method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':document.querySelector('meta[name=csrf-token]').content},
+            body:JSON.stringify({role:selected,targetDC:dest})
+          });
+          const reply=await response.json();
+          if(!response.ok||reply.status!=='transferred') throw Error(reply.error||'Сверьте владельца в каталоге перед повтором.');
+          box.replaceChildren(el('p','Передача подтверждена целевым контроллером. Обновите карту после репликации.'));
+        });
+        checks.append(group(typed.box,transfer));
+      };
+    });
+    const panel=el('div');
+    panel.append(group(role.box,start),box);
+    return details('Передача роли FSMO',panel);
+  }
   async function map() {
     const d = await api(),
       search = field('Контроллер, сайт или партнёр', 'text'),
@@ -1480,16 +1628,18 @@
                 Helper: n.Helper,
                 SYSVOL: n.SYSVOL,
               }),
+              details('Ответ DNS · LDAP SRV', n.SRV || 'Нет данных'),
               el('h3', 'Партнёры репликации'),
               n.Links?.length
                 ? table(
-                    ['Источник', 'Получатель', 'Раздел', 'Состояние', 'Последний успех'],
+                    ['Источник', 'Получатель', 'Раздел', 'Состояние', 'Последний успех', 'Прошло, мин', 'Ошибок подряд'],
                     n.Links.map((l) => [
                       l.direction === 'outbound' ? n.Node : l.partner,
                       l.direction === 'outbound' ? l.partner : n.Node,
                       l.partition,
                       l.resultDescription || l.health,
                       l.lastSuccess || '—',
+                      Date.parse(d.At)>=Date.parse(l.lastSuccess)?Math.floor((Date.parse(d.At)-Date.parse(l.lastSuccess))/60000):'—', l.failures,
                     ]),
                   )
                 : el('p', n.Partners?.join(' · ') || 'Нет сведений'),
@@ -1542,6 +1692,7 @@
     body.replaceChildren(
       el('p', 'Последняя проверка · ' + date(d.At)),
       ...(d.Warnings || []).map((w) => el('p', w)),
+      ...(!readOnly && d.Roles?.length ? [roleWizard(d)] : []),
       clusters,
       detail,
       card('Последние события и изменения прав', user.box, events),
@@ -1807,7 +1958,7 @@
           j.ID,
           'Домен · ' + j.Node,
           j.Status,
-          j.Verified ? 'Восстановление проверено' : 'Без подтверждения',
+          j.Verified ? 'Восстановление проверено' + (j.RehearsalSeconds!=null?' · '+j.RehearsalSeconds+' с':'') : 'Без подтверждения',
         ]),
       ]
         .filter((r) => r[0].startsWith(period.value))
@@ -1827,8 +1978,9 @@
     body.replaceChildren(
       cards({
         'Восстановление подтверждено': certified ? date(certified.At) : 'Нет данных',
+        'Возраст проверенной копии, ч': certified && Date.parse(certified.At)<=Date.now()? Math.floor((Date.now()-Date.parse(certified.At))/3600000):'—',
         'Проверено полных копий': jobs.filter((j) => j.Verified).length,
-        'Ротация архива': d.Retention ? d.Retention + ' дн.' : 'Отключена',
+        'Ротация архива': d.Retention ? d.Retention + ' дн. · ' + d.Weeks + ' нед. · ' + d.Months + ' мес.' : 'Отключена',
       }),
       el(
         'p',
@@ -1840,8 +1992,8 @@
       card(
         'Проверенные внешние копии',
         table(
-          ['Дата', 'Локальная копия', 'SHA-256'],
-          (d.Receipts || []).map((r) => [date(r.At), r.Data.Backup, r.Data.Hash]),
+          ['Дата', 'Локальная копия', 'Период хранения', 'SHA-256'],
+          (d.Receipts || []).map((r) => [date(r.At), r.Data.Backup, d.Protected?.[r.ID] || 'Общий срок', r.Data.Hash]),
         ),
       ),
     );
@@ -1874,7 +2026,8 @@
           }),
       ),
     );
-    if (!d.External || readOnly) return;
+    if (readOnly || (!d.External && !d.Issuers?.length)) return;
+    if(d.External){
     const type = field('Объект',[['user','Пользователь'],['computer','Компьютер']]),
       name = field('Логин или полное DNS-имя компьютера'),
       request = field('Подписанный запрос CSR в PEM','file'),
@@ -1885,7 +2038,14 @@
       clients.replaceChildren(table(['Имя','Тип','Серийный номер','Действует до','Операции'],(certs||[]).map(r=>{
         const c = r.Data;
         const buttons = group(button('Скачать PEM',()=>download(c.PEM,'pem')));
-        if (c.Revoked.startsWith('0001')) buttons.append(button('Отозвать',async()=>{
+        if(d.OCSP && c.Revoked.startsWith('0001')){
+          const status=el('output');
+          buttons.append(button('Статус OCSP',async()=>{
+            status.textContent='';
+            status.textContent=await api({Action:'ocsp',ID:r.ID,Revision:r.Revision,Confirm:true});
+          }),status);
+        }
+        if (c.Revoked.startsWith('0001')) buttons.append(button('Отозвать' ,async()=>{
           if(!confirm('Передать тестовому шлюзу запрос на отзыв сертификата '+c.Name+' № '+c.Serial+'?'))return;
           await api({Action:'revoke',ID:r.ID,Revision:r.Revision,Confirm:true});
           await loadClients();
@@ -1913,6 +2073,7 @@
       el('p','Нужны HTTPS, LDAPS и действующий объект AD. В запросе укажите только CN с точным именем, без расширений. Назначение сертификата — clientAuth. Закрытый ключ остаётся на устройстве.'),
       group(type.box,name.box,request.box),group(button('Запросить через шлюз',()=>issue('issue')),signed.box,button('Зарегистрировать из файла',()=>issue('register'))),
       button('Последние 250 сертификатов',loadClients),clients));
+    }
     const rollout = async (input) => {
       const r = await fetch(
         '/api/v1/certificates/rollouts',
@@ -1931,15 +2092,16 @@
       if (!r.ok) throw Error(result.error || 'Ошибка подготовки');
       return result;
     };
+    const issuer=field('Издатель LDAPS',[...(d.External?[[ '', 'Основной УЦ']]:[]),...(d.Issuers||[])]);
     const box = card(
-      'Корпоративный УЦ',
+      'Корпоративный УЦ',issuer.box,
       el(
         'p',
         'Запросы создаются на самих контроллерах. Подпишите их в течение часа и загрузите отдельный PEM для каждого DC.',
       ),
       button('Подготовить CSR на всех DC', async () => {
         if (!confirm('Сформировать новые запросы на каждом контроллере?')) return;
-        const job = await rollout({ action: 'plan', external: true });
+        const job = await rollout({ action: 'plan', external: true,issuer:issuer.value });
         if (job.status !== 'awaiting-ca') throw Error('Проверьте журнал развёртывания LDAPS');
         await pki();
       }),
@@ -1948,8 +2110,9 @@
     for (const j of (await rollout()) || []) {
       if (j.status !== 'awaiting-ca' || Date.now() - Date.parse(j.created) > 3600000) continue;
       const inputs = new Map();
-      const panel = card(date(j.created) + ' · ' + j.actor);
+      const panel = card(date(j.created) + ' · ' + j.actor + ' · ' + (j.issuer || 'Основной УЦ'));
       for (const n of j.nodes) {
+        if(j.issuer){panel.append(el('p',n.node));continue;}
         const file = field('Ответ УЦ для ' + n.node, 'file');
         inputs.set(n.node, file);
         const a = link(
@@ -1959,7 +2122,7 @@
         a.download = n.node + '.csr';
         panel.append(group(a, file.box));
       }
-      if (d.CUS) {
+      if (d.CUS || j.issuer) {
         const queue=el('div');
         panel.append(button('ЦУС-ГОСТ · отправить или проверить заявки',async()=>{
           if (!confirm('Передать публичные CSR этих контроллеров в очередь ЦУС-ГОСТ? При повторной проверке используется тот же запрос.')) return;
@@ -1973,6 +2136,7 @@
           queue.replaceChildren(table(['Узел','Состояние заявки'],Object.entries(state.states).map(([name,value])=>[name,names[value]||value])));
         }),queue);
       }
+      if (j.issuer) { box.append(panel); continue; }
       panel.append(
         button('Отправить CSR через шлюз УЦ',async()=>{
           if (!confirm('Отправить запросы всех узлов в настроенный УЦ для выпуска сертификатов?')) return;
@@ -2087,6 +2251,7 @@
       person,
       people,
       automation,
+      exchange,
       history: timeline,
       roles,
       fleet,

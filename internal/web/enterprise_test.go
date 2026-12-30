@@ -253,6 +253,22 @@ func TestEnterpriseRevocation(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	responder := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "POST" || r.Header.Get("Content-Type") != "application/ocsp-request" {
+			w.WriteHeader(400)
+			return
+		}
+		w.Header().Set("Content-Type", "application/ocsp-response")
+		w.Write(resp)
+	}))
+	defer responder.Close()
+	prev := http.DefaultTransport
+	http.DefaultTransport = responder.Client().Transport
+	defer func() { http.DefaultTransport = prev }()
+	t.Setenv("SAMBAADM_OCSP_URL", responder.URL)
+	if status, e := checkClientOCSP(t.Context(), c, ca); e != nil || status != "Отозван по OCSP" {
+		t.Fatal(e, status)
+	}
 	if status := revocation(cfg, c, ca, resp, now); status != "Отозван по CRL · Отозван по OCSP" {
 		t.Fatal(status)
 	}

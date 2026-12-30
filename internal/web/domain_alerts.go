@@ -3,6 +3,7 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -50,7 +51,10 @@ func (s *Server) validateChannels(settings monitorSettings) error {
 			if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 				return errors.New("Задайте SAMBAADM_WEBHOOK_URL с HTTPS")
 			}
-		case "syslog", "zabbix", "cef":
+		case "syslog", "zabbix", "cef", "cef-tls", "json-tls":
+			if name == "cef-tls" || name == "json-tls" {
+				name = "syslog_tls"
+			}
 			if name == "cef" {
 				name = "syslog"
 			}
@@ -131,6 +135,21 @@ func (s *Server) sendDomainAlert(parent context.Context, cfg monitorSettings, na
 		}
 		defer res.Body.Close()
 		return res.StatusCode >= 200 && res.StatusCode < 300
+	case "cef-tls", "json-tls":
+		addr := os.Getenv("SAMBAADM_SYSLOG_TLS_ADDR")
+		d := tls.Dialer{Config: &tls.Config{MinVersion: tls.VersionTLS12}}
+		conn, e := d.DialContext(ctx, "tcp", addr)
+		if e != nil {
+			return false
+		}
+		defer conn.Close()
+		deadline, _ := ctx.Deadline()
+		if conn.SetDeadline(deadline) != nil {
+			return false
+		}
+		frame := alertFrame(name, message, at)
+		n, e := io.WriteString(conn, frame)
+		return e == nil && n == len(frame)
 	case "syslog", "zabbix", "cef":
 		cef := name == "cef"
 		if cef {
@@ -176,4 +195,16 @@ func zabbixAlert(conn io.ReadWriter, host, message string) bool {
 	}
 	var response struct{ Response, Info string }
 	return json.NewDecoder(io.LimitReader(conn, int64(n))).Decode(&response) == nil && response.Response == "success" && strings.HasPrefix(response.Info, "processed: 1; failed: 0;")
+}
+
+func alertFrame(name, message string, at time.Time) string {
+	stamp := at.UTC().Format(time.RFC3339)
+	data, _ := json.Marshal(map[string]string{"time": stamp, "message": message})
+	payload := string(data)
+	if name == "cef-tls" {
+		safe := strings.NewReplacer("\\", "\\\\", "=", "\\=", "\n", "\\n", "\r", "\\r").Replace(message)
+		payload = "CEF:0|sambaadm|Domain|1|domain|Domain alert|5|msg=" + safe
+	}
+	frame := "<132>1 " + stamp + " - sambaadm - DOMAIN - " + payload
+	return fmt.Sprintf("%d %s", len(frame), frame)
 }

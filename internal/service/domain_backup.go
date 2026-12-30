@@ -33,7 +33,8 @@ type DomainBackupRequest struct {
 	Plan         *CleanupPlan `json:"plan,omitempty"`
 }
 type DomainBackupJob struct {
-	Format string `json:"format,omitempty"`
+	RehearsalSeconds *int64 `json:"rehearsalSeconds,omitempty"`
+	Format           string `json:"format,omitempty"`
 	DomainBackupRequest
 	Status           string                  `json:"status"`
 	Started          time.Time               `json:"started,omitempty"`
@@ -318,12 +319,17 @@ func localBackupStatus(ctx context.Context, root *os.Root, id string) (*DomainBa
 	// Restore evidence is a separate private worker receipt bound to exact archive
 	// bytes and plan; never trust the status boolean supplied by the worker alone.
 	job.RestoreVerified = false
+	job.RehearsalSeconds = nil
 	job.LiveVerification = nil
 	var receipt BackupRestoreReceipt
 	if err := readBackupJSON(root, id+"/restore.json", &receipt); err == nil {
 		job.RestoreVerified = receipt.ID == id && receipt.SHA256 == job.SHA256 && receipt.PlanRevision == request.PlanRevision && receipt.Status == "verified" && receipt.Kind == expectedBackupRestoreKind(request) && !receipt.Finished.IsZero() && receipt.Live.verified()
 		if job.RestoreVerified {
 			job.LiveVerification = receipt.Live
+			if !receipt.Started.IsZero() && !receipt.Finished.Before(receipt.Started) {
+				seconds := int64(receipt.Finished.Sub(receipt.Started).Seconds())
+				job.RehearsalSeconds = &seconds
+			}
 		}
 	} else if !os.IsNotExist(err) {
 		return nil, err

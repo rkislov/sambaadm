@@ -44,3 +44,31 @@ func TestWorkstationPolicies(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkstationUSBExceptions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rule")
+	for _, v := range []string{"abcd", "ffff:11x1", "ffff:1111,", "ffff:1111\\n"} {
+		if usbRules(v) != "" {
+			t.Fatal(v)
+		}
+	}
+	_, apply, err := usbPolicyWithExceptions(path, true, "1234:ABcd,0001:0002")
+	if err != nil || apply() != nil {
+		t.Fatal(err)
+	}
+	b, e := os.ReadFile(path)
+	if e != nil || string(b) != usbRules("0001:0002,1234:abcd") {
+		t.Fatal(string(b), e)
+	}
+	_, restore, e := usbPolicy(path, false)
+	if e != nil || restore() != nil {
+		t.Fatal(e)
+	}
+}
+func TestAssessmentMembershipPaths(t *testing.T) {
+	groups := []UserGroup{{DN: "a", Name: "A", Primary: true}, {DN: "b", Name: "B", Nested: true}, {DN: "c", Name: "C", Nested: true}, {DN: "d", Name: "D", Nested: true}}
+	membershipPaths(groups, map[string][]string{"a": {"B"}, "b": {"a", "c"}, "c": {"b"}})
+	if groups[2].Path != "A → B → C" || groups[3].Path != "" {
+		t.Fatal(groups)
+	}
+}

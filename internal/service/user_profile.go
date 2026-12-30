@@ -121,6 +121,7 @@ func (s *UserService) Update(ctx context.Context, login string, in UpdateUserInp
 }
 
 type UserGroup struct {
+	Path    string `json:"path,omitempty"`
 	Nested  bool   `json:"nested,omitempty"`
 	DN      string `json:"dn"`
 	Name    string `json:"name"`
