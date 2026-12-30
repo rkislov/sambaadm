@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"crypto/subtle"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -46,11 +45,17 @@ func (s *Server) ansibleFeed(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, s.ansibleList())
 }
 
+type computerPolicy struct {
+	Name, ID, Status string
+	Version          uint32
+}
+
 type windowsInventory struct {
-	Node, OS, Vendor, Model, Serial, CPU string
-	RAM                                  uint64
-	At                                   time.Time
-	Disks, Network, Packages             []string
+	Node, OS, Vendor, Model, Serial, CPU, Source string
+	Policies                                     []computerPolicy
+	RAM                                          uint64
+	At                                           time.Time
+	Disks, Network, Packages                     []string
 }
 
 func parseWindows(raw string, now time.Time) (windowsInventory, error) {
@@ -59,6 +64,15 @@ func parseWindows(raw string, now time.Time) (windowsInventory, error) {
 		return item, errOperation
 	}
 	item.Node = strings.ToLower(item.Node)
+	item.Source = "file"
+	if len(item.Policies) > 1024 {
+		return item, errOperation
+	}
+	for _, p := range item.Policies {
+		if len(p.Name) > 512 || len(p.ID) > 512 || strings.TrimSpace(p.Name) == "" || strings.ContainsAny(p.Name+p.ID, "\r\n\x00") || !slices.Contains([]string{"applied", "disabled", "denied", "filtered", "unknown"}, p.Status) {
+			return item, errOperation
+		}
+	}
 	for _, list := range [][]string{{item.OS, item.Vendor, item.Model, item.Serial, item.CPU}, item.Disks, item.Network, item.Packages} {
 		for _, v := range list {
 			if len(v) > 512 || strings.ContainsAny(v, "\r\n\x00") {
@@ -137,8 +151,19 @@ func (s *Server) exchange(ctx context.Context, db *opsdb.Store, in controlInput,
 		if e != nil {
 			return nil, e
 		}
-		win, e := db.IDs(ctx, "windowsInventory")
-		return map[string]any{"Hosts": hosts, "Windows": win, "History": history, "Ansible": s.ansibleList()}, e
+		win, e := db.Index(ctx, "windowsInventory")
+		if e != nil {
+			return nil, e
+		}
+		agents, e := db.Index(ctx, windowsAgentKind)
+		names := make([]string, 0, len(win))
+		for name := range win {
+			names = append(names, name)
+		}
+		slices.Sort(names)
+		return map[string]any{"Hosts": hosts, "Windows": names, "Received": win, "Agents": agents, "History": history, "Ansible": s.ansibleList()}, e
+	case "issueWindows", "revokeWindows":
+		return changeWindowsAgent(ctx, db, in)
 	case "proxmox":
 		return proxmoxMatches(in.File, hosts)
 	case "windows":
@@ -146,16 +171,7 @@ func (s *Server) exchange(ctx context.Context, db *opsdb.Store, in controlInput,
 		if e != nil || !in.Confirm {
 			return nil, errOperation
 		}
-		var previous struct{ At time.Time }
-		rev, err := db.Get(ctx, "windowsInventory", item.Node, &previous)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return nil, err
-		}
-		if !item.At.After(previous.At) {
-			return nil, errors.New("Уже загружен отчёт Windows за это время или более новый")
-		}
-		_, e = db.Put(ctx, "windowsInventory", item.Node, rev, now, item)
-		return item, e
+		return item, saveWindows(ctx, db, item, now)
 	case "readWindows":
 		var item windowsInventory
 		_, e := db.Get(ctx, "windowsInventory", in.ID, &item)

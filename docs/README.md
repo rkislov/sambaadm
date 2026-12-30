@@ -1,5 +1,6 @@
 # Документация sambaadm
 
+- [v0.71.0 · регулярные отчёты Windows и политики компьютера](windows-inventory.md) · [DRS и порты в Grafana](control.md#drs-и-порты-контроллеров)
 - [v0.70.0 · проверка обновлений, инвентаризация, кадровые планы и резервирование](infrastructure-next.md)
 
 - [Отчёты, ЦУС-ГОСТ, Linux и кадровые операции в v0.69.0](domain-management.md) · [Описание релиза](releases/v0.69.0.md)

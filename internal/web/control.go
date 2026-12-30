@@ -150,7 +150,7 @@ func (s *Server) controlAPI(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	switch section {
 	case "exchange":
-		if !auth.CanAdmin(sessionFrom(r).Role) || input.Action == "zabbix" && r.TLS == nil {
+		if !auth.CanAdmin(sessionFrom(r).Role) || (input.Action == "zabbix" || input.Action == "issueWindows" || input.Action == "revokeWindows") && r.TLS == nil {
 			err = errOperation
 			break
 		}

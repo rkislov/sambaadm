@@ -255,3 +255,28 @@ func (s *Store) WalkIDs(ctx context.Context, kind string, from, until time.Time,
 	}
 	return rows.Err()
 }
+
+// Index returns only timestamps and CAS revisions, without reading large
+// reports or exposing credentials in inventory listings.
+func (s *Store) Index(ctx context.Context, kind string) (map[string]IndexEntry, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id,stamp,rev FROM sambaadm_ops WHERE realm=$1 AND kind=$2", s.realm, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := map[string]IndexEntry{}
+	for rows.Next() {
+		var id, rev string
+		var stamp int64
+		if err := rows.Scan(&id, &stamp, &rev); err != nil {
+			return nil, err
+		}
+		result[id] = IndexEntry{time.UnixMilli(stamp).UTC(), rev}
+	}
+	return result, rows.Err()
+}
+
+type IndexEntry struct {
+	At       time.Time
+	Revision string
+}

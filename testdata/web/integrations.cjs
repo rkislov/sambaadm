@@ -155,13 +155,35 @@ const path = require('node:path');
     if(gallery)await page.locator('main').screenshot({path:path.join(gallery,'assessment-preview.png')});
     await page.goto(PANEL_URL + '/control/exchange');
     await button('Скачать Ansible JSON').waitFor();
+    await page.getByLabel('DNS-имя станции Windows').fill('win01.example.com');
+    await button('Выпустить токен').click();
+    const stationToken = page.getByLabel(/Одноразовый показ токена/);
+    const originalToken = await stationToken.inputValue();
+    assert.equal(originalToken.length,64);
+    await button('Скрыть токен').click();
+    await button('Заменить токен').click();
+    assert.notEqual(await stationToken.inputValue(),originalToken);
+    await button('Отозвать').click();
+    await page.getByText('Ручной импорт JSON').click();
     await page.getByLabel('Отчёт windows-inventory.ps1').setInputFiles({
-      name:'pc.json', mimeType:'application/json',buffer:Buffer.from(JSON.stringify({Node:'win01.example.com',OS:'Windows 11',Model:'Lab PC',CPU:'x86_64',At:new Date().toISOString()}))
+      name:'pc.json', mimeType:'application/json',buffer:Buffer.from(JSON.stringify({Node:'win01.example.com',OS:'Windows 11',Model:'ThinkCentre M90',CPU:'Core i5',RAM:17179869184,At:new Date().toISOString(),
+        Policies:[{Name:'Базовые настройки',ID:'Baseline',Status:'applied',Version:12},
+          {Name:'Сетевые принтеры',ID:'Printers',Status:'applied',Version:6},
+          {Name:'Удалённая работа',ID:'Remote',Status:'filtered',Version:3}],
+        Packages:['7-Zip 24.09','LibreOffice 25.2','Mozilla Firefox ESR 140']}))
     });
     await button('Загрузить отчёт').click();
     await button('Открыть отчёт').click();
     await page.getByText('Оборудование и программы').waitFor();
-    if(gallery)await page.locator('main').screenshot({path:path.join(gallery,'inventory-exchange.png')});
+    if(gallery)await page.locator('section.setup-card').filter({hasText:'Инвентаризация Windows'}).screenshot({path:path.join(gallery,'windows-rsop.png')});
+    const filter=page.getByLabel('Найти политику или программу');
+    await filter.fill('сетевые');
+    assert.equal(await page.getByText('Базовые настройки',{exact:true}).count(),0);
+    await page.getByText('Сетевые принтеры',{exact:true}).waitFor();
+    await filter.fill('Firefox');
+    await page.getByText('Mozilla Firefox ESR 140',{exact:true}).waitFor();
+    await button('К списку').click();
+    await page.getByText('Получен',{exact:true}).waitFor();
     const matches=await page.request.get(PANEL_URL + '/api/v1/infra-search?term=win01');
     assert.ok((await matches.json()).Items.some(item=>item.Kind==='Windows' && item.Title==='win01.example.com'));
     await page.route('**/api/v1/control/history?*',route=>route.fulfill({json:{

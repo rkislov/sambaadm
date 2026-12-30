@@ -755,7 +755,7 @@
       ),
     );
   }
-  async function exchange() {
+  async function exchange(issued = null) {
     const data=await api();
     const search=field('Поиск по узлам','search'), list=el('div'), detail=el('div');
     const windows=field('Отчёт windows-inventory.ps1','file'), proxmox=field('JSON cluster/resources из Proxmox','file');
@@ -767,6 +767,50 @@
       const record=await api({Action:'glpi',ID:id,Kind:kind});
       download(JSON.stringify(record,null,2),'json');
     });
+    const station=field('DNS-имя станции Windows'), secret=el('div');
+    station.placeholder='win01.example.org';
+    const agents=data.Agents, received=data.Received;
+    const stations=[...new Set([...data.Windows,...Object.keys(agents)])].sort();
+    const secure=location.protocol==='https:';
+    const issue=async (ID,Revision='')=>{
+      if(!ID)throw Error('Введите полное DNS-имя станции');
+      if(!confirm((Revision?'Заменить токен для ':'Выпустить токен для ')+ID+'?'))return;
+      const key=await api({Action:'issueWindows',ID,Revision,Confirm:true});
+      await exchange(key);
+    };
+    if(issued?.Token){
+      const token=field('Одноразовый показ токена для '+issued.Node,'text',issued.Token);
+      token.readOnly=true;
+      token.autocomplete='off';
+      secret.append(token.box,el('p','Скопируйте токен в запрос PowerShell. После закрытия его можно только заменить.'),
+        el('code','.\\windows-inventory.ps1 -Register '+location.origin),
+        button('Скрыть токен',()=>secret.replaceChildren()));
+    }
+    const showWindows=async n=>{
+      const d=await api({Action:'readWindows',ID:n});
+      const policies=d.Policies||[], packages=d.Packages||[];
+      const status={applied:'Применена',disabled:'Отключена',denied:'Нет доступа',filtered:'Исключена фильтром',unknown:'Неизвестно'};
+      const filter=field('Найти политику или программу','search'),results=el('div');
+      const render=()=>{
+        const q=filter.value.trim().toLowerCase();
+        const rows=policies.filter(p=>[p.Name,p.ID,status[p.Status]].join(' ').toLowerCase().includes(q))
+          .map(p=>[p.Name,status[p.Status],p.Version,p.ID]);
+        const found=packages.filter(p=>p.toLowerCase().includes(q));
+        results.replaceChildren(el('h3','Политики компьютера · RSoP'),
+          !d.Policies?el('p','Нет данных RSoP. Проверьте права на чтение и версию сборщика.'):
+          rows.length?table(['Политика','Результат','Версия','Идентификатор'],rows):el('p','Политик в выборке нет'),
+          el('h3','Установленные программы · '+found.length),
+          found.length?table(['Название и версия'],found.map(p=>[p])):el('p','Программ в выборке нет'));
+      };
+      filter.oninput=render;
+      render();
+      detail.replaceChildren(group(button('К списку',draw),el('h3',n),exportGLPI(n,'windows')),
+        el('p',[date(d.At),d.Source==='agent'?'Агент':'Файл',d.OS,d.Model,d.CPU].filter(Boolean).join(' · ')),
+        cards({'Память':d.RAM?(d.RAM/2**30).toFixed(1)+' ГиБ':'—','Программ':packages.length,
+          'Политик применено':d.Policies?policies.filter(p=>p.Status==='applied').length:'—',
+          'Исключено фильтром':d.Policies?policies.filter(p=>p.Status==='filtered').length:'—'}),
+        filter.box,results,details('Оборудование и программы',d));
+    };
     let matches={};
     const draw=()=>{
       const q=search.value.toLowerCase();
@@ -779,26 +823,41 @@
             await api({Action:'zabbix',ID:n,Confirm:true});await exchange();msg('Zabbix подтвердил создание узла '+n);
           }))
         ])));
-      const reports=(data.Windows || []).filter(n=>n.includes(q));
-      detail.replaceChildren(table(['Импорт Windows','Действия'],reports.slice(0,250).map(n=>[
-        n,group(exportGLPI(n,'windows'),button('Открыть отчёт',async()=>{
-          const d=await api({Action:'readWindows',ID:n});
-          detail.replaceChildren(card(n,button('К списку',draw),el('p',[date(d.At),d.OS,d.Model,d.CPU].join(' · ')),details('Оборудование и программы',d)));
-        }))
-      ])));
+      const reports=stations.filter(n=>n.includes(q));
+      const rows=reports.map(n=>{
+        const at=received[n]?.At;
+        const state=!at?'Нет отчёта':Date.now()-Date.parse(at)>48*3600000?'Старше 48 ч':'Получен';
+        return [n,state,date(at),agents[n]?'Выдан':'Нет'];
+      });
+      const headers=['Станция','Отчёт','Получен панелью','Токен'];
+      detail.replaceChildren(group(el('p','Станций · '+rows.length+(rows.length>250?' · показаны первые 250':'')),
+          exportsFor(rows.map(row=>Object.fromEntries(headers.map((h,i)=>[h,row[i]]))),[headers,...rows])),
+        table([...headers,'Действия'],rows.slice(0,250).map(row=>{
+          const n=row[0],rev=agents[n]?.Revision,actions=group();
+          if(received[n])actions.append(button('Открыть отчёт',()=>showWindows(n),true));
+          if(secure)actions.append(button(rev?'Заменить токен':'Выдать токен',()=>issue(n,rev)));
+          if(secure&&rev)actions.append(button('Отозвать',async()=>{
+            if(!confirm('Прекратить приём отчётов агента '+n+'?'))return;
+            await api({Action:'revokeWindows',ID:n,Revision:rev,Confirm:true});await exchange();
+          }));
+          return [...row,actions];
+        })));
     };
     search.oninput=draw;
     tools.replaceChildren(search.box,button('Скачать Ansible JSON',()=>download(JSON.stringify(data.Ansible,null,2),'json')),link('Компьютеры','/control/fleet'));
     body.replaceChildren(
+      card('Инвентаризация Windows',
+        el('p','Токен разрешает только отправку отчётов одной станции. Импорт не добавляет компьютер в список управляемых узлов.'),
+        secure?group(station.box,button('Выпустить токен',()=>issue(station.value.trim()))):el('p','Для управления токенами откройте панель по HTTPS.'),
+        secret,details('Ручной импорт JSON',group(windows.box,button('Загрузить отчёт',async()=>{
+          const File=await text(windows);
+          if(!confirm('Сохранить отчёт для '+JSON.parse(File).Node+' с заменой предыдущей версии?'))return;
+          await api({Action:'windows',File,Confirm:true});await exchange();
+        }))),detail),
       card('Настроенные узлы',el('p','Ansible использует только список настроенных узлов. Для GLPI нужен успешный опрос. В Zabbix заранее выберите группу и шаблон без обязательного интерфейса в настройках сервера.'),group(proxmox.box,button('Сопоставить ВМ',async()=>{
          matches=await api({Action:'proxmox',File:await text(proxmox)});draw();
          msg('Сопоставлено узлов · '+Object.keys(matches).length);
       })),list),
-      card('Инвентаризация Windows',el('p','Отчёт хранится отдельно от управляемых узлов. Загружайте только проверенные файлы.'),group(windows.box,button('Загрузить отчёт',async()=>{
-        const File=await text(windows);
-        if(!confirm('Сохранить отчёт для '+JSON.parse(File).Node+' с заменой предыдущей версии?'))return;
-        await api({Action:'windows',File,Confirm:true});await exchange();
-      })),detail),
       card('Последние операции Zabbix',table(['Когда','Кто','Узел','Результат'],(data.History||[]).map(r=>[date(r.At),r.Data.Actor,r.Data.Node,r.Data.OK?'Создан':'Проверьте в Zabbix']))));
     draw();
   }

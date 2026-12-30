@@ -1,0 +1,49 @@
+# Exercise the release script on Windows PowerShell, without joining a domain,
+# creating any scheduled tasks or contacting a panel.
+$ErrorActionPreference = 'Stop'
+Import-Module ScheduledTasks
+$collector = Join-Path $PSScriptRoot '..\..\deploy\inventory\windows-inventory.ps1'
+$env:LOCALAPPDATA = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
+$null = New-Item -ItemType Directory -Path $env:LOCALAPPDATA
+$path = Join-Path $env:LOCALAPPDATA 'report.json'
+function Get-CimInstance {
+    param($ClassName,$Namespace,$Filter,$ErrorAction)
+    switch ($ClassName) {
+        'Win32_ComputerSystem' { [pscustomobject]@{ DNSHostName='PC01'; Domain='LAB.EXAMPLE'; PartOfDomain=$true; TotalPhysicalMemory=8GB } }
+        'Win32_OperatingSystem' { [pscustomobject]@{ Caption='Windows 11' } }
+        'RSOP_GPO' {
+            if ($global:smokeunavailable) { throw 'no access' }
+            foreach ($state in 'applied','denied','disabled','filtered') {
+                [pscustomobject]@{ id=$state; name=$state; version=3; enabled=$state -ne 'disabled'; filterAllowed=$state -ne 'filtered'; accessDenied=$state -eq 'denied' }
+            }
+        }
+    }
+}
+function Get-ItemProperty { param($Path,$ErrorAction) [pscustomobject]@{ DisplayName='Test App'; DisplayVersion='1.0' } }
+function Read-Host { param($Prompt,[switch]$AsSecureString) ConvertTo-SecureString ('a'*64) -AsPlainText -Force }
+function Invoke-WebRequest {
+    param([switch]$UseBasicParsing,$Uri,$Method,$Headers,$Body,$ContentType,$MaximumRedirection,$TimeoutSec)
+    if ($Uri -cne 'https://panel.example/inventory/windows/pc01.lab.example' -or
+        $Headers.Authorization -cne ('Bearer '+('a'*64)) -or $Method -ne 'Post' -or $MaximumRedirection -ne 0) { throw 'Unexpected request' }
+    $report = [Text.Encoding]::UTF8.GetString($Body) | ConvertFrom-Json
+    if ($report.Node -cne 'pc01.lab.example' -or $report.Policies.Count -ne 4) { throw 'Invalid payload' }
+    $global:smokecount++
+}
+function Register-ScheduledTask {
+    param($TaskName,$Action,$Trigger,$Principal,$Settings,[switch]$Force)
+    if ($Action.Arguments -notlike '* -Send' -or $Action.Arguments.Contains(('a'*64))) { throw 'Unsafe task' }
+    $global:smokeregistered = $true
+}
+$global:smokecount=0
+$global:smokeunavailable=$true
+& $collector -OutputPath $path
+$local = Get-Content $path -Raw | ConvertFrom-Json
+if ($null -ne $local.Policies -or $local.Packages[0] -ne 'Test App 1.0') { throw 'Legacy file export failed' }
+$global:smokeunavailable=$false
+& $collector -OutputPath $path
+$local = Get-Content $path -Raw | ConvertFrom-Json
+if (($local.Policies.Status -join ',') -ne 'applied,denied,disabled,filtered') { throw 'Policy classification failed' }
+& $collector -Register https://panel.example
+if (-not $global:smokeregistered) { throw 'Task missing' }
+& $collector -Send
+if ($global:smokecount -ne 2) { throw 'Expected initial upload and scheduled upload' }

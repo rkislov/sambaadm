@@ -7,6 +7,14 @@ on:
     branches: [main]
 
 jobs:
+  windows-inventory:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test Windows inventory with simulated domain data
+        shell: powershell
+        run: ./testdata/inventory/windows.ps1
+
   test:
     runs-on: ubuntu-latest
     services:
