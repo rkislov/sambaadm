@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>sambaadm — Samba Active Directory management for Linux</title>
+  <meta name="description" content="Manage Samba AD users, DNS, Group Policy and replication from a browser. Install the open-source console on ALT Linux and monitor your domain with Grafana or Zabbix.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://rkislov.github.io/sambaadm/en/">
+  <link rel="alternate" hreflang="ru" href="https://rkislov.github.io/sambaadm/">
+  <link rel="alternate" hreflang="en" href="https://rkislov.github.io/sambaadm/en/">
+  <link rel="alternate" hreflang="x-default" href="https://rkislov.github.io/sambaadm/">
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../styles.css?v=site-1">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:site_name" content="sambaadm">
+  <meta property="og:url" content="https://rkislov.github.io/sambaadm/en/">
+  <meta property="og:title" content="sambaadm — Samba Active Directory management for Linux">
+  <meta property="og:description" content="Manage Samba AD users, DNS, Group Policy and replication from a browser. Install the open-source console on ALT Linux and monitor your domain with Grafana or Zabbix.">
+  <meta property="og:image" content="https://rkislov.github.io/sambaadm/assets/domain-dashboard.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="1266">
+  <meta property="og:image:alt" content="Domain controller health in the Russian-language sambaadm console">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="sambaadm — Samba Active Directory management for Linux">
+  <meta name="twitter:description" content="Manage Samba AD users, DNS, Group Policy and replication from a browser. Install the open-source console on ALT Linux and monitor your domain with Grafana or Zabbix.">
+  <meta name="twitter:image" content="https://rkislov.github.io/sambaadm/assets/domain-dashboard.png">
+  <meta name="twitter:image:alt" content="Domain controller health in the Russian-language sambaadm console">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "sambaadm",
+  "description": "Manage Samba AD users, DNS, Group Policy and replication from a browser. Install the open-source console on ALT Linux and monitor your domain with Grafana or Zabbix.",
+  "url": "https://rkislov.github.io/sambaadm/en/",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "ALT Linux",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "downloadUrl": "https://github.com/rkislov/sambaadm/releases/latest",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "RUB"
+  }
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell nav">
+      <a href="./" class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>sambaadm</a>
+      <nav aria-label="Navigation"><a href="#overview">Features</a><a href="#setup">Installation</a><a href="../#screenshots">Screenshots</a><a href="../">Русский</a></nav>
+      <a class="button small" href="https://github.com/rkislov/sambaadm/releases/latest">Download ↗</a>
+    </div>
+  </header>
+  <main>
+    <div class="intro">
+      <div class="shell lead">
+        <div><span class="category">Open source · Apache 2.0</span>
+          <h1>Manage Samba AD <em>from Linux</em></h1>
+          <p>Manage Samba AD users, DNS, Group Policy and replication from a browser. Install the open-source console on ALT Linux and monitor your domain with Grafana or Zabbix.</p>
+          <a class="button" href="https://github.com/rkislov/sambaadm/releases/latest">Download sambaadm ↗</a>
+        </div>
+        <figure class="sample"><a href="../assets/domain-dashboard.png"><img src="../assets/domain-dashboard.png" alt="Domain controller health in the Russian-language sambaadm console" width="1440" height="1266" fetchpriority="high"></a>
+          <figcaption>Domain controller health in the Russian-language sambaadm console</figcaption></figure>
+      </div>
+    </div>
+    <section class="shell related" id="overview">
+      <h2>Everyday directory administration</h2>
+      <div class="features">
+        <article><h3>Accounts and access</h3><p>Find locked accounts, check password expiry, review group membership and investigate failed logins across controllers.</p></article>
+        <article><h3>Policy and replication</h3><p>Compare supported ADMX settings, inspect OU links, check SYSVOL consistency and review inbound DRS replication by partner.</p></article>
+        <article><h3>Monitoring and alerts</h3><p>Export metrics to Prometheus or Zabbix. Use the Grafana dashboard to track DNS, Kerberos, LDAP and certificate expiry.</p></article>
+      </div>
+    </section>
+    <section id="setup" class="install"><div class="shell install-inner">
+      <div><h2>Install on ALT Linux p10 or p11</h2>
+        <p>Choose the x86_64 or aarch64 installation bundle for your server. Verify its checksum against the signed release manifest. Extract it and run <code>sh setup-alt.sh server --check</code> to preview the server installation.</p>
+        <p>The web console and detailed guides are in Russian. You can also automate tasks with the CLI and REST API.</p>
+        <a class="button" href="https://github.com/rkislov/sambaadm">View source on GitHub ↗</a>
+      </div>
+      <div class="docs">
+        <a href="https://github.com/rkislov/sambaadm/blob/main/docs/alt-install.md">Installation guide (RU) <span aria-hidden="true">↗</span></a>
+        <a href="https://raw.githubusercontent.com/rkislov/sambaadm/main/deploy/monitoring/grafana.json">Grafana dashboard (JSON) <span aria-hidden="true">↗</span></a>
+        <a href="https://raw.githubusercontent.com/rkislov/sambaadm/main/deploy/monitoring/zabbix.json">Zabbix template (JSON) <span aria-hidden="true">↗</span></a>
+        <a href="../#guides">All guides (RU) <span>→</span></a>
+      </div>
+    </div></section>
+  </main>
+  <footer class="shell footer"><a class="brand" href="../">sambaadm</a>
+    <a href="https://github.com/rkislov/sambaadm">GitHub ↗</a><a href="https://github.com/rkislov/sambaadm/blob/main/docs/README.md">Documentation (RU)</a>
+    <a href="../sitemap.xml">XML sitemap</a>
+    <a href="https://github.com/rkislov/sambaadm/blob/main/LICENSE">Apache 2.0</a></footer>
+</body>
+</html>

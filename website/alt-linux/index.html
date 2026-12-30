@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Установка sambaadm на Альт Linux p10 и p11 | sambaadm</title>
+  <meta name="description" content="Как выбрать комплект для x86_64 или aarch64, проверить установку и подключить веб-панель к существующему домену Samba AD.">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <link rel="canonical" href="https://rkislov.github.io/sambaadm/alt-linux/">
+
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <link rel="stylesheet" href="../styles.css?v=site-1">
+  <meta property="og:type" content="article">
+  <meta property="og:locale" content="ru_RU">
+  <meta property="og:site_name" content="sambaadm">
+  <meta property="og:url" content="https://rkislov.github.io/sambaadm/alt-linux/">
+  <meta property="og:title" content="Установка sambaadm на Альт Linux p10 и p11 | sambaadm">
+  <meta property="og:description" content="Как выбрать комплект для x86_64 или aarch64, проверить установку и подключить веб-панель к существующему домену Samba AD.">
+  <meta property="og:image" content="https://rkislov.github.io/sambaadm/assets/domain-dashboard.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="1266">
+  <meta property="og:image:alt" content="Обзор домена после подключения панели к контроллерам">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Установка sambaadm на Альт Linux p10 и p11 | sambaadm">
+  <meta name="twitter:description" content="Как выбрать комплект для x86_64 или aarch64, проверить установку и подключить веб-панель к существующему домену Samba AD.">
+  <meta name="twitter:image" content="https://rkislov.github.io/sambaadm/assets/domain-dashboard.png">
+  <meta name="twitter:image:alt" content="Обзор домена после подключения панели к контроллерам">
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "TechArticle",
+      "headline": "Установка sambaadm на Альт Linux p10 и p11",
+      "description": "Как выбрать комплект для x86_64 или aarch64, проверить установку и подключить веб-панель к существующему домену Samba AD.",
+      "url": "https://rkislov.github.io/sambaadm/alt-linux/",
+      "inLanguage": "ru",
+      "image": "https://rkislov.github.io/sambaadm/assets/domain-dashboard.png",
+      "author": {
+        "@type": "Organization",
+        "name": "sambaadm",
+        "url": "https://rkislov.github.io/sambaadm/"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "sambaadm",
+          "item": "https://rkislov.github.io/sambaadm/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Установка на Альт Linux",
+          "item": "https://rkislov.github.io/sambaadm/alt-linux/"
+        }
+      ]
+    }
+  ]
+}
+  </script>
+</head>
+<body>
+  <header class="top">
+    <div class="shell nav">
+      <a href="../" class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>sambaadm</a>
+      <nav aria-label="Разделы сайта"><a href="../#guides">Руководства</a><a href="../#screenshots">Интерфейс</a><a href="../alt-linux/">Установка</a><a href="../en/">EN</a></nav>
+      <a class="button small" href="https://github.com/rkislov/sambaadm/releases/latest">Скачать ↗</a>
+    </div>
+  </header>
+  <main>
+    <article>
+      <div class="intro">
+        <div class="shell lead">
+          <div>
+            <nav class="crumb" aria-label="Навигация по сайту"><a href="../">sambaadm</a> / <a href="../#guides">Руководства</a></nav>
+            <h1>Установка sambaadm на Альт Linux p10 и p11</h1>
+            <p>Как выбрать комплект для x86_64 или aarch64, проверить установку и подключить веб-панель к существующему домену Samba AD.</p>
+            <a class="button" href="#step-1">К инструкции ↓</a>
+          </div>
+          <figure class="sample">
+            <a href="../assets/domain-dashboard.png"><img src="../assets/domain-dashboard.png" alt="Обзор домена после подключения панели к контроллерам" width="1440" height="1266" fetchpriority="high"></a>
+            <figcaption>Обзор домена после подключения панели к контроллерам <a href="../assets/domain-dashboard.png">Увеличить ↗</a></figcaption>
+          </figure>
+        </div>
+      </div>
+      <div class="shell reading">
+        <aside>
+          <nav aria-label="Содержание"><strong>В этой инструкции</strong><ol><li><a href="#step-1">Выберите комплект</a></li><li><a href="#step-2">Проверьте пакеты до установки</a></li><li><a href="#step-3">Установите нужные компоненты</a></li><li><a href="#step-4">Войдите в существующий домен</a></li></ol></nav>
+          <div class="sources"><strong>Материалы</strong><a href="https://github.com/rkislov/sambaadm/blob/main/docs/alt-install.md">Установка и обновление <span aria-hidden="true">↗</span></a>
+<a href="https://github.com/rkislov/sambaadm/blob/main/docs/domain-init.md">Новый лес и дополнительные DC <span aria-hidden="true">↗</span></a>
+<a href="https://github.com/rkislov/sambaadm/blob/main/docs/infrastructure-next.md">Проверка подписи выпуска <span aria-hidden="true">↗</span></a></div>
+        </aside>
+        <div class="prose">
+          <section id="step-1"><h2>Выберите комплект</h2><p>На сервере с systemd выполните <code>uname -m</code>. В релизе скачайте архив <code>sambaadm-install-ВЕРСИЯ-АРХИТЕКТУРА.tar.gz</code> под свою архитектуру. Проверьте подпись списка SHA256SUMS и сверьте хеш архива. Распакуйте комплект и перейдите в его каталог.</p></section><section id="step-2"><h2>Проверьте пакеты до установки</h2><p>Для панели вместе с локальным helper выполните <code>sh setup-alt.sh all --check</code>. Установщик покажет пакеты и смоделирует транзакцию APT. Если отсутствуют зависимости, сначала проверьте доступность репозиториев своей ветки Альт.</p></section><section id="step-3"><h2>Установите нужные компоненты</h2><p>После успешной проверки выполните <code>sudo sh setup-alt.sh all</code>. Для выделенного сервера панели используйте режим <code>server</code>, для удалённого контроллера — <code>helper</code>. В каждом случае начните с проверки выбранного режима с флагом <code>--check</code>.</p></section><section id="step-4"><h2>Войдите в существующий домен</h2><p>В мастере укажите полное имя DC, служебную запись, группу администраторов и данные доверия LDAPS. Мастер можно повторно вызвать командой <code>sudo sambaadm-setup</code>. Проверьте разрешение имени панели, доверие к HTTPS-сертификату и вход доменной учётной записью.</p></section>
+          <section class="answer"><h2>Как развернуть первый контроллер нового леса?</h2><p>Для нового леса предусмотрен отдельный мастер samba-domain-init. Подготовьте чистый сервер, постоянный IPv4, DNS и синхронизацию времени. Для подключения к действующему лесу используйте мастер установки панели.</p></section>
+        </div>
+      </div>
+    </article>
+    <section class="related"><div class="shell">
+      <h2>Другие руководства</h2><div class="guide-grid"><a class="guide-card" href="../samba-ad-web/">
+          <span class="category">Каталог<span aria-hidden="true">↗</span></span>
+          <strong>Веб-интерфейс Samba AD</strong><span>Как подключить sambaadm к домену, найти пользователя, проверить блокировку и разобрать сбой репликации в браузере.</span>
+        </a>
+<a class="guide-card" href="../rsat-linux/">
+          <span class="category">Инструменты<span aria-hidden="true">↗</span></span>
+          <strong>Аналог RSAT для Linux</strong><span>Какие задачи ADUC, DNS Manager, Sites and Services и GPMC доступны из браузера на Linux и где остаются ограничения.</span>
+        </a>
+<a class="guide-card" href="../backup/">
+          <span class="category">Восстановление<span aria-hidden="true">↗</span></span>
+          <strong>Резервные копии домена</strong><span>Чем снимок объектов отличается от полной копии контроллера, как проверить сохранённые данные и подготовить восстановление пользователя или GPO.</span>
+        </a></div>
+      <a class="secondary" href="../#guides">Все руководства →</a>
+    </div></section>
+  </main>
+  <footer class="shell footer"><a class="brand" href="../">sambaadm</a>
+    <a href="https://github.com/rkislov/sambaadm">GitHub ↗</a><a href="https://github.com/rkislov/sambaadm/blob/main/docs/README.md">Документация</a>
+    <a href="../sitemap.xml">Карта сайта XML</a>
+    <a href="https://github.com/rkislov/sambaadm/blob/main/LICENSE">Apache 2.0</a></footer>
+</body>
+</html>
