@@ -2,10 +2,10 @@
   "title": "sambaadm · Состояние доменов",
   "uid": "sambaadm-ops",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "refresh": "1m",
   "time": {
-    "from": "now-24h",
+    "from": "now-3h",
     "to": "now"
   },
   "__inputs": [
@@ -19,9 +19,9 @@
   ],
   "panels": [
     {
-      "id": 1,
-      "type": "timeseries",
-      "title": "Helper",
+      "id": 12,
+      "type": "stat",
+      "title": "Возраст снимка",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -29,21 +29,167 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "h": 8,
-        "w": 12
+        "w": 6,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "sambaadm_helper_up",
-          "legendFormat": "{{domain}} · {{dc}}"
+          "expr": "time() - sambaadm_snapshot_timestamp_seconds",
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Время с последнего опроса домена. Жёлтый от 5 минут, красный от 15 минут.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: с",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 300,
+                "color": "orange"
+              },
+              {
+                "value": 900,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
     },
     {
-      "id": 2,
-      "type": "timeseries",
-      "title": "Репликация",
+      "id": 11,
+      "type": "stat",
+      "title": "Версии SYSVOL",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_sysvol_versions_match",
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "description": "Сравнение версий на контроллерах. Если нет данных хотя бы одного узла, состояние неизвестно.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "red"
+              },
+              {
+                "value": 1,
+                "color": "green"
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Различаются",
+                  "color": "red"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Совпадают",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Нет данных",
+                  "color": "dark-gray",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 28
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Заблокировано УЗ",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
@@ -51,20 +197,318 @@
       "gridPos": {
         "x": 12,
         "y": 0,
-        "h": 8,
-        "w": 12
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_locked_users",
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "description": "Количество заблокированных учётных записей в снимке. Проверьте события входа.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              },
+              {
+                "value": 5,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "Возраст резервной копии",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_backup_age_hours",
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "description": "С последней копии. Предупреждение через сутки, критический порог через двое суток.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: ч",
+          "decimals": 1,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 24,
+                "color": "orange"
+              },
+              {
+                "value": 48,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "state-timeline",
+      "title": "Репликация",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 5
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_replication_ok",
-          "legendFormat": "{{domain}} · {{dc}}"
+          "legendFormat": "{{dc}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Одна строка на контроллер. Цвет и подпись показывают результат проверки. Пробелы означают отсутствие данных.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "gray"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Сбой",
+                  "color": "red"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "В норме",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Нет данных",
+                  "color": "dark-gray",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "spanNulls": false,
+            "insertNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "center",
+        "rowHeight": 0.76,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "pageSize": 4
+      }
+    },
+    {
+      "id": 1,
+      "type": "state-timeline",
+      "title": "Служба helper",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_helper_up",
+          "legendFormat": "{{dc}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "description": "Одна строка на контроллер. Цвет и подпись показывают результат проверки. Пробелы означают отсутствие данных.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "gray"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Сбой",
+                  "color": "red"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Доступна",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Нет данных",
+                  "color": "dark-gray",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "spanNulls": false,
+            "insertNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "center",
+        "rowHeight": 0.76,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "pageSize": 4
+      }
     },
     {
       "id": 3,
-      "type": "timeseries",
+      "type": "state-timeline",
       "title": "DNS",
       "datasource": {
         "type": "prometheus",
@@ -72,65 +516,87 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 8,
-        "h": 8,
-        "w": 12
+        "y": 9,
+        "w": 12,
+        "h": 5
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_dns_up",
-          "legendFormat": "{{domain}} · {{dc}}"
+          "legendFormat": "{{dc}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
-      ]
-    },
-    {
-      "id": 4,
-      "type": "timeseries",
-      "title": "LDAP",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
+      ],
+      "description": "Одна строка на контроллер. Цвет и подпись показывают результат проверки. Пробелы означают отсутствие данных.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "gray"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Сбой",
+                  "color": "red"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Доступен",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Нет данных",
+                  "color": "dark-gray",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "spanNulls": false,
+            "insertNulls": false
+          }
+        },
+        "overrides": []
       },
-      "gridPos": {
-        "x": 12,
-        "y": 8,
-        "h": 8,
-        "w": 12
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sambaadm_ldap_up",
-          "legendFormat": "{{domain}} · {{dc}}"
-        }
-      ]
-    },
-    {
-      "id": 5,
-      "type": "timeseries",
-      "title": "LDAPS",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 16,
-        "h": 8,
-        "w": 12
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sambaadm_ldaps_up",
-          "legendFormat": "{{domain}} · {{dc}}"
-        }
-      ]
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "center",
+        "rowHeight": 0.76,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "pageSize": 4
+      }
     },
     {
       "id": 6,
-      "type": "timeseries",
+      "type": "state-timeline",
       "title": "Kerberos",
       "datasource": {
         "type": "prometheus",
@@ -138,325 +604,942 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 16,
-        "h": 8,
-        "w": 12
+        "y": 9,
+        "w": 12,
+        "h": 5
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_kerberos_up",
-          "legendFormat": "{{domain}} · {{dc}}"
+          "legendFormat": "{{dc}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Одна строка на контроллер. Цвет и подпись показывают результат проверки. Пробелы означают отсутствие данных.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "gray"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Сбой",
+                  "color": "red"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Доступен",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Нет данных",
+                  "color": "dark-gray",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "spanNulls": false,
+            "insertNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "center",
+        "rowHeight": 0.76,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "pageSize": 4
+      }
     },
     {
-      "id": 7,
-      "type": "timeseries",
-      "title": "Срок сертификата, дней",
+      "id": 4,
+      "type": "state-timeline",
+      "title": "LDAP",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
         "x": 0,
-        "y": 24,
-        "h": 8,
-        "w": 12
+        "y": 14,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_ldap_up",
+          "legendFormat": "{{dc}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "description": "Одна строка на контроллер. Цвет и подпись показывают результат проверки. Пробелы означают отсутствие данных.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "gray"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Сбой",
+                  "color": "red"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Доступен",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Нет данных",
+                  "color": "dark-gray",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "spanNulls": false,
+            "insertNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "center",
+        "rowHeight": 0.76,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "pageSize": 4
+      }
+    },
+    {
+      "id": 5,
+      "type": "state-timeline",
+      "title": "LDAPS",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_ldaps_up",
+          "legendFormat": "{{dc}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
+        }
+      ],
+      "description": "Одна строка на контроллер. Цвет и подпись показывают результат проверки. Пробелы означают отсутствие данных.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "gray"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "index": 0,
+                  "text": "Сбой",
+                  "color": "red"
+                },
+                "1": {
+                  "index": 1,
+                  "text": "Доступен",
+                  "color": "green"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "Нет данных",
+                  "color": "dark-gray",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 85,
+            "spanNulls": false,
+            "insertNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "auto",
+        "alignValue": "center",
+        "rowHeight": 0.76,
+        "legend": {
+          "showLegend": false,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        },
+        "pageSize": 4
+      }
+    },
+    {
+      "id": 7,
+      "type": "bargauge",
+      "title": "Сертификаты LDAPS · осталось дней",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 12,
+        "h": 7
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_certificate_days",
-          "legendFormat": "{{domain}} · {{dc}}"
+          "legendFormat": "{{dc}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Срок по каждому контроллеру. Красный менее 7 дней, жёлтый менее 30. Отрицательное значение означает истечение срока.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "red"
+              },
+              {
+                "value": 7,
+                "color": "orange"
+              },
+              {
+                "value": 30,
+                "color": "green"
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "left",
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "text": {
+          "titleSize": 14,
+          "valueSize": 30
+        }
+      }
     },
     {
       "id": 8,
       "type": "timeseries",
-      "title": "Смещение времени, с",
+      "title": "Смещение часов контроллеров",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
         "x": 12,
-        "y": 24,
-        "h": 8,
-        "w": 12
+        "y": 19,
+        "w": 12,
+        "h": 7
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_clock_offset_seconds",
-          "legendFormat": "{{domain}} · {{dc}}"
+          "legendFormat": "{{dc}}",
+          "instant": false,
+          "range": true,
+          "format": "time_series"
         }
-      ]
-    },
-    {
-      "id": 9,
-      "type": "timeseries",
-      "title": "Заблокированные записи",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
+      ],
+      "description": "Разница времени с панелью. Текущие значения указаны в легенде.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 1,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 5,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": []
       },
-      "gridPos": {
-        "x": 0,
-        "y": 32,
-        "h": 8,
-        "w": 12
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sambaadm_locked_users",
-          "legendFormat": "{{domain}}"
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "last",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
         }
-      ]
-    },
-    {
-      "id": 10,
-      "type": "timeseries",
-      "title": "Возраст копии, ч",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 32,
-        "h": 8,
-        "w": 12
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sambaadm_backup_age_hours",
-          "legendFormat": "{{domain}}"
-        }
-      ]
-    },
-    {
-      "id": 11,
-      "type": "timeseries",
-      "title": "Совпадение версий SYSVOL",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 40,
-        "h": 8,
-        "w": 12
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sambaadm_sysvol_versions_match",
-          "legendFormat": "{{domain}}"
-        }
-      ]
-    },
-    {
-      "id": 12,
-      "type": "timeseries",
-      "title": "Возраст снимка, с",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 40,
-        "h": 8,
-        "w": 12
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "time() - sambaadm_snapshot_timestamp_seconds",
-          "legendFormat": "{{domain}}"
-        }
-      ]
+      }
     },
     {
       "id": 13,
-      "type": "timeseries",
-      "title": "Станции · настроено",
+      "type": "stat",
+      "title": "Станции · всего",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
         "x": 0,
-        "y": 48,
-        "h": 8,
-        "w": 12
+        "y": 26,
+        "w": 6,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_workstations_configured",
-          "legendFormat": "{{domain}}"
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Настроены в панели.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
     },
     {
       "id": 14,
-      "type": "timeseries",
-      "title": "Станции · ошибка опроса",
+      "type": "stat",
+      "title": "Станции · нет связи",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 26,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sambaadm_workstations_unavailable",
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
+        }
+      ],
+      "description": "Последний опрос завершился ошибкой.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "stat",
+      "title": "Станции · старые данные",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
         "x": 12,
-        "y": 48,
-        "h": 8,
-        "w": 12
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "sambaadm_workstations_unavailable",
-          "legendFormat": "{{domain}}"
-        }
-      ]
-    },
-    {
-      "id": 15,
-      "type": "timeseries",
-      "title": "Станции · устаревшие данные",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "${DS_PROMETHEUS}"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 56,
-        "h": 8,
-        "w": 12
+        "y": 26,
+        "w": 6,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_workstations_stale",
-          "legendFormat": "{{domain}}"
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Данные старше суток.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
     },
     {
       "id": 16,
-      "type": "timeseries",
+      "type": "stat",
       "title": "Станции · нет данных",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 12,
-        "y": 56,
-        "h": 8,
-        "w": 12
+        "x": 18,
+        "y": 26,
+        "w": 6,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_workstations_unknown",
-          "legendFormat": "{{domain}}"
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Нет результата опроса.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
     },
     {
       "id": 17,
-      "type": "timeseries",
-      "title": "Станции · есть обновления",
+      "type": "stat",
+      "title": "Станции · обновления",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
         "x": 0,
-        "y": 64,
-        "h": 8,
-        "w": 12
+        "y": 30,
+        "w": 6,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_workstations_updates",
-          "legendFormat": "{{domain}}"
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Доступны обновления пакетов.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
     },
     {
       "id": 18,
-      "type": "timeseries",
-      "title": "Станции · нужна перезагрузка",
+      "type": "stat",
+      "title": "Станции · перезагрузка",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 12,
-        "y": 64,
-        "h": 8,
-        "w": 12
+        "x": 6,
+        "y": 30,
+        "w": 6,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_workstations_reboot",
-          "legendFormat": "{{domain}}"
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Требуется перезагрузка системы.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "orange"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
     },
     {
       "id": 19,
-      "type": "timeseries",
+      "type": "stat",
       "title": "Станции · мало места",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 0,
-        "y": 72,
-        "h": 8,
-        "w": 12
+        "x": 12,
+        "y": 30,
+        "w": 6,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_workstations_low_disk",
-          "legendFormat": "{{domain}}"
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Недостаточно места на диске.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
     },
     {
       "id": 20,
-      "type": "timeseries",
-      "title": "Станции · ошибка политики",
+      "type": "stat",
+      "title": "Станции · сбой политики",
       "datasource": {
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 12,
-        "y": 72,
-        "h": 8,
-        "w": 12
+        "x": 18,
+        "y": 30,
+        "w": 6,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
           "expr": "sambaadm_workstations_policy_failure",
-          "legendFormat": "{{domain}}"
+          "legendFormat": "{{domain}}",
+          "instant": true,
+          "range": false,
+          "format": "time_series"
         }
-      ]
+      ],
+      "description": "Обнаружена ошибка политики.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Нет данных",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "green"
+              },
+              {
+                "value": 1,
+                "color": "red"
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "values": false,
+          "calcs": [
+            "last"
+          ],
+          "fields": ""
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "wideLayout": true,
+        "text": {
+          "valueSize": 38
+        }
+      }
     }
-  ]
+  ],
+  "description": "Снимок домена, службы контроллеров и рабочие станции. Пробел в истории означает отсутствие измерений.",
+  "graphTooltip": 1
 }

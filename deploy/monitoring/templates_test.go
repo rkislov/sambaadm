@@ -38,3 +38,76 @@ func TestMatchingTemplates(t *testing.T) {
 		}
 	}
 }
+
+func TestGrafanaLayout(t *testing.T) {
+	var d struct {
+		Panels []struct {
+			ID      int
+			Type    string
+			GridPos struct{ X, Y, W, H int }
+			Targets []struct {
+				LegendFormat   string
+				Instant, Range bool
+			}
+			FieldConfig struct {
+				Defaults struct {
+					NoValue  string
+					Mappings []struct {
+						Options json.RawMessage
+					}
+				}
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(grafana), &d); err != nil {
+		t.Fatal(err)
+	}
+	used := map[[2]int]int{}
+	ids := map[int]bool{}
+	for _, p := range d.Panels {
+		pos := p.GridPos
+		if p.ID < 1 || p.ID > 20 || ids[p.ID] || pos.X < 0 || pos.Y < 0 || pos.W < 1 || pos.H < 1 || pos.X+pos.W > 24 || len(p.Targets) != 1 {
+			t.Fatalf("invalid panel %d", p.ID)
+		}
+		ids[p.ID] = true
+		for x := pos.X; x < pos.X+pos.W; x++ {
+			for y := pos.Y; y < pos.Y+pos.H; y++ {
+				key := [2]int{x, y}
+				if prev := used[key]; prev != 0 {
+					t.Fatalf("overlapping panels %d and %d", prev, p.ID)
+				}
+				used[key] = p.ID
+			}
+		}
+		target := p.Targets[0]
+		expected := "stat"
+		switch {
+		case p.ID <= 6:
+			expected = "state-timeline"
+		case p.ID == 7:
+			expected = "bargauge"
+		case p.ID == 8:
+			expected = "timeseries"
+		}
+		instant := expected == "stat" || expected == "bargauge"
+		defs := p.FieldConfig.Defaults
+		if p.Type != expected || instant != target.Instant || instant == target.Range || p.ID <= 8 && target.LegendFormat != "{{dc}}" || defs.NoValue == "" {
+			t.Fatalf("invalid presentation %d", p.ID)
+		}
+		if p.ID <= 6 || p.ID == 11 {
+			if len(defs.Mappings) == 0 {
+				t.Fatal(p.ID)
+			}
+			var opts map[string]struct{ Text, Color string }
+			if err := json.Unmarshal(defs.Mappings[0].Options, &opts); err != nil {
+				t.Fatal(err)
+			}
+			if opts["0"].Text == opts["1"].Text || opts["0"].Color != "red" || opts["1"].Color != "green" {
+				t.Fatal(p.ID)
+			}
+		}
+	}
+	if len(ids) != 20 {
+		t.Fatal(ids)
+	}
+}
