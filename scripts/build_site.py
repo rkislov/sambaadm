@@ -25,6 +25,9 @@ REPO = "https://github.com/rkislov/sambaadm"
 ASSETS = BASE + "assets/"
 DOC = REPO + "/blob/main/docs/"
 DOWNLOAD = REPO + "/releases/latest"
+# Public values only. Keep the optional analytics module out of pages until provisioned.
+COUNTER_ID = None
+YANDEX_VERIFICATION = None
 ALT = f"""  <link rel="alternate" hreflang="ru" href="{BASE}">
   <link rel="alternate" hreflang="en" href="{BASE}en/">
   <link rel="alternate" hreflang="x-default" href="{BASE}">"""
@@ -333,7 +336,7 @@ def news_page(rows):
     return document("news", title, description, "pulse.png", "Матрица репликации Samba AD", data, body)
 
 
-def validate_links(pages):
+def validate_links(pages, files):
     for route, html in pages.items():
         for href in re.findall(r'(?:href|src)="([^"]+)"', html):
             url = urljoin(BASE + route, href)
@@ -344,8 +347,25 @@ def validate_links(pages):
             if path in pages:
                 if anchor and f'id="{anchor}"' not in pages[path]:
                     raise ValueError(f"{route} links to missing section {href}")
-            elif path != "feed.xml" and not (OUT / path).is_file():
+            elif OUT / path not in files and not (OUT / path).is_file():
                 raise ValueError(f"{route} links to missing file {href}")
+
+
+def integrations(route, html):
+    prefix = "../" if route else ""
+    tags = []
+    if not route and YANDEX_VERIFICATION is not None:
+        if not re.fullmatch(r"[a-zA-Z0-9_-]+", YANDEX_VERIFICATION):
+            raise ValueError("Invalid Yandex Webmaster verification code")
+        tags.append(f'  <meta name="yandex-verification" content="{YANDEX_VERIFICATION}">')
+    if COUNTER_ID is not None:
+        if type(COUNTER_ID) is not int or COUNTER_ID <= 0:
+            raise ValueError("Invalid Yandex Metrica counter number")
+        tags.append(f'  <link rel="stylesheet" href="{prefix}analytics.css">')
+        tags.append(f'  <script defer src="{prefix}analytics.js" data-counter="{COUNTER_ID}"></script>')
+    if not route:
+        return replace_block(html, "services", "\n".join(tags))
+    return html.replace("</head>", "\n".join(tags) + "\n</head>") if tags else html
 
 
 def main():
@@ -360,11 +380,16 @@ def main():
     home = replace_block(home, "languages", ALT)
     home = replace_block(home, "guides", "\n".join(card(key) for key in GUIDES))
     pages = {"": home, **pages}
-    validate_links(pages)
+    pages = {route: integrations(route, html) for route, html in pages.items()}
+    files = {OUT / "feed.xml": feed(rows),
+             OUT / "sitemap.txt": "".join(BASE + path + "\n" for path in pages)}
+    if COUNTER_ID is not None:
+        for ext in ["js", "css"]:
+            files[OUT / ("analytics." + ext)] = Path(__file__).with_name("site_analytics." + ext).read_text()
+    validate_links(pages, files)
     xml = ['<?xml version="1.0" encoding="UTF-8"?>',
            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"',
            '        xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">']
-    files = {OUT / "feed.xml": feed(rows)}
     for route, html in pages.items():
         page_url = BASE + route
         if html.count("<h1>") != 1 or f'rel="canonical" href="{page_url}"' not in html:

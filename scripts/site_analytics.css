@@ -1,0 +1,9 @@
+/* Optional first-party choice before loading the analytics library. */
+.stat-options{font:inherit;color:inherit;text-decoration:underline;background:none;border:0;cursor:pointer;padding:6px}
+.stat-prompt{position:fixed;z-index:10;bottom:16px;left:50%;transform:translateX(-50%);background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 32px #102f3438;width:min(840px,calc(100% - 24px));padding:16px;max-height:70vh;overflow:auto}
+.stat-prompt:not([hidden]){display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.stat-prompt p{flex:1 1 400px;font-size:.88rem;margin:0;line-height:1.55}
+.stat-prompt a{color:var(--accent);text-decoration:underline}
+.stat-prompt button{border:1px solid var(--accent);color:var(--accent);background:white;padding:11px 15px;border-radius:8px;font-size:.89rem;cursor:pointer}
+.stat-prompt button:last-child{color:white;background:var(--accent)}
+.stat-prompt button:hover{box-shadow:0 0 0 2px var(--accent)}
