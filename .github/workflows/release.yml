@@ -114,8 +114,8 @@ jobs:
           SIGNING_KEY: ${{ secrets.RELEASE_ED25519_PEM }}
         run: |
           if [ -z "$SIGNING_KEY" ]; then
-            echo "::warning::Release signing key not configured"
-            exit 0
+            echo "::error::Release signing key not configured"
+            exit 1
           fi
           umask 077
           key=$(mktemp)
@@ -124,6 +124,7 @@ jobs:
           unset SIGNING_KEY
           openssl pkeyutl -sign -inkey "$key" -rawin -in dist/SHA256SUMS -out dist/SHA256SUMS.sig
           test "$(wc -c < dist/SHA256SUMS.sig)" -eq 64
+          openssl pkeyutl -verify -pubin -inkey internal/updates/release.pub -rawin -in dist/SHA256SUMS -sigfile dist/SHA256SUMS.sig
           chmod 0644 dist/SHA256SUMS.sig
           cd dist
           version=${GITHUB_REF_NAME#v}

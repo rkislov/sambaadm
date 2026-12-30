@@ -1,14 +1,18 @@
 package updates
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"crypto/x509"
+	_ "embed"
 	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -43,18 +47,47 @@ func verifyManifest(key, manifest, sig []byte, name, digest string) error {
 	return nil
 }
 
-// The locally installed trust anchor cannot be replaced by a release asset.
-func (r Release) signedAsset(ctx context.Context, a Asset) error {
-	info, err := os.Lstat(releaseKey)
-	if os.IsNotExist(err) {
+//go:embed release.pub
+var builtinKey string
+
+func Fingerprint() string {
+	key, e := mirrorKey()
+	block, rest := pem.Decode(key)
+	if e != nil || block == nil || block.Type != "PUBLIC KEY" || strings.TrimSpace(string(rest)) != "" {
+		return ""
+	}
+	raw, e := x509.ParsePKIXPublicKey(block.Bytes)
+	if _, ok := raw.(ed25519.PublicKey); !ok || e != nil {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(block.Bytes))
+}
+
+func (r Release) Preflight(ctx context.Context) error {
+	a, e := r.Find(r.ServerRPM())
+	if e != nil {
+		return e
+	}
+	if Offline() {
+		verified, e := localCheck(r.Tag)
+		if e != nil {
+			return e
+		}
+		other, e := verified.Find(a.Name)
+		if e != nil || other != a {
+			return errSignature
+		}
 		return nil
 	}
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 || info.Size() > 4096 {
-		return errSignature
+	key, e := mirrorKey()
+	if e != nil {
+		return e
 	}
-	key, err := os.ReadFile(releaseKey)
-	if err != nil {
-		return errSignature
+	return r.signedAsset(ctx, a, key, "")
+}
+func (r Release) signedAsset(ctx context.Context, a Asset, key []byte, proof string) error {
+	if pinnedRollback(r.Tag, a, key) {
+		return nil
 	}
 	getFile := func(file string, max int64) ([]byte, error) {
 		body, e := get(ctx, Repo+"/releases/download/"+r.Tag+"/"+file)
@@ -76,5 +109,46 @@ func (r Release) signedAsset(ctx context.Context, a Asset) error {
 	if e != nil {
 		return e
 	}
-	return verifyManifest(key, sums, sig, a.Name, a.Digest)
+	if err := verifyManifest(key, sums, sig, a.Name, a.Digest); err != nil {
+		return err
+	}
+	if proof == "" {
+		return nil
+	}
+	f, e := os.CreateTemp(filepath.Dir(proof), ".proof-*")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	_, e = f.Write(append(sig, sums...))
+	if e = errors.Join(e, f.Close()); e != nil {
+		return e
+	}
+	return os.Rename(f.Name(), proof)
+}
+
+// The last unsigned helper is needed to roll back the first signed upgrade.
+// Only these exact bytes from v0.69.0 are trusted with the built-in anchor.
+func pinnedRollback(tag string, a Asset, key []byte) bool {
+	if tag != "v0.69.0" || !bytes.Equal(key, []byte(builtinKey)) {
+		return false
+	}
+	switch a.Name {
+	case "sambaadm-helper-0.69.0-alt1.x86_64.rpm":
+		return a.Digest == "sha256:be736551ac1748bf03b783bdef592888e825396b62397bc07bb9cf7104d369f3"
+	case "sambaadm-helper-0.69.0-alt1.aarch64.rpm":
+		return a.Digest == "sha256:577e56ab9ef42c969244e38e8191ea46ce924529261e4cea8dfc930de7690df7"
+	}
+	return false
+}
+func cachedProof(path string, key []byte, a Asset) error {
+	st, e := os.Lstat(path)
+	if e != nil || !st.Mode().IsRegular() || st.Size() > 1<<20+ed25519.SignatureSize {
+		return errSignature
+	}
+	data, e := os.ReadFile(path)
+	if e != nil || len(data) <= ed25519.SignatureSize {
+		return errSignature
+	}
+	return verifyManifest(key, data[ed25519.SignatureSize:], data[:ed25519.SignatureSize], a.Name, a.Digest)
 }

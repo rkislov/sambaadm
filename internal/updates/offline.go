@@ -2,6 +2,7 @@ package updates
 
 import (
 	"archive/tar"
+	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 )
 
 // Both the unprivileged web service and the socket activated updater
@@ -25,11 +27,30 @@ func Offline() bool {
 	return !os.IsNotExist(err)
 }
 func mirrorKey() ([]byte, error) {
-	info, e := os.Lstat(releaseKey)
+	return trustedKey(releaseKey)
+}
+func trustedKey(path string) ([]byte, error) {
+	info, e := os.Lstat(path)
+	if os.IsNotExist(e) {
+		return []byte(builtinKey), nil
+	}
 	if e != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 || info.Size() > 4096 {
 		return nil, errSignature
 	}
-	return os.ReadFile(releaseKey)
+	f, e := os.Open(path)
+	if e != nil {
+		return nil, errSignature
+	}
+	defer f.Close()
+	opened, e := f.Stat()
+	if e != nil || !os.SameFile(info, opened) || opened.Mode().Perm()&0022 != 0 || !trustedKeyOwner(opened) {
+		return nil, errSignature
+	}
+	data, e := io.ReadAll(io.LimitReader(f, 4097))
+	if e != nil || len(data) > 4096 {
+		return nil, errSignature
+	}
+	return data, nil
 }
 func ImportOffline(input io.Reader) (Release, error) {
 	if !Offline() {
@@ -237,9 +258,24 @@ func localSource(tag string, a Asset) (io.ReadCloser, error) {
 }
 
 // Recheck the exact bytes about to go to a helper, including rollback RPMs.
-func VerifyLocalHelper(tag, arch string, rpm []byte) error {
+func VerifyLocalHelper(ctx context.Context, dir, tag, arch string, rpm []byte) error {
 	if !Offline() {
-		return nil
+		r := Release{Tag: tag}
+		a := Asset{Name: r.Package(true, arch), Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(rpm))}
+		key, e := mirrorKey()
+		if e != nil || a.Name == "" {
+			return errSignature
+		}
+		proof := filepath.Join(dir, a.Name+".proof")
+		if pinnedRollback(tag, a, key) || cachedProof(proof, key, a) == nil {
+			return nil
+		}
+		ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		if err := os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+		return r.signedAsset(ctx, a, key, proof)
 	}
 	r, e := localCheck(tag)
 	if e != nil {

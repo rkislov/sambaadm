@@ -733,7 +733,7 @@ func (s *Server) installOneHelper(ctx context.Context, j *helperInstallJob, i in
 	if e != nil {
 		return e
 	}
-	if e = updates.VerifyLocalHelper(updates.Current(), arch, rpm); e != nil {
+	if e = updates.VerifyLocalHelper(ctx, filepath.Join(s.cfg.Server.EnrollmentDir, "packages"), updates.Current(), arch, rpm); e != nil {
 		return e
 	}
 	sha := sha256.Sum256(rpm)

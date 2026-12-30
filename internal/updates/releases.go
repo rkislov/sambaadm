@@ -106,6 +106,13 @@ func Check(ctx context.Context, tag string) (Release, error) {
 	return r, nil
 }
 func (r Release) Download(ctx context.Context, dir string, helper bool, arch string) error {
+	key, err := mirrorKey()
+	if err != nil {
+		return err
+	}
+	return r.download(ctx, dir, helper, arch, key)
+}
+func (r Release) download(ctx context.Context, dir string, helper bool, arch string, key []byte) error {
 	name := r.Package(helper, arch)
 	a, err := r.Find(name)
 	if err != nil {
@@ -117,7 +124,11 @@ func (r Release) Download(ctx context.Context, dir string, helper bool, arch str
 	if Offline() {
 		body, err = localSource(r.Tag, a)
 	} else {
-		if err = r.signedAsset(ctx, a); err != nil {
+		proof := ""
+		if helper {
+			proof = filepath.Join(dir, name+".proof")
+		}
+		if err = r.signedAsset(ctx, a, key, proof); err != nil {
 			return err
 		}
 		body, err = get(ctx, Repo+"/releases/download/"+r.Tag+"/"+name)

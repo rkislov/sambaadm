@@ -67,7 +67,7 @@ func (s *Server) previousHelper(ctx context.Context, tag, arch string) ([]byte, 
 	}
 	raw, err := os.ReadFile(path)
 	if err == nil {
-		err = updates.VerifyLocalHelper(tag, arch, raw)
+		err = updates.VerifyLocalHelper(ctx, dir, tag, arch, raw)
 	}
 	return raw, err
 }
